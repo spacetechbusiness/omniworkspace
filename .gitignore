@@ -7,7 +7,7 @@ apps/web/dist-*/
 
 # API data written at runtime
 apps/api/data/
-data/
+/data/
 
 # test output (the generated reports in docs/ are committed)
 test-results/

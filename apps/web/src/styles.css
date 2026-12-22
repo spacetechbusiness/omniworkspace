@@ -2093,6 +2093,16 @@ label.file {
   }
 }
 
+@media (max-width: 430px) {
+  .tb-actions {
+    gap: 4px;
+  }
+  .tb-actions .tb-btn {
+    width: 33px;
+    height: 33px;
+  }
+}
+
 @media (max-width: 720px) {
   .tb-title,
   .tb-brand .chip {

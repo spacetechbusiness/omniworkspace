@@ -287,7 +287,8 @@ function load() {
     const saved = JSON.parse(raw);
     const metas = hydrateDatasets(saved.datasets || {});
     const datasets = Object.fromEntries(metas.map((m) => [m.id, m]));
-    const st = { ...initialState.settings, ...(saved.settings || {}), hands: false, voice: false, snap: false, launched: false, dock: false };
+    // voice (always listening) is a remembered choice; camera hands and snap start off each visit
+    const st = { ...initialState.settings, ...(saved.settings || {}), hands: false, voice: saved.settings?.voice === true, snap: false, launched: false, dock: false };
     if (st.theme === 'dark') st.theme = 'universe';
     st.ai = { ...initialState.settings.ai, ...(saved.settings?.ai || {}) };
     return { windows: saved.windows || [], camera: saved.camera || initialState.camera, settings: st, datasets, meetings: saved.meetings || [], tasks: saved.tasks || [], twin: { ...initialState.twin, ...(saved.twin || {}), jobs: (saved.twin?.jobs || []).map((j) => (j.status === 'working' ? { ...j, status: 'queued' } : j)) }, aiComponents: saved.aiComponents || [], mcpServers: saved.mcpServers || [], cloud: saved.cloud || null, nextZ: (saved.windows || []).reduce((z, w) => Math.max(z, w.z + 1), 1) };

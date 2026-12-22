@@ -4,11 +4,22 @@
  */
 export function apiBase(settings) {
   const fromSettings = settings?.apiUrl?.trim();
-  const env = import.meta.env.VITE_API_URL;
+  let env = import.meta.env.VITE_API_URL;
+  // 'same-origin': the app is served by the API service itself (Render), so /api is on this host
+  if (env === 'same-origin') env = typeof location !== 'undefined' ? location.origin : '';
   return (fromSettings || env || '').replace(/\/+$/, '');
 }
 
-async function call(base, path, { method = 'GET', body, token, ifMatch, timeout = 15000 } = {}) {
+/**
+ * Wake the API early: a free Render service sleeps when idle and takes up to a minute to start,
+ * so ping it once when the app opens instead of on the first save. Errors are ignored.
+ */
+export function warmApi(base) {
+  if (!base || typeof fetch === 'undefined') return;
+  fetch(`${base}/api/health`, { cache: 'no-store' }).catch(() => {});
+}
+
+async function call(base, path, { method = 'GET', body, token, ifMatch, timeout = 60000 } = {}) {
   if (!base) throw new Error('No API URL configured (set VITE_API_URL or the API field in settings)');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeout);

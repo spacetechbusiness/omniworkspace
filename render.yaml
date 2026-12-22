@@ -1,43 +1,41 @@
-# Render Blueprint (New -> Blueprint -> pick this repository).
+# Render: ONE web service runs the full app and the API together (same origin, so no CORS or
+# API URL to set up for it). The build step builds the web app; the Node server serves it at /
+# and the REST API at /api (health check: /api/health).
 #
-#   omniworkspace-api   Node REST API (apps/api): cloud save/share, server-side encoding,
-#                       AI + MCP relays. Health check: /api/health
-#   omniworkspace-web   the server edition of the web app as a static site, talking to the API
+# Use it either way:
+#   - Blueprint: New -> Blueprint -> pick this repository.
+#   - An existing Web Service (created by hand): Settings -> Build & Deploy, set
+#       Build Command   npm ci --include=dev && npm run build:render
+#       Start Command   npm start
+#     then Manual Deploy -> Clear build cache & deploy.
 #
-# After the first deploy, fill in the two values Render asks for:
-#   CORS_ORIGIN   on the API: the web origins allowed to call it, comma-separated, e.g.
-#                 https://omniworkspace-web.onrender.com,https://<site>.netlify.app,https://spacetechbusiness.github.io
-#                 (unset = any origin)
-#   VITE_API_URL  on the web site: the API's public URL, e.g. https://omniworkspace-api.onrender.com
-#                 (Render cannot inject another service's public URL, so it is entered once)
+# --include=dev: the web build needs Vite (a dev dependency); with NODE_ENV=production npm would
+# skip it. The server itself only needs express and cors at run time.
 #
-# Storage: workspaces are JSON files in DATA_DIR. The free plan's disk is temporary (cleared on
+# CORS_ORIGIN lists the OTHER sites allowed to call this API (the same app on GitHub Pages and
+# Netlify). Wildcards cover one subdomain label, e.g. https://*.netlify.app. '*' allows any site.
+#
+# Storage: cloud saves are JSON files in DATA_DIR. The free plan's disk is temporary (cleared on
 # each deploy or restart). For lasting cloud saves use a paid plan and uncomment `disk` below.
+# The free plan also sleeps after 15 idle minutes; the first visit then takes up to a minute.
 
 services:
   - type: web
-    name: omniworkspace-api
+    name: omniworkspace
     runtime: node
     plan: free
     region: oregon
-    buildCommand: npm ci --omit=dev
-    startCommand: node apps/api/src/server.js
+    buildCommand: npm ci --include=dev && npm run build:render
+    startCommand: npm start
     healthCheckPath: /api/health
     autoDeployTrigger: commit
-    buildFilter:
-      paths:
-        - apps/api/**
-        - packages/multiomni/**
-        - packages/hands-voice/**
-        - package.json
-        - package-lock.json
     envVars:
       - key: NODE_VERSION
         value: "22"
       - key: NODE_ENV
         value: production
       - key: CORS_ORIGIN
-        sync: false
+        value: https://spacetechbusiness.github.io,https://*.netlify.app
       - key: RATE_LIMIT
         value: "240"
       - key: RELAY_ENABLED
@@ -49,44 +47,3 @@ services:
     #   mountPath: /var/data
     #   sizeGB: 1
     # (then set DATA_DIR to /var/data)
-
-  - type: web
-    name: omniworkspace-web
-    runtime: static
-    buildCommand: npm ci && npm run build -w @omni/web
-    staticPublishPath: apps/web/dist-render
-    autoDeployTrigger: commit
-    buildFilter:
-      paths:
-        - apps/web/**
-        - packages/**
-        - package.json
-        - package-lock.json
-    envVars:
-      - key: NODE_VERSION
-        value: "22"
-      - key: VITE_EDITION
-        value: server
-      - key: VITE_OUT
-        value: dist-render
-      - key: VITE_BASE
-        value: /
-      - key: VITE_API_URL
-        sync: false
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    headers:
-      - path: /*
-        name: X-Content-Type-Options
-        value: nosniff
-      - path: /*
-        name: Permissions-Policy
-        value: camera=(self), microphone=(self), geolocation=()
-      - path: /assets/*
-        name: Cache-Control
-        value: public, max-age=31536000, immutable
-      - path: /sw.js
-        name: Cache-Control
-        value: no-cache

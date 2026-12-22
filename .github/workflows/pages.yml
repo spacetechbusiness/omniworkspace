@@ -1,7 +1,8 @@
 name: GitHub Pages
 
-# The client edition (static, BYOK AI from the browser) at
-# https://spacetechbusiness.github.io/omniworkspace/
+# The full app (server edition) at https://spacetechbusiness.github.io/omniworkspace/, using the
+# API on Render for cloud save/share links and the AI/MCP relays. To point it at another API, set
+# the repository variable OMNI_API_URL (Settings -> Secrets and variables -> Actions -> Variables).
 on:
   push:
     branches: [main]
@@ -26,16 +27,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Build the client edition for /omniworkspace/
-        run: npm run build -w @omni/web
+      - name: Build the full app for /omniworkspace/
+        run: npm run build:pages
         env:
-          VITE_EDITION: client
-          VITE_BASE: /omniworkspace/
-          VITE_OUT: dist-pages
-      - name: SPA fallback and no Jekyll
-        run: |
-          cp apps/web/dist-pages/index.html apps/web/dist-pages/404.html
-          touch apps/web/dist-pages/.nojekyll
+          OMNI_API_URL: ${{ vars.OMNI_API_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web/dist-pages

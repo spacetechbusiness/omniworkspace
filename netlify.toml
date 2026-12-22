@@ -1,23 +1,21 @@
-# Netlify: the web app (React + Vite). Build from the repository root so npm workspaces install
-# the shared packages (@omni/multiomni, @omni/hands-voice, @omni/office-writers).
+# Netlify: the full app (server edition) using the API on Render
+# (https://omniworkspace-f04j.onrender.com) for cloud save/share links and the AI/MCP relays.
+# Build from the repository root so npm workspaces install the shared packages.
 #
-# Edition (src/features.js):
-#   client  default here: static app, BYOK AI calls go straight from the browser to the provider
-#   server  set VITE_EDITION=server and VITE_API_URL=https://<your-api>.onrender.com in
-#           Site settings -> Environment variables to use the Render API (cloud save/share, relays)
-#   lite    set VITE_EDITION=lite
-# Values set in the Netlify UI override the defaults below.
+# scripts/build-web.mjs holds the defaults. To change them, set environment variables in
+# Site settings -> Environment variables:
+#   OMNI_API_URL   another Render API address
+#   VITE_EDITION   client (no API at all) or lite
+# The API must allow this site: its CORS_ORIGIN includes https://*.netlify.app (see render.yaml);
+# add your custom domain there if you use one.
 
 [build]
   base = "/"
-  command = "npm run build -w @omni/web"
+  command = "npm run build:netlify"
   publish = "apps/web/dist-netlify"
 
 [build.environment]
   NODE_VERSION = "22"
-  VITE_EDITION = "client"
-  VITE_OUT = "dist-netlify"
-  VITE_BASE = "/"
 
 # Single-page app: every route serves index.html (existing files still win)
 [[redirects]]

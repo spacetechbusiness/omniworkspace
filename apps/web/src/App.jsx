@@ -15,7 +15,7 @@ import { SnapController } from './input/SnapController.jsx';
 import { TwinRunner, presence } from './twin/TwinRunner.jsx';
 import { parseOmniws } from './lib/omniws.js';
 import { hydrateDatasets } from './state/datasets.js';
-import { api, apiBase } from './lib/api.js';
+import { api, apiBase, warmApi } from './lib/api.js';
 import { EDITION, FEATURES } from './features.js';
 
 const HandsController = lazy(() => import('./input/HandsController.jsx').then((m) => ({ default: m.HandsController })));
@@ -75,6 +75,11 @@ export function App() {
       dispatch({ type: 'toast', kind: 'error', text: `Could not import ${f.name}: ${err.message}` });
     }
   };
+
+  // wake a sleeping API service before the first save or relay call (server edition)
+  useEffect(() => {
+    if (FEATURES.cloud) warmApi(apiBase(ref.current.settings));
+  }, []);
 
   // ?ws=<id>: open a shared cloud workspace (server edition)
   useEffect(() => {

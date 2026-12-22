@@ -195,6 +195,11 @@ test('command intents', () => {
   assert.equal(P('90th percentile price').q, 0.9);
   assert.equal(P('find 42').value, 42);
   assert.equal(P('stop listening').intent, 'voice');
+  assert.equal(P('stop listening').on, false);
+  assert.equal(P('voice off').on, false);
+  for (const s of ['voice on', 'always listen', 'keep listening', 'turn on the mic', 'enable voice', 'listen always']) {
+    assert.deepEqual([P(s).intent, P(s).on], ['voice', true], s);
+  }
   assert.equal(P('punch it').intent, 'launch');
   assert.equal(P('export as word').format, 'docx');
   assert.equal(P('export to excel').format, 'xlsx');

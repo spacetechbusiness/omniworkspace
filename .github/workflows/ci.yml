@@ -28,6 +28,14 @@ jobs:
           VITE_EDITION=server npm run build -w @omni/web
           VITE_EDITION=client npm run build -w @omni/web
           VITE_EDITION=lite npm run build -w @omni/web
+      - name: Build for Netlify and GitHub Pages
+        run: |
+          npm run build:netlify
+          npm run build:pages
+      - name: Render service (full app + API) smoke test
+        run: |
+          npm run build:render
+          node scripts/smoke-render.mjs
 
   e2e:
     # functional end-to-end on desktop, Android phone, iPhone and iPad engines.

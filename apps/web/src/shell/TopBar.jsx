@@ -5,7 +5,7 @@ import { apiBase } from '../lib/api.js';
 
 const THEME_LABEL = { universe: 'Universe', galaxy: 'Galaxy', multiverse: 'Multiverse', omniverse: 'Omniverse', light: 'Daylight' };
 
-/** Bridge console: comms line, talk button (press and hold on touch), inputs, theme, file. */
+/** Bridge console: comms line, talk button (press and hold) and the always-on voice switch (∞), inputs, theme, file. */
 export function TopBar({ executor, onPalette }) {
   const { state, dispatch } = useStore();
   const s = state.settings;
@@ -37,12 +37,17 @@ export function TopBar({ executor, onPalette }) {
         <span className="chip">{FEATURES.label}</span>
       </div>
       <div className="comms" aria-live="polite" data-testid="comms">
-        {listening ? <span className="live">● {heard || 'listening…'}</span> : last ? <span><span className={`src src-${last.source}`}>{last.source}</span> {last.text} <span className="muted">→ {last.result}</span></span> : <span className="muted">Ctrl+K or hold Space to talk</span>}
+        {listening ? <span className="live">● {heard || (s.voice ? 'always listening…' : 'listening…')}</span> : last ? <span><span className={`src src-${last.source}`}>{last.source}</span> {last.text} <span className="muted">→ {last.result}</span></span> : <span className="muted">Ctrl+K or hold Space to talk</span>}
       </div>
       <div className="tb-actions">
         {voiceOk && (
           <button className={`tb-btn talk${listening ? ' on' : ''}`} aria-label="Hold to talk" title="Hold to talk (or hold Space)" data-testid="talk" onPointerDown={(e) => { e.preventDefault(); talk(true); }} onPointerUp={() => talk(false)} onPointerLeave={() => listening && talk(false)} onContextMenu={(e) => e.preventDefault()}>
             🎙
+          </button>
+        )}
+        {voiceOk && (
+          <button className={`tb-btn always${s.voice ? ' on' : ''}`} onClick={() => set({ voice: !s.voice })} aria-pressed={!!s.voice} aria-label="Voice always on" data-testid="toggle-voice" title={s.voice ? 'Voice always on: listening for commands. Click (or say “stop listening”) to turn off.' : 'Voice always on: keep listening without holding a key (remembered on this device)'}>
+            ∞
           </button>
         )}
         {FEATURES.hands && (

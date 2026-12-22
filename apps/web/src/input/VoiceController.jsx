@@ -2,14 +2,22 @@ import { useEffect, useRef } from 'react';
 import { useStore } from '../state/store.jsx';
 
 /**
- * Voice: Web Speech recognition (Chrome, Edge, Safari on iPhone/iPad). Hold Space, or hold the
- * talk button on touch screens; "voice on" keeps listening. Final phrases run as source 'voice'.
+ * Voice: Web Speech recognition (Chrome, Edge, Safari on iPhone/iPad). Final phrases run as
+ * source 'voice'. Two ways to talk:
+ *   - push to talk: hold Space, or hold the 🎙 button
+ *   - always on: the ∞ button or "always listen" / "voice on"; it is remembered across visits
+ *     and stops with the button again or "stop listening" / "voice off"
+ *
+ * Browsers end recognition on their own (silence, network, tab hidden, about a minute of speech),
+ * so always-on restarts it: at once after a normal end, with a growing pause after quick
+ * failures, and when the tab is shown again. If the browser needs a click before it opens the
+ * microphone (Safari, or a fresh visit), it starts on the first click or key. If the microphone
+ * is refused after a click, always-on switches off and says how to allow it.
  */
 export function VoiceController({ executor }) {
-  const { state } = useStore();
-  const rec = useRef(null);
-  const want = useRef(false);
-  const always = state.settings.voice;
+  const { state, dispatch } = useStore();
+  const ctl = useRef(null);
+  const always = state.settings.voice === true;
   const alwaysRef = useRef(always);
   alwaysRef.current = always;
 
@@ -21,9 +29,41 @@ export function VoiceController({ executor }) {
     r.interimResults = true;
     r.continuous = true;
     r.maxAlternatives = 1;
-    rec.current = r;
-    let running = false;
     const emit = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
+
+    let running = false;
+    let push = false; // push-to-talk held
+    let fails = 0; // quick ends in a row
+    let startedAt = 0;
+    let retry = null;
+    let waitGesture = false; // the browser wants a click or key before the microphone opens
+    let afterGesture = false; // this start came right after one
+    const wanted = () => push || alwaysRef.current;
+
+    const begin = () => {
+      clearTimeout(retry);
+      retry = null;
+      if (running || waitGesture || document.hidden || !wanted()) return;
+      try {
+        r.start();
+      } catch {}
+    };
+    const again = () => {
+      if (!wanted()) return;
+      // a normal session restarts at once; quick failures wait 0.3 s, 0.6, 1.2 … up to 8 s
+      fails = Date.now() - startedAt < 2000 ? fails + 1 : 0;
+      clearTimeout(retry);
+      retry = setTimeout(begin, fails ? Math.min(8000, 300 * 2 ** Math.min(fails - 1, 5)) : 50);
+    };
+    const halt = () => {
+      clearTimeout(retry);
+      if (running) {
+        try {
+          r.stop();
+        } catch {}
+      }
+    };
+
     r.onresult = (ev) => {
       let interim = '';
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -38,35 +78,52 @@ export function VoiceController({ executor }) {
     };
     r.onstart = () => {
       running = true;
+      startedAt = Date.now();
+      afterGesture = false;
       emit('omni:voice-state', { on: true });
     };
     r.onend = () => {
       running = false;
       emit('omni:voice-state', { on: false });
-      if (want.current || alwaysRef.current) {
-        try {
-          r.start();
-        } catch {}
-      }
+      again();
     };
     r.onerror = (e) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-        want.current = false;
-        emit('omni:voice-state', { on: false });
+      if (e.error !== 'not-allowed' && e.error !== 'service-not-allowed') return; // no-speech, network, aborted: onend retries
+      push = false;
+      if (!alwaysRef.current) return;
+      if (!afterGesture) {
+        // no click yet this visit (or Safari): try again on the first click or key
+        waitGesture = true;
+        return;
       }
+      dispatch({ type: 'settings', settings: { voice: false } });
+      dispatch({ type: 'toast', kind: 'error', text: 'The microphone is blocked for this site, so voice cannot stay on. Allow it in the browser’s site settings, then turn ∞ on again.' });
+    };
+
+    const gesture = () => {
+      if (!waitGesture) return;
+      waitGesture = false;
+      afterGesture = true;
+      begin();
     };
     const start = () => {
-      want.current = true;
-      if (!running) {
-        try {
-          r.start();
-        } catch {}
+      push = true;
+      if (waitGesture) gesture();
+      else {
+        afterGesture = true;
+        begin();
       }
     };
     const stop = () => {
-      want.current = false;
-      // let the last words finish arriving
-      if (!alwaysRef.current) setTimeout(() => !want.current && running && r.stop(), 350);
+      push = false;
+      // let the last words finish arriving; always-on keeps listening
+      if (!alwaysRef.current) setTimeout(() => !push && !alwaysRef.current && halt(), 350);
+    };
+    const shown = () => {
+      if (!document.hidden) {
+        fails = 0;
+        begin();
+      }
     };
     const typing = (e) => e.target.closest?.('input, textarea, select, [contenteditable="true"]');
     const down = (e) => {
@@ -80,32 +137,51 @@ export function VoiceController({ executor }) {
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
+    window.addEventListener('pointerdown', gesture, true);
+    window.addEventListener('keydown', gesture, true);
     window.addEventListener('omni:voice-start', start);
     window.addEventListener('omni:voice-stop', stop);
+    document.addEventListener('visibilitychange', shown);
+    ctl.current = {
+      // byUser: switched on just now (a click or a spoken command), so a refusal is a real block
+      on: (byUser) => {
+        fails = 0;
+        if (byUser) {
+          waitGesture = false;
+          afterGesture = true;
+        }
+        begin();
+      },
+      off: () => !push && halt(),
+    };
+    if (alwaysRef.current) begin();
     return () => {
-      want.current = false;
+      push = false;
+      ctl.current = null;
+      clearTimeout(retry);
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
+      window.removeEventListener('pointerdown', gesture, true);
+      window.removeEventListener('keydown', gesture, true);
       window.removeEventListener('omni:voice-start', start);
       window.removeEventListener('omni:voice-stop', stop);
+      document.removeEventListener('visibilitychange', shown);
+      r.onend = null;
       try {
         r.abort();
       } catch {}
     };
-  }, [executor]);
+  }, [executor, dispatch]);
 
+  // switched on or off after the first render (a restored setting starts in the effect above)
+  const first = useRef(true);
   useEffect(() => {
-    const r = rec.current;
-    if (!r) return;
-    if (always) {
-      try {
-        r.start();
-      } catch {}
-    } else if (!want.current) {
-      try {
-        r.stop();
-      } catch {}
+    if (first.current) {
+      first.current = false;
+      return;
     }
+    if (always) ctl.current?.on(true);
+    else ctl.current?.off();
   }, [always]);
 
   return null;

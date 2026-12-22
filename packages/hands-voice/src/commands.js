@@ -237,7 +237,8 @@ export function parseCommand(text, ctx = {}) {
   if (/\bredo\b/.test(t)) return out('redo');
   if (/\b(hands?|gestures?|camera)\b.*\b(on|start|enable)\b|\b(start|enable|turn on)\b.*\b(hands?|gestures?|camera)\b/.test(t)) return out('hands', { on: true });
   if (/\b(hands?|gestures?|camera)\b.*\b(off|stop|disable)\b|\b(stop|disable|turn off)\b.*\b(hands?|gestures?|camera)\b/.test(t)) return out('hands', { on: false });
-  if (/\b(voice|microphone|mic|listening)\b.*\b(off|stop)\b|\bstop listening\b/.test(t)) return out('voice', { on: false });
+  // always-on voice: keeps listening (and is remembered) until "voice off" / "stop listening"
+  if (/\b(voice|microphone|mic|listening)\b.*\b(on|start|enable)\b|\b(start|enable|turn on)\b.*\b(voice|microphone|mic|listening)\b|\b(always|keep) listen(ing)?\b|\blisten(ing)? always\b/.test(t)) return out('voice', { on: true });
   if (/\b(dark|night) (mode|theme)\b/.test(t)) return out('theme', { theme: 'universe' });
   if (/\b(light|day) (mode|theme)\b/.test(t)) return out('theme', { theme: 'light' });
   if (/^(help|what can i say|commands)\b/.test(t)) return out('help');
@@ -449,6 +450,6 @@ export const COMMAND_HELP = [
   ['forecast next 30 revenue  ·  correlate units and revenue', 'prediction and relationships'],
   ['group revenue by region  ·  90th percentile price  ·  find 42', 'grouping and search'],
   ['create virtual AP 5 3 a trillion rows', 'virtual omni data (10^12 rows, only visible values computed)'],
-  ['hands on / hands off  ·  stop listening  ·  dark mode', 'modes'],
+  ['hands on / hands off  ·  always listen / stop listening  ·  dark mode', 'modes'],
   ['save  ·  share  ·  export  ·  undo', 'workspace'],
 ];

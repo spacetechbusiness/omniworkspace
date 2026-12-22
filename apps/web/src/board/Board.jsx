@@ -417,7 +417,7 @@ function EmptyHint() {
         <li><kbd>Ctrl</kbd> <kbd>K</kbd> or say <em>“load demo data”</em>, <em>“new document”</em>, <em>“schedule a meeting tomorrow at 3”</em></li>
         <li><strong>Hands</strong>: pick a mode on the left rail, pinch to act, two hands to stretch, push toward the screen to press</li>
         <li><strong>Touch</strong> (phone, iPad): drag the background to pan, pinch with two fingers to zoom, tap the orb for apps</li>
-        <li><strong>Voice</strong>: hold <kbd>Space</kbd> (or the 🎙 button) and speak: <em>“average of revenue”</em>, <em>“add task send the report”</em></li>
+        <li><strong>Voice</strong>: hold <kbd>Space</kbd> (or the 🎙 button) and speak: <em>“average of revenue”</em>, <em>“add task send the report”</em>. Press <strong>∞</strong> (or say <em>“always listen”</em>) to keep voice on.</li>
       </ul>
     </div>
   );

@@ -1,5 +1,6 @@
 /**
  * Omni Workspace REST API (Express 5). Render-ready: binds PORT, health check at /api/health.
+ * With a built web app (webDir) it also serves the full app at / from the same service.
  *
  *   GET  /api/health                       status, version, uptime
  *   GET  /api/guarantees                   exact vs estimate table + where normal structures win
@@ -18,6 +19,8 @@
  *   ANY  /api/ai/relay/:provider/*         BYOK pass-through to Anthropic / OpenAI / xAI / Gemini
  *   POST /api/mcp/relay?url=               pass-through to a public MCP server (SSRF-guarded)
  */
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import {
@@ -149,7 +152,60 @@ export function rulesOnly(doc) {
   return out;
 }
 
-export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrigins = process.env.CORS_ORIGIN || '*', store, relayFetch, relayResolve, relay = process.env.RELAY_ENABLED !== 'false' } = {}) {
+/**
+ * CORS_ORIGIN -> what the cors package accepts: '*' (any origin), or a list of exact origins and
+ * wildcard ones such as https://*.netlify.app (one subdomain label, e.g. deploy previews).
+ */
+export function parseOrigins(spec = '*') {
+  if (!spec || spec.trim() === '*') return '*';
+  return spec
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+    .map((o) => (o.includes('*') ? new RegExp(`^${o.split('*').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[a-z0-9-]+')}$`, 'i') : o));
+}
+
+/** A built web app folder (has index.html), or null. */
+export function findWebDir(candidates) {
+  for (const dir of candidates) if (dir && existsSync(path.join(dir, 'index.html'))) return path.resolve(dir);
+  return null;
+}
+
+/**
+ * The built web app, served next to the API from one Render service (same origin, so no CORS and
+ * no API URL to configure). Hashed /assets/ are cached for a year; everything else revalidates.
+ * Unknown paths without a file extension get index.html (client-side routes, ?ws= share links).
+ */
+function serveWeb(app, webDir) {
+  const index = path.join(webDir, 'index.html');
+  const webHeaders = (res) =>
+    res.set({
+      'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'X-Frame-Options': 'SAMEORIGIN',
+    });
+  app.use(
+    express.static(webDir, {
+      index: false,
+      setHeaders(res, file) {
+        webHeaders(res);
+        const rel = path.relative(webDir, file).split(path.sep).join('/');
+        if (rel.startsWith('assets/')) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        else res.set('Cache-Control', 'no-cache');
+        if (rel === 'sw.js') res.set('Service-Worker-Allowed', '/');
+        if (rel.endsWith('.webmanifest')) res.type('application/manifest+json');
+      },
+    }),
+  );
+  app.use((req, res, next) => {
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || path.extname(req.path)) return next();
+    webHeaders(res);
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(index);
+  });
+}
+
+export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrigins = process.env.CORS_ORIGIN || '*', webDir = null, store, relayFetch, relayResolve, relay = process.env.RELAY_ENABLED !== 'false' } = {}) {
   const app = express();
   const ws = store || new WorkspaceStore(dataDir);
   const started = Date.now();
@@ -164,7 +220,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrig
     });
     next();
   });
-  const origins = corsOrigins === '*' ? '*' : corsOrigins.split(',').map((s) => s.trim()).filter(Boolean);
+  const origins = parseOrigins(corsOrigins);
   app.use('/api', rateLimit({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT || 240) }));
   // AI + MCP pass-through relays (own CORS + raw bodies), before the JSON API middleware
   const relays = relayRouters({ origins, enabled: relay, ...(relayFetch ? { fetchImpl: relayFetch } : {}), ...(relayResolve ? { resolve: relayResolve } : {}) });
@@ -174,7 +230,9 @@ export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrig
   app.use(express.json({ limit: '12mb' }));
   app.use(express.text({ type: ['text/csv', 'text/plain'], limit: '12mb' }));
 
-  app.get('/', (req, res) => res.json({ name: 'omniworkspace-api', version: VERSION, docs: '/api/health' }));
+  const about = (req, res) => res.json({ name: 'omniworkspace-api', version: VERSION, docs: '/api/health', web: Boolean(webDir) });
+  app.get('/api', about);
+  if (!webDir) app.get('/', about);
   app.get('/api/health', (req, res) => res.json({ ok: true, version: VERSION, uptimeSec: Math.round((Date.now() - started) / 1000) }));
   app.get('/api/guarantees', (req, res) => res.json({ guarantees: GUARANTEES, whereNormalWins: WHERE_NORMAL_WINS }));
 
@@ -305,6 +363,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrig
   });
 
   app.use('/api', (req, res) => res.status(404).json({ error: `no route ${req.method} ${req.path}` }));
+
+  if (webDir) serveWeb(app, webDir);
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {

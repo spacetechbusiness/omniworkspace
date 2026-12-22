@@ -2,7 +2,7 @@
 
 An infinite board for documents, sheets, slides, meetings, tasks, whiteboards and data, driven by **hands, voice and touch**. Underneath is a multi-omnidimensional data engine that **stores rules, not raw data**: a 3.2 MB CSV becomes about 280 KB of lossless rules, and statistics are computed from the rules directly.
 
-- **Hands own space, voice owns meaning, Ctrl/⌘+K runs everything.** Camera hand tracking (MediaPipe, with 3D depth) moves, zooms, stretches and grabs; speech schedules, writes, asks and exports.
+- **Hands own space, voice owns meaning, Ctrl/⌘+K runs everything.** Camera hand tracking (MediaPipe, with 3D depth) moves, zooms, stretches and grabs; speech schedules, writes, asks and exports. Hold Space (or 🎙) to talk, or press **∞** (or say "always listen") to keep voice on hands-free; the choice is remembered on the device.
 - **Office-style apps** with real **.docx / .xlsx / .pptx** export (they open in Microsoft Word, Excel and PowerPoint), plus a calendar scheduler (.ics), tasks, whiteboard, sticky notes and a notepad.
 - **Windows** minimise, maximise and open full screen; the board zooms from 12% to 300%; hundreds of windows stay smooth.
 - **AI, bring your own key:** Claude, OpenAI, Grok or Gemini, an agent that uses the workspace's tools, custom MCP servers and custom AI components. Keys stay in the browser; they are never exported or saved to the cloud.
@@ -14,9 +14,9 @@ An infinite board for documents, sheets, slides, meetings, tasks, whiteboards an
 
 | Edition | Hosting | What it adds |
 |---|---|---|
-| **Server** | web app + REST API on Render | cloud save and share links, server-side encoding, AI and MCP relays |
-| **Client** | static site (Netlify, GitHub Pages) | everything in the browser; AI calls go straight to the provider with your key |
-| **Lite** | static site | the core board, apps, camera hands and the twin; fewer apps and themes |
+| **Server** | Render, GitHub Pages and Netlify (all using the Render API) | cloud save and share links, server-side encoding, AI and MCP relays |
+| **Client** | any static host | everything in the browser; AI calls go straight to the provider with your key |
+| **Lite** | any static host | the core board, apps, camera hands and the twin; fewer apps and themes |
 
 The edition is chosen at build time with `VITE_EDITION=server|client|lite`.
 
@@ -46,29 +46,49 @@ Set the API address in the app's menu, or build with `VITE_API_URL=http://localh
 
 ## Deploy
 
-### Render (API + server edition)
+All three hosts run the full app (server edition). Render runs the app and the API together; GitHub Pages and Netlify use that Render API for cloud save, share links and the AI/MCP relays.
 
-`render.yaml` is a Render Blueprint: in Render choose **New → Blueprint** and select this repository. It creates:
-
-- `omniworkspace-api`: Node web service, health check `/api/health`.
-- `omniworkspace-web`: static site of the server edition.
-
-Render asks for two values on first deploy:
-
-| Variable | Service | Value |
+| Host | Address | Build |
 |---|---|---|
-| `CORS_ORIGIN` | API | the web origins that may call the API, comma-separated (e.g. your Render site, Netlify site and `https://spacetechbusiness.github.io`) |
-| `VITE_API_URL` | web | the API's public URL, e.g. `https://omniworkspace-api.onrender.com` |
+| Render | <https://omniworkspace-f04j.onrender.com> | `npm run build:render`: the API serves the app at `/` and the API at `/api` |
+| GitHub Pages | <https://spacetechbusiness.github.io/omniworkspace/> | `npm run build:pages` |
+| Netlify | your Netlify site | `npm run build:netlify` |
 
-Other API settings: `RATE_LIMIT` (requests per minute per IP, default 240), `RELAY_ENABLED` (`false` turns off the AI/MCP relays), `DATA_DIR` (where workspaces are stored). On the free plan the disk is temporary, so cloud saves are cleared on redeploy; attach a disk on a paid plan for lasting saves (see the comment in `render.yaml`).
+`scripts/build-web.mjs` holds each host's settings. `OMNI_API_URL` points Pages and Netlify at a different Render API.
 
-### Netlify (client edition)
+### Render (full app + API, one service)
 
-`netlify.toml` builds from the repository root (so the workspace packages install) and publishes `apps/web/dist-netlify`. Connect the repository in Netlify; no settings are needed. To deploy the server edition instead, set `VITE_EDITION=server` and `VITE_API_URL=<your Render API URL>` under Site settings → Environment variables, and add the Netlify URL to the API's `CORS_ORIGIN`.
+For an existing Web Service, open **Settings → Build & Deploy** and set:
 
-### GitHub Pages (client edition)
+| Setting | Value |
+|---|---|
+| Build Command | `npm ci --include=dev && npm run build:render` |
+| Start Command | `npm start` |
+| Health Check Path | `/api/health` |
 
-`.github/workflows/pages.yml` builds the client edition for `/omniworkspace/` and deploys it on every push to `main`: <https://spacetechbusiness.github.io/omniworkspace/>. In the repository settings, Pages → Source must be **GitHub Actions**.
+Then choose **Manual Deploy → Clear build cache & deploy**. For a new service, **New → Blueprint** with this repository applies `render.yaml`, which has the same settings.
+
+`--include=dev` is needed because the web build uses Vite (a dev dependency), which npm skips when `NODE_ENV=production`. Run `node scripts/smoke-render.mjs https://omniworkspace-f04j.onrender.com` to check a deployment.
+
+API settings (environment variables):
+
+- `CORS_ORIGIN`: other sites that may call the API, comma-separated. Wildcards cover one subdomain level, e.g. `https://spacetechbusiness.github.io,https://*.netlify.app`. If unset, any site may call it.
+- `RATE_LIMIT`: requests per minute per IP, default 240.
+- `RELAY_ENABLED`: `false` turns off the AI/MCP relays.
+- `DATA_DIR`: where workspaces are stored.
+
+On the free plan:
+
+- The disk is temporary, so cloud saves are cleared on redeploy. Attach a disk on a paid plan for lasting saves (see `render.yaml`).
+- The service sleeps after 15 idle minutes, and the first visit then takes up to a minute. The app pings the API when it opens, so it is usually awake by the first save.
+
+### Netlify
+
+`netlify.toml` builds from the repository root (so the workspace packages install) with `npm run build:netlify` and publishes `apps/web/dist-netlify`. Connect the repository in Netlify; no settings are needed. If you use a custom domain, add it to the API's `CORS_ORIGIN` (when that is set).
+
+### GitHub Pages
+
+`.github/workflows/pages.yml` runs `npm run build:pages` and deploys on every push to `main`. In the repository settings, Pages → Source must be **GitHub Actions**.
 
 Camera and microphone need HTTPS, which all three hosts provide.
 
@@ -86,7 +106,12 @@ npm run test:report   # regenerates docs/test-results.md and docs/quality-perfor
 - [docs/test-results.md](docs/test-results.md): every test on every device.
 - [docs/quality-performance.md](docs/quality-performance.md): performance per device, budgets and limits.
 
-CI (`.github/workflows/ci.yml`) runs the unit tests, builds all three editions and runs the functional end-to-end suite on every push and pull request.
+On every push and pull request, CI (`.github/workflows/ci.yml`):
+
+- runs the unit tests;
+- builds every edition and host;
+- smoke-tests the Render service (full app and API);
+- runs the functional end-to-end suite.
 
 ## Privacy
 

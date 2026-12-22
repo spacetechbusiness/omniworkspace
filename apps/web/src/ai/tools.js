@@ -1,0 +1,159 @@
+/**
+ * Tools the AI agent can use. They act through the same executor as voice and the palette, so
+ * the agent can do exactly what a person can, and every action lands in the comms log.
+ * Tool groups let a custom AI component expose only what it needs.
+ */
+import { describe } from '@omni/multiomni';
+import { activeContext } from '../commands/execute.js';
+import { getColumn, columnMeta } from '../state/datasets.js';
+import { agenda, addDays, formatDay, formatTime } from '../lib/calendar.js';
+import { McpClient, mcpToolName } from './mcp.js';
+import { getMcpToken } from './keys.js';
+
+const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
+const str = (description) => ({ type: 'string', description });
+
+export const TOOL_GROUPS = {
+  workspace: 'Read the board and run any Omni command',
+  data: 'Statistics from the rules of loaded datasets',
+  office: 'Write documents, decks and notes',
+  planner: 'Meetings and to-do tasks',
+};
+
+/** Built-in tools bound to a store + executor. */
+export function workspaceTools({ getState, dispatch, executor }) {
+  const say = (text) => text;
+  return [
+    {
+      group: 'workspace',
+      name: 'get_workspace',
+      description: 'Summary of the board: open windows, datasets and their columns, upcoming meetings, open tasks, focused window.',
+      schema: obj({}),
+      run: async () => {
+        const s = getState();
+        const now = Date.now();
+        return JSON.stringify({
+          focused: s.windows.find((w) => w.id === s.focusId)?.title || null,
+          windows: s.windows.map((w) => ({ id: w.id, kind: w.kind, title: w.title, minimized: !!w.min })),
+          datasets: Object.values(s.datasets).map((d) => ({ name: d.name, rows: d.rows, columns: d.columns })),
+          meetings: agenda(s.meetings, now, addDays(now, 14)).slice(0, 15).map((o) => ({ title: o.title, when: `${formatDay(o.at)} ${formatTime(o.at)}`, minutes: o.minutes })),
+          tasks: s.tasks.filter((t) => !t.done).map((t, i) => ({ n: i + 1, title: t.title, priority: t.priority, due: t.due ? formatDay(t.due) : null })),
+        });
+      },
+    },
+    {
+      group: 'workspace',
+      name: 'run_command',
+      description: 'Run one Omni Workspace command, exactly as a person would type it in the command palette. Examples: "load demo data", "average of revenue", "group revenue by region", "arrange grid", "new whiteboard", "export to excel", "schedule a meeting with Alex tomorrow at 3pm for 30 minutes", "add task send the report". Returns the result message.',
+      schema: obj({ command: str('The command text') }, ['command']),
+      mutates: true,
+      run: async ({ command }) => {
+        const { intent, result } = await executor.runText(command, 'keyboard');
+        return say(`${intent.intent}: ${result}`);
+      },
+    },
+    {
+      group: 'data',
+      name: 'describe_column',
+      description: 'Exact summary statistics (count, sum, mean, std, min, quartiles, p90, max, rule segments) of a number column in the active dataset, computed from its rules.',
+      schema: obj({ column: str('Column name') }, ['column']),
+      run: async ({ column }) => {
+        const ctx = activeContext(getState());
+        if (!ctx.datasetId) return 'No dataset loaded. Run the command "load demo data" first.';
+        const meta = columnMeta(ctx.datasetId, column);
+        const m = meta && getColumn(ctx.datasetId, column);
+        if (!m) return `No number column "${column}". Columns: ${ctx.columns.join(', ')}`;
+        const d = describe(m);
+        return JSON.stringify({ dataset: ctx.ds.name, column, count: d.count, sum: d.sum, mean: d.mean, std: d.std, min: d.min, q1: d.q1, median: d.median, q3: d.q3, p90: d.p90, max: d.max, ruleSegments: d.segments, exceptions: d.exceptions });
+      },
+    },
+    {
+      group: 'office',
+      name: 'write_document',
+      description: 'Open a new Docs window with the given title and markdown body (# headings, - bullets, 1. numbers, **bold**). The user can export it to .docx.',
+      schema: obj({ title: str('Document title'), markdown: str('Body in markdown') }, ['title', 'markdown']),
+      mutates: true,
+      run: async ({ title, markdown }) => {
+        dispatch({ type: 'open', kind: 'doc', title: `Docs · ${title}`, props: { title, text: markdown } });
+        return `Opened document "${title}" (${markdown.length} characters).`;
+      },
+    },
+    {
+      group: 'office',
+      name: 'create_slides',
+      description: 'Open a new Slides deck. Each slide has a title and bullet points.',
+      schema: obj({ title: str('Deck title'), slides: { type: 'array', items: obj({ title: str('Slide title'), bullets: { type: 'array', items: { type: 'string' } } }, ['title']) } }, ['title', 'slides']),
+      mutates: true,
+      run: async ({ title, slides }) => {
+        dispatch({ type: 'open', kind: 'slides', title: `Slides · ${title}`, props: { title, slides: slides.map((s) => ({ title: s.title, body: (s.bullets || []).map((b) => `- ${b}`).join('\n') })) } });
+        return `Opened deck "${title}" with ${slides.length} slides.`;
+      },
+    },
+    {
+      group: 'office',
+      name: 'add_sticky_note',
+      description: 'Put a sticky note on the board.',
+      schema: obj({ text: str('Note text') }, ['text']),
+      mutates: true,
+      run: async ({ text }) => {
+        dispatch({ type: 'open', kind: 'sticky', props: { text, color: 'cyan' } });
+        return 'Sticky note added.';
+      },
+    },
+    {
+      group: 'planner',
+      name: 'list_agenda',
+      description: 'Meetings in the next N days (default 7).',
+      schema: obj({ days: { type: 'integer', description: 'How many days ahead' } }),
+      run: async ({ days = 7 }) => {
+        const now = Date.now();
+        const list = agenda(getState().meetings, now, addDays(now, Math.max(1, Math.min(90, days))));
+        return list.length ? list.map((o) => `${formatDay(o.at)} ${formatTime(o.at)}–${formatTime(o.end)} ${o.title}${o.with?.length ? ` (with ${o.with.join(', ')})` : ''}`).join('\n') : 'No meetings.';
+      },
+    },
+  ];
+}
+
+/** Connect to the user's MCP servers and wrap their tools (namespaced mcp_<server>_<tool>). */
+export async function mcpTools(servers, { onError = () => {}, relay = '' } = {}) {
+  const out = [];
+  for (const srv of servers.filter((s) => s.enabled !== false)) {
+    try {
+      const url = relay ? `${relay.replace(/\/+$/, '')}/api/mcp/relay?url=${encodeURIComponent(srv.url)}` : srv.url;
+      const client = new McpClient({ url, token: getMcpToken(srv.id), name: srv.name });
+      const tools = await client.listTools();
+      for (const t of tools) {
+        out.push({
+          group: `mcp:${srv.id}`,
+          name: mcpToolName(srv.name, t.name),
+          description: `[${srv.name} MCP] ${t.description || t.name}`.slice(0, 1000),
+          schema: t.inputSchema && t.inputSchema.type === 'object' ? t.inputSchema : obj({}),
+          mutates: !t.annotations?.readOnlyHint,
+          run: async (input) => {
+            const r = await client.callTool(t.name, input);
+            if (r.isError) throw new Error(r.text);
+            return r.text;
+          },
+        });
+      }
+    } catch (e) {
+      onError(srv, e);
+    }
+  }
+  return out;
+}
+
+export function pickTools(all, groups) {
+  const want = new Set(groups);
+  return all.filter((t) => want.has(t.group) || (want.has('mcp') && t.group.startsWith('mcp:')));
+}
+
+export const DEFAULT_SYSTEM = `You are the ship's computer of Omni Workspace, an infinite board with Docs, Sheets, Slides, Calendar, Tasks, Whiteboard, Sticky notes, Notepad and data apps. Data is stored as compact rules, so statistics are exact and fast.
+Use the tools to look before you act (get_workspace), then act with the fewest steps. Prefer run_command for anything a person could type. Report results briefly with the numbers you got; do not invent numbers. If a tool fails, say what failed.`;
+
+export const COMPONENT_TEMPLATES = [
+  { name: 'Ship computer', icon: '✦', groups: ['workspace', 'data', 'office', 'planner', 'mcp'], system: DEFAULT_SYSTEM, ask: true },
+  { name: 'Data analyst', icon: 'Σ', groups: ['workspace', 'data'], system: 'You analyse the datasets on the board. Always call describe_column or run_command to get real numbers, then explain them in plain words with one recommendation.', ask: true },
+  { name: 'Meeting planner', icon: '▦', groups: ['planner', 'workspace'], system: 'You plan the user\'s calendar and tasks. Check list_agenda before scheduling, avoid overlaps, and confirm what you scheduled.', ask: true },
+  { name: 'Doc writer', icon: 'W', groups: ['office', 'workspace', 'data'], system: 'You write clear business documents and decks. Pull numbers from the board when relevant, then use write_document or create_slides.', ask: false },
+];

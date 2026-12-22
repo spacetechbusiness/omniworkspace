@@ -1,0 +1,17 @@
+{
+  "name": "@omni/hands-voice",
+  "version": "1.0.0",
+  "description": "Hand-gesture classification (MediaPipe landmarks) and an offline voice/text command parser for Omni Workspace.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": ["src"],
+  "sideEffects": false,
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "author": "Kumaran Kanniappan (Andrometocs)",
+  "license": "MIT"
+}

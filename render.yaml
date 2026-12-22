@@ -1,0 +1,92 @@
+# Render Blueprint (New -> Blueprint -> pick this repository).
+#
+#   omniworkspace-api   Node REST API (apps/api): cloud save/share, server-side encoding,
+#                       AI + MCP relays. Health check: /api/health
+#   omniworkspace-web   the server edition of the web app as a static site, talking to the API
+#
+# After the first deploy, fill in the two values Render asks for:
+#   CORS_ORIGIN   on the API: the web origins allowed to call it, comma-separated, e.g.
+#                 https://omniworkspace-web.onrender.com,https://<site>.netlify.app,https://spacetechbusiness.github.io
+#                 (unset = any origin)
+#   VITE_API_URL  on the web site: the API's public URL, e.g. https://omniworkspace-api.onrender.com
+#                 (Render cannot inject another service's public URL, so it is entered once)
+#
+# Storage: workspaces are JSON files in DATA_DIR. The free plan's disk is temporary (cleared on
+# each deploy or restart). For lasting cloud saves use a paid plan and uncomment `disk` below.
+
+services:
+  - type: web
+    name: omniworkspace-api
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci --omit=dev
+    startCommand: node apps/api/src/server.js
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/multiomni/**
+        - packages/hands-voice/**
+        - package.json
+        - package-lock.json
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGIN
+        sync: false
+      - key: RATE_LIMIT
+        value: "240"
+      - key: RELAY_ENABLED
+        value: "true"
+      - key: DATA_DIR
+        value: ./data
+    # disk:
+    #   name: omni-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # (then set DATA_DIR to /var/data)
+
+  - type: web
+    name: omniworkspace-web
+    runtime: static
+    buildCommand: npm ci && npm run build -w @omni/web
+    staticPublishPath: apps/web/dist-render
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - apps/web/**
+        - packages/**
+        - package.json
+        - package-lock.json
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_EDITION
+        value: server
+      - key: VITE_OUT
+        value: dist-render
+      - key: VITE_BASE
+        value: /
+      - key: VITE_API_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(self), microphone=(self), geolocation=()
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache

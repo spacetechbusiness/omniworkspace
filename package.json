@@ -1,0 +1,34 @@
+{
+  "name": "omniworkspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Omni Workspace: hands + voice controlled infinite board for data, notes and charts, built on multi-omnidimensional rules (store rules, not raw data).",
+  "type": "module",
+  "workspaces": [
+    "packages/multiomni",
+    "packages/hands-voice",
+    "packages/office-writers",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @omni/web",
+    "dev:api": "npm run dev -w @omni/api",
+    "build": "npm run build -w @omni/web",
+    "start": "npm start -w @omni/api",
+    "test": "npm test -w @omni/multiomni && npm test -w @omni/hands-voice && npm test -w @omni/office-writers && npm test -w @omni/api && npm test -w @omni/web",
+    "test:e2e": "playwright test --project=web --project=lite --project=phone --project=iphone --project=ipad",
+    "test:perf": "node -e \"require('fs').rmSync('e2e-perf.json',{force:true})\" && playwright test --project=perf-web --project=perf-phone --project=perf-iphone --project=perf-ipad",
+    "test:report": "node scripts/test-report.mjs",
+    "test:all": "npm test && npm run test:e2e && npm run test:perf && npm run test:report",
+    "bench": "npm run bench -w @omni/multiomni"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "author": "Kumaran Kanniappan (Andrometocs)",
+  "license": "MIT"
+}

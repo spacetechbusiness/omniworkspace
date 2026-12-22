@@ -1,0 +1,22 @@
+{
+  "name": "@omni/multiomni",
+  "version": "1.0.0",
+  "description": "Multi-omnidimensional formulas and hybrid omnidimensional data structures in JavaScript: store rules, not raw data; answer sums, stats and searches in O(1) to O(M) steps.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": ["src", "README.md"],
+  "sideEffects": false,
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "bench": "node bench/bench.js"
+  },
+  "keywords": ["omnidimensional", "multi-omnidimensional", "arithmetic progression", "compression", "closed form", "data structures"],
+  "author": "Kumaran Kanniappan (Andrometocs)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}

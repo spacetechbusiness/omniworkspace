@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build all editions
+        run: |
+          VITE_EDITION=server npm run build -w @omni/web
+          VITE_EDITION=client npm run build -w @omni/web
+          VITE_EDITION=lite npm run build -w @omni/web
+
+  e2e:
+    # functional end-to-end on desktop, Android phone, iPhone and iPad engines.
+    # Performance e2e (npm run test:perf) is run on a quiet machine, not on shared CI runners.
+    needs: unit-and-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-results
+          path: |
+            e2e-results.json
+            test-results/
+          retention-days: 14

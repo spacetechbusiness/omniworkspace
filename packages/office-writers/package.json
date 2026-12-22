@@ -1,0 +1,20 @@
+{
+  "name": "@omni/office-writers",
+  "version": "1.0.0",
+  "description": "Dependency-free .docx, .xlsx and .pptx writers for browsers and Node (STORED zip + Office Open XML).",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": ["src"],
+  "sideEffects": false,
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "author": "Kumaran Kanniappan (Andrometocs)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}

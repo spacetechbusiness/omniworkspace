@@ -1,0 +1,137 @@
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useStore } from './state/store.jsx';
+import { createExecutor } from './commands/execute.js';
+import { Board } from './board/Board.jsx';
+import { FullscreenView } from './board/Window.jsx';
+import { Launch } from './shell/Launch.jsx';
+import { Starfield } from './shell/Starfield.jsx';
+import { TopBar } from './shell/TopBar.jsx';
+import { Orb } from './shell/Orb.jsx';
+import { HandRail } from './shell/HandRail.jsx';
+import { Toasts } from './shell/Toasts.jsx';
+import { CommandPalette } from './shell/CommandPalette.jsx';
+import { VoiceController } from './input/VoiceController.jsx';
+import { SnapController } from './input/SnapController.jsx';
+import { TwinRunner, presence } from './twin/TwinRunner.jsx';
+import { parseOmniws } from './lib/omniws.js';
+import { hydrateDatasets } from './state/datasets.js';
+import { api, apiBase } from './lib/api.js';
+import { EDITION, FEATURES } from './features.js';
+
+const HandsController = lazy(() => import('./input/HandsController.jsx').then((m) => ({ default: m.HandsController })));
+
+export function App() {
+  const { state, dispatch, getState } = useStore();
+  // always the latest state, even between renders (commands that run back to back)
+  const ref = useMemo(() => ({ get current() { return getState(); } }), [getState]);
+  const executor = useMemo(() => createExecutor(() => ref.current, dispatch), [dispatch]);
+  const [palette, setPalette] = useState(false);
+  const fileRef = useRef(null);
+  const { theme, launched, hands, snap } = state.settings;
+
+  // theme + edition + device classes on <html>
+  useEffect(() => {
+    const el = document.documentElement;
+    el.className = `theme-${theme} edition-${EDITION}${matchMedia('(pointer: coarse)').matches ? ' touch' : ''}${el.classList.contains('busy') ? ' busy' : ''}`;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#eef2f8' : '#05070f');
+  }, [theme]);
+
+  // keyboard: Ctrl/⌘+K palette, Esc leaves full screen, Ctrl+Z / Ctrl+Shift+Z undo / redo
+  useEffect(() => {
+    const onKey = (e) => {
+      const typing = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPalette((p) => !p);
+      } else if (e.key === 'Escape') {
+        if (palette) setPalette(false);
+        else if (ref.current.fullscreenId) dispatch({ type: 'fullscreen', on: false });
+      } else if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
+        window.dispatchEvent(new CustomEvent('omni:undo'));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [palette, dispatch]);
+
+  // .omniws import
+  useEffect(() => {
+    const pick = () => fileRef.current?.click();
+    window.addEventListener('omni:importws', pick);
+    return () => window.removeEventListener('omni:importws', pick);
+  }, []);
+  const onFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const ws = parseOmniws(await f.text());
+      dispatch({ type: 'importws', ws });
+      dispatch({ type: 'toast', kind: 'success', text: `Imported ${f.name}: ${ws.windows.length} windows.` });
+      setTimeout(() => dispatch({ type: 'fit' }), 60);
+    } catch (err) {
+      dispatch({ type: 'toast', kind: 'error', text: `Could not import ${f.name}: ${err.message}` });
+    }
+  };
+
+  // ?ws=<id>: open a shared cloud workspace (server edition)
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('ws');
+    const base = apiBase(ref.current.settings);
+    if (!id || !FEATURES.cloud || !base) return;
+    api
+      .getWorkspace(base, id)
+      .then((r) => {
+        const doc = r.doc || {};
+        const metas = hydrateDatasets(doc.datasets || {});
+        dispatch({ type: 'hydrate', state: { windows: doc.windows || [], camera: doc.camera || ref.current.camera, meetings: doc.meetings || [], tasks: doc.tasks || [], datasets: Object.fromEntries(metas.map((m) => [m.id, m])), cloud: { id, version: r.version } } });
+        dispatch({ type: 'toast', kind: 'success', text: 'Opened the shared workspace (read-only copy; save makes your own).' });
+      })
+      .catch((e) => dispatch({ type: 'toast', kind: 'error', text: `Could not open shared workspace: ${e.message}` }));
+  }, [dispatch]);
+
+  // test and automation hooks (also handy from the devtools console)
+  useEffect(() => {
+    window.__omni = {
+      run: (text, source = 'keyboard') => executor.runText(text, source),
+      say: (text) => executor.runText(text, 'voice'),
+      snap: () => executor.run({ intent: 'dock', toggle: true }),
+      state: () => ref.current,
+      dispatch,
+      presence: (v) => {
+        presence.force = v; // 'here' | 'away' | null
+      },
+      edition: EDITION,
+      executor,
+    };
+  }, [executor, dispatch]);
+
+  return (
+    <>
+      <Starfield theme={theme} />
+      {!launched && <Launch executor={executor} />}
+      {launched && (
+        <div className="shell" data-testid="shell">
+          <TopBar executor={executor} onPalette={() => setPalette(true)} />
+          <Board executor={executor} />
+          {hands && FEATURES.hands && <HandRail executor={executor} />}
+          <Orb executor={executor} />
+          <FullscreenView executor={executor} />
+        </div>
+      )}
+      {hands && FEATURES.hands && (
+        <Suspense fallback={null}>
+          <HandsController executor={executor} palette={palette} closePalette={() => setPalette(false)} />
+        </Suspense>
+      )}
+      <VoiceController executor={executor} />
+      {snap && <SnapController executor={executor} />}
+      <TwinRunner executor={executor} />
+      {palette && <CommandPalette executor={executor} onClose={() => setPalette(false)} />}
+      <Toasts />
+      <input ref={fileRef} type="file" accept=".omniws,application/json" hidden onChange={onFile} data-testid="omniws-input" />
+    </>
+  );
+}

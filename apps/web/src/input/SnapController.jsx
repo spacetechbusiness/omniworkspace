@@ -14,11 +14,18 @@ export function SnapController({ executor }) {
     let ctx;
     let stream;
     let iv;
+    let unwake = () => {};
     (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
         if (!alive) return stream.getTracks().forEach((t) => t.stop());
         ctx = new (window.AudioContext || window.webkitAudioContext)();
+        // a context made without a click (snaps restored on a new visit, or after the permission
+        // prompt) starts suspended and hears only silence: resume it now and on the next click or key
+        const wake = () => ctx?.state === 'suspended' && ctx.resume().catch(() => {});
+        wake();
+        unwake = () => ['pointerdown', 'keydown', 'touchend'].forEach((ev) => window.removeEventListener(ev, wake, true));
+        ['pointerdown', 'keydown', 'touchend'].forEach((ev) => window.addEventListener(ev, wake, true));
         const src = ctx.createMediaStreamSource(stream);
         const an = ctx.createAnalyser();
         an.fftSize = 1024;
@@ -42,6 +49,7 @@ export function SnapController({ executor }) {
     return () => {
       alive = false;
       clearInterval(iv);
+      unwake();
       stream?.getTracks().forEach((t) => t.stop());
       ctx?.close().catch(() => {});
     };

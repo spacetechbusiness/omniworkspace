@@ -1,0 +1,4 @@
+# the native projects are generated (npm run add:android / add:ios), in CI as well
+node_modules/
+android/
+ios/

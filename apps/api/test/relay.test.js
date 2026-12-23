@@ -103,3 +103,36 @@ test('relay can be turned off', async () => {
   assert.equal(r.status, 404);
   await new Promise((r2) => s.close(r2));
 });
+
+test('Kaggle relay: only api.kaggle.com service methods, the token passed through; uploads only to Kaggle storage', async () => {
+  calls.length = 0;
+  const r = await fetch(`${base}/api/kaggle/relay/kernels.KernelsApiService/ListKernels`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer KGAT_test', cookie: 'session=secret', origin: 'https://omni.example' },
+    body: JSON.stringify({ search: 'titanic', pageSize: 5 }),
+  });
+  assert.equal(r.status, 201, await r.clone().text());
+  assert.equal(r.headers.get('access-control-allow-origin'), 'https://omni.example');
+  assert.equal((await r.json()).echo.search, 'titanic');
+  assert.equal(calls[0].url, 'https://api.kaggle.com/v1/kernels.KernelsApiService/ListKernels');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.headers.authorization, 'Bearer KGAT_test');
+  assert.equal(calls[0].init.headers.cookie, undefined);
+  // names that are not Kaggle service methods never leave the server
+  for (const p of ['..%2F..%2Fadmin/X', 'kernels.KernelsApiService/listKernels', 'evil/ListKernels']) {
+    const bad = await fetch(`${base}/api/kaggle/relay/${p}`, { method: 'POST', body: '{}' });
+    assert.ok(bad.status === 400 || bad.status === 404, `${p} -> ${bad.status}`);
+  }
+  assert.equal(calls.length, 1);
+  // signed upload URL: Kaggle's storage only, never an arbitrary or private host
+  const up = await fetch(`${base}/api/kaggle/relay/upload?url=${encodeURIComponent('https://storage.googleapis.com/kaggle-upload/abc?sig=1')}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{"rows":2}' }); // (the fake upstream echoes JSON)
+  assert.equal(up.status, 201);
+  assert.equal(calls[1].url, 'https://storage.googleapis.com/kaggle-upload/abc?sig=1');
+  assert.equal(calls[1].init.method, 'PUT');
+  assert.equal(Buffer.from(calls[1].init.body).toString(), '{"rows":2}');
+  const other = await fetch(`${base}/api/kaggle/relay/upload?url=${encodeURIComponent('https://mcp.example.com/x')}`, { method: 'PUT', body: 'x' });
+  assert.equal(other.status, 403);
+  const priv = await fetch(`${base}/api/kaggle/relay/upload?url=${encodeURIComponent('https://evil.example.com/x')}`, { method: 'PUT', body: 'x' });
+  assert.equal(priv.status, 403);
+  assert.equal(calls.length, 2);
+});

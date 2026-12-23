@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { runAgent } from '../ai/agent.js';
-import { workspaceTools, mcpTools, pickTools, DEFAULT_SYSTEM, COMPONENT_TEMPLATES } from '../ai/tools.js';
+import { workspaceTools, mcpTools, pickTools, COMPONENT_TEMPLATES, componentSystem } from '../ai/tools.js';
 import { getKey } from '../ai/keys.js';
 import { PROVIDERS } from '../ai/providers.js';
 import { apiBase } from '../lib/api.js';
@@ -57,7 +57,7 @@ export function AIChatApp({ win, executor }) {
         model,
         relay,
         effort: comp.effort || ai.effort || 'medium',
-        system: comp.system || DEFAULT_SYSTEM,
+        system: componentSystem(comp),
         prompt,
         tools,
         signal: ctrl.signal,

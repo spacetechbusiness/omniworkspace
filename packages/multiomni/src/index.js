@@ -18,5 +18,6 @@ export * from './analysis.js';
 export * from './codec.js';
 export * from './virtual.js';
 export * from './guarantees.js';
+export * from './rolling.js';
 
 export const VERSION = '1.0.0';

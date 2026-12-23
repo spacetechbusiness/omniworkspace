@@ -6,7 +6,19 @@ const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const PID = 7301; // pointerId of the synthetic hand pointer
 
-/** Air-touch targets: visible buttons and [data-air] elements, cached for 200 ms. */
+/**
+ * Air-touch targets: visible buttons and [data-air] elements, cached for 200 ms. Each element keeps
+ * one id for its whole life (WeakMap), so when a press adds or removes buttons (a window opens) the
+ * control under the hand is still the same target: its dwell does not restart and press it again.
+ */
+const targetIds = new WeakMap();
+let nextTarget = 0;
+const idOf = (el) => {
+  let id = targetIds.get(el);
+  if (!id) targetIds.set(el, (id = `t${++nextTarget}`));
+  return id;
+};
+
 function makeTargets() {
   let at = 0;
   let list = [];
@@ -18,12 +30,11 @@ function makeTargets() {
       at = now;
       map.clear();
       list = [];
-      let n = 0;
       for (const el of document.querySelectorAll('button:not([disabled]), [data-air], label.tool, a.tool')) {
         const r = el.getBoundingClientRect();
         if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.right < 0 || r.top > innerHeight || r.left > innerWidth) continue;
         if (el.closest('[aria-hidden="true"]')) continue;
-        const id = `t${n++}`;
+        const id = idOf(el);
         map.set(id, el);
         list.push({ id, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, deliberate: el.matches('.danger, [data-deliberate]') });
       }
@@ -88,8 +99,15 @@ export function HandsController({ executor, palette, closePalette }) {
         }
         case 'grabStart':
         case 'strokeStart': {
-          const el = document.elementFromPoint(e.x, e.y);
+          let el = document.elementFromPoint(e.x, e.y);
           if (!el) break;
+          if (e.type === 'grabStart') {
+            // select mode: a pinch anywhere on a window (a note's text, a document page) carries the
+            // whole window, as a hand picks up a sheet of paper; the corner still resizes it, and a
+            // surface that owns the pinch ([data-hand-own], the 3D view: pinch turns the model) keeps it
+            const win = el.closest('.win');
+            if (win && !el.closest('.win-resize, .win-title, [data-hand-own]')) el = win.querySelector('.win-title') || el;
+          }
           grab = el;
           el.dispatchEvent(pointer('pointerdown', e.x, e.y));
           break;
@@ -139,6 +157,11 @@ export function HandsController({ executor, palette, closePalette }) {
         case 'stretchEnd':
           anchor = null;
           break;
+        case 'snap':
+          // a finger snap the camera saw: same as a heard snap (no microphone needed)
+          executor.run({ intent: 'dock', toggle: true });
+          dispatch({ type: 'log', entry: { source: 'snap', text: 'finger snap (camera)', intent: 'dock', result: 'toggled apps' } });
+          break;
         case 'sign':
           if (e.name === 'thumbs-up') {
             // confirm: a waiting twin action, else close the palette
@@ -171,7 +194,7 @@ export function HandsController({ executor, palette, closePalette }) {
       return el;
     };
 
-    const eng = new HandEngine({ width: innerWidth, height: innerHeight, comfort: new ComfortModel(), targets: () => targets.get(), onAction });
+    const eng = new HandEngine({ width: innerWidth, height: innerHeight, comfort: new ComfortModel(), sensitivity: ref.current.settings.handSens || 'medium', targets: () => targets.get(), onAction });
     eng.setMode(ref.current.settings.handMode || 'select');
     engine.current = eng;
     const onResize = () => eng.resize(innerWidth, innerHeight);
@@ -250,6 +273,12 @@ export function HandsController({ executor, palette, closePalette }) {
       engine.current?.setMode(state.settings.handMode || 'select');
     } catch {}
   }, [state.settings.handMode]);
+
+  useEffect(() => {
+    try {
+      engine.current?.setSensitivity(state.settings.handSens || 'medium');
+    } catch {}
+  }, [state.settings.handSens]);
 
   return (
     <div className="cam-preview" data-testid="cam-preview" aria-label="Camera preview (stays on this device)">

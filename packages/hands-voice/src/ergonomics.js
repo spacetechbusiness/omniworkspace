@@ -42,6 +42,13 @@ export class ComfortModel {
     this.reset();
   }
 
+  /** New base timings (the hand sensitivity level); learnt fatigue and tremor are kept. */
+  configure({ holdMs, minHoldMs, maxHoldMs, tolerance } = {}) {
+    Object.assign(this.o, Object.fromEntries(Object.entries({ holdMs, minHoldMs, maxHoldMs, tolerance }).filter(([, v]) => v !== undefined)));
+    this.holdMs = this.o.holdMs;
+    this.clean = 0;
+  }
+
   reset() {
     this.ce = 0; // consumed endurance, 0..1+ (fraction of endurance used)
     this.holdMs = this.o.holdMs;

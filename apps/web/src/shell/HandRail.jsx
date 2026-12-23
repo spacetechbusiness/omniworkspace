@@ -20,6 +20,8 @@ export function HandRail({ executor }) {
           <small>{m}</small>
         </button>
       ))}
+      {state.settings.layout !== 'stack' && (
+        <>
       <hr />
       <button className="rail-btn" data-air onClick={() => hand({ intent: 'arrange', mode: ARRANGE[(state.log.filter((l) => l.intent === 'arrange').length) % ARRANGE.length], label: 'arrange' })} title="Arrange windows (cycles grid, ring, rack, stack, spiral)">
         <span aria-hidden>▦</span>
@@ -32,6 +34,8 @@ export function HandRail({ executor }) {
       <button className="rail-btn" data-air onClick={() => hand({ intent: 'fullscreen', on: !state.fullscreenId, label: 'full screen' })} title="Full screen"><span aria-hidden>⛶</span><small>full</small></button>
       <button className="rail-btn" data-air data-deliberate onClick={() => hand({ intent: 'lock', name: null, label: 'lock box' })} title="Lock the lattice box"><span aria-hidden>⬢</span><small>lock</small></button>
       <button className="rail-btn" data-air onClick={() => hand({ intent: 'unlock', name: null, label: 'unlock box' })} title="Unlock the lattice box"><span aria-hidden>⬡</span><small>unlock</small></button>
+        </>
+      )}
     </nav>
   );
 }

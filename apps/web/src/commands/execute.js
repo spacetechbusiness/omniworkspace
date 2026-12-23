@@ -11,6 +11,7 @@ import { viewCenter, workspaceDoc } from '../state/store.jsx';
 import { meetingFromIntent, findFreeSlot, resolveDay, agenda, addDays, formatTime, formatDay, startOfDay } from '../lib/calendar.js';
 import { exportDoc, exportSheet, exportSlides, exportCalendar, exportTasks, download as saveFile } from '../lib/exporters.js';
 import { omniwsText, OMNIWS_MIME } from '../lib/omniws.js';
+import { lifetimeLink, shareBase, takeShareBackup, LINK_MAX } from '../lib/sharelink.js';
 import { EDITION, FEATURES, gate } from '../features.js';
 import { planJob, newJob } from '../lib/twin.js';
 import { getKey } from '../ai/keys.js';
@@ -35,6 +36,7 @@ const download = (name, text, type = 'text/plain') => saveFile(name, text, type)
 
 export function createExecutor(getState, dispatch) {
   const say = (text, kind = 'info') => dispatch({ type: 'toast', text, kind });
+  let resetAsked = 0; // "reset" arms a confirmation for 30 s; "confirm reset" then erases
 
   const findWindow = (kind, datasetId) => getState().windows.find((w) => w.kind === kind && (!datasetId || w.props.datasetId === datasetId));
 
@@ -218,7 +220,7 @@ export function createExecutor(getState, dispatch) {
         if (intent.kind === 'slides') props = { title: 'Untitled deck', slides: [{ title: 'Untitled deck', subtitle: 'Made in Omni Workspace', body: '' }] };
         if (intent.kind === 'lattice') return run({ intent: 'lattice', name: null });
         if (intent.kind === 'ai') props = { componentId: state.aiComponents[0]?.id || null };
-        if (['calendar', 'tasks', 'assistant', 'import', 'aistudio', 'twin'].includes(intent.kind)) {
+        if (['calendar', 'tasks', 'assistant', 'import', 'aistudio', 'twin', 'ar3d', 'templates', 'kaggle'].includes(intent.kind)) {
           openOrFocus(intent.kind, {}, undefined);
           return `opened ${intent.kind}`;
         }
@@ -346,6 +348,57 @@ export function createExecutor(getState, dispatch) {
       case 'voice':
         dispatch({ type: 'settings', settings: { voice: intent.on } });
         return intent.on ? 'voice on' : 'voice off';
+      case 'closeall': {
+        const n = state.windows.length - (intent.keepFocus && ctx.focus ? 1 : 0);
+        if (!n) return 'nothing to clear';
+        dispatch({ type: 'closeAll', keep: intent.keepFocus ? ctx.focus?.id : null });
+        return `closed ${n} window${n === 1 ? '' : 's'} (say “undo” to bring ${n === 1 ? 'it' : 'them'} back)`;
+      }
+      case 'reset':
+        if (!intent.confirmed) {
+          resetAsked = Date.now();
+          say('Reset erases every window, dataset, meeting and task on this board. Say “confirm reset” within 30 seconds to go ahead.', 'warn');
+          return 'say “confirm reset” to erase everything';
+        }
+        if (Date.now() - resetAsked > 30000) return 'say “reset” first, then “confirm reset”';
+        resetAsked = 0;
+        dispatch({ type: 'reset' });
+        return 'workspace reset: a clean board';
+      case 'clearink': {
+        const boards = ctx.focus?.kind === 'whiteboard' ? [ctx.focus] : state.windows.filter((w) => w.kind === 'whiteboard');
+        if (!boards.length) return 'no whiteboard open';
+        for (const w of boards) dispatch({ type: 'props', id: w.id, props: { strokes: [], diagram: null } });
+        return `cleared ${boards.length === 1 ? 'the whiteboard' : `${boards.length} whiteboards`}`;
+      }
+      case 'cleartoasts':
+        dispatch({ type: 'clearToasts' });
+        return 'notifications cleared';
+      case 'clearlog':
+        dispatch({ type: 'clearLog' });
+        return 'history cleared';
+      case 'layout':
+        dispatch({ type: 'settings', settings: { layout: intent.mode, ...(intent.cat ? { stackCat: intent.cat } : {}) } });
+        return intent.mode === 'stack' ? `stack view${intent.cat && intent.cat !== 'all' ? `: ${intent.cat} apps` : ''}` : 'board view';
+      case 'template':
+        openOrFocus('templates', { q: intent.q, tab: 'library', family: '' }, undefined);
+        return `templates: ${intent.q}`;
+      case 'aidiagram':
+        openOrFocus('templates', { tab: 'ai', brief: intent.brief || '' }, undefined);
+        return intent.brief ? `designing a flow diagram for ${intent.brief}: press Design` : 'describe the process to diagram';
+      case 'kaggle':
+        openOrFocus('kaggle', { page: intent.page, ...(intent.fresh ? { cells: null, pushed: null } : {}) }, undefined);
+        return `kaggle ${intent.page}`;
+      case 'ar3dmode':
+      case 'ar3dexport': {
+        // the AR studio window acts on it (opening one first if needed)
+        if (!state.windows.some((w) => w.kind === 'ar3d')) openOrFocus('ar3d', {}, undefined);
+        const action = intent.intent === 'ar3dexport' ? 'export' : intent.mode;
+        setTimeout(() => window.dispatchEvent(new CustomEvent('omni:ar3d', { detail: { action } })), 0);
+        return intent.intent === 'ar3dexport' ? 'exporting the 3D model' : 'AR view';
+      }
+      case 'handsens':
+        dispatch({ type: 'settings', settings: { handSens: intent.level } });
+        return `hand sensitivity ${intent.level}`;
       case 'help':
         openOrFocus('assistant', {}, 'Assistant');
         return 'help';
@@ -368,24 +421,49 @@ export function createExecutor(getState, dispatch) {
       case 'save':
         return saveCloud();
       case 'share': {
-        if (!FEATURES.cloud) {
-          say('This edition has no cloud: share the .omniws file instead.', 'info');
-          return run({ intent: 'exportws' });
+        // lifetime link (the board inside the link, never expires) + QR code; the cloud link
+        // (latest save, needs the API) is the other tab, or the only one for very large boards
+        const hasCloud = FEATURES.cloud && !!apiBase(getState().settings);
+        let lifetime = null;
+        try {
+          lifetime = await lifetimeLink(getState(), { edition: EDITION });
+        } catch {}
+        const tooLong = !lifetime || lifetime.length > LINK_MAX;
+        if (tooLong) lifetime = null;
+        const cloudUrl = () => (getState().cloud?.id ? `${shareBase()}?ws=${getState().cloud.id}` : null);
+        const getCloud = async () => {
+          await saveCloud(); // the cloud link opens the latest save
+          return cloudUrl();
+        };
+        let mode = intent.mode === 'cloud' && hasCloud ? 'cloud' : lifetime ? 'lifetime' : 'cloud';
+        let cloud = cloudUrl();
+        if (mode === 'cloud') {
+          if (!hasCloud) {
+            say('This board is too large for a link: here is the .omniws file to share instead.', 'info');
+            return run({ intent: 'exportws' });
+          }
+          cloud = await getCloud();
+          if (!cloud) return 'not shared';
         }
-        let cloud = getState().cloud;
-        if (!cloud) {
-          await saveCloud();
-          cloud = getState().cloud;
-        }
-        if (!cloud) return 'not shared';
-        const url = `${location.origin}${location.pathname}?ws=${cloud.id}`;
+        const url = mode === 'cloud' ? cloud : lifetime;
+        let copied = false;
         try {
           await navigator.clipboard.writeText(url);
-          say(`Share link copied: ${url}`, 'success');
-        } catch {
-          say(`Share link: ${url}`, 'success');
-        }
+          copied = true;
+        } catch {}
+        window.dispatchEvent(new CustomEvent('omni:share', { detail: { lifetime, cloud, mode, tooLong, getCloud: hasCloud ? getCloud : null } }));
+        say(`${mode === 'cloud' ? 'Cloud' : 'Lifetime'} share link ${copied ? 'copied' : 'ready'}: scan the QR code to open it on a phone.`, 'success');
         return url;
+      }
+      case 'restorews': {
+        const prev = takeShareBackup();
+        if (!prev) {
+          say('There is no earlier workspace to bring back.', 'info');
+          return 'nothing to restore';
+        }
+        dispatch({ type: 'importws', ws: prev });
+        say('Your workspace from before the shared link is back.', 'success');
+        return 'restored';
       }
       case 'export': {
         const f = intent.format;

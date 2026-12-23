@@ -6,6 +6,8 @@
  *
  *   ANY  /api/ai/relay/:provider/*   provider = anthropic | openai | grok | gemini
  *   POST /api/mcp/relay?url=<https MCP endpoint>
+ *   POST /api/kaggle/relay/:service/:method      Kaggle API (api.kaggle.com/v1/<service>/<Method>)
+ *   PUT  /api/kaggle/relay/upload?url=<signed>   a file to Kaggle's upload URL (Google Cloud Storage)
  *
  * Disable with RELAY_ENABLED=false.
  */
@@ -22,6 +24,10 @@ export const UPSTREAMS = {
 };
 const AI_HEADERS = ['content-type', 'accept', 'authorization', 'x-api-key', 'anthropic-version', 'anthropic-beta', 'x-goog-api-key'];
 const MCP_HEADERS = ['content-type', 'accept', 'authorization', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id'];
+const KAGGLE_HEADERS = ['content-type', 'authorization'];
+export const KAGGLE_API = 'https://api.kaggle.com/v1';
+/** Kaggle upload URLs (from StartBlobUpload / StartSubmissionUpload) point at these hosts only. */
+const KAGGLE_UPLOAD_HOSTS = /(^|\.)(googleapis\.com|kaggle\.com|kaggleusercontent\.com)$/;
 const BACK_HEADERS = ['content-type', 'request-id', 'retry-after', 'mcp-session-id', 'x-request-id'];
 
 const pick = (headers, names) => {
@@ -85,13 +91,31 @@ export function relayRouters({ origins = '*', fetchImpl = (...a) => fetch(...a),
   const base = () => {
     const r = express.Router();
     // preflights here must allow the provider headers (x-api-key, anthropic-*, mcp-*): reflect them
-    r.use(cors({ origin: origins, methods: ['GET', 'POST', 'DELETE'], exposedHeaders: ['mcp-session-id', 'request-id', 'retry-after'], maxAge: 600 }));
+    r.use(cors({ origin: origins, methods: ['GET', 'POST', 'PUT', 'DELETE'], exposedHeaders: ['mcp-session-id', 'request-id', 'retry-after'], maxAge: 600 }));
     r.use((req, res, next) => (enabled ? next() : res.status(404).json({ error: 'relay disabled' })));
     r.use(express.raw({ type: () => true, limit: '12mb' }));
     return r;
   };
   const ai = base();
   const mcp = base();
+  const kaggle = base();
+
+  // Kaggle: fixed host, service and method names only (e.g. kernels.KernelsApiService / SaveKernel)
+  kaggle.put('/upload', async (req, res) => {
+    try {
+      const u = await checkPublicUrl(String(req.query.url || ''), { resolve });
+      if (!KAGGLE_UPLOAD_HOSTS.test(u.hostname)) return res.status(403).json({ error: 'not a Kaggle upload URL' });
+      return forward(res, fetchImpl, u.href, { method: 'PUT', headers: pick(req.headers, ['content-type']), body: Buffer.isBuffer(req.body) && req.body.length ? req.body : Buffer.alloc(0) });
+    } catch (e) {
+      return res.status(e.status || 400).json({ error: e.message });
+    }
+  });
+  kaggle.post('/:service/:method', (req, res) => {
+    const { service, method } = req.params;
+    if (!/^[a-z]+\.[A-Za-z]+Service$/.test(service) || !/^[A-Z][A-Za-z]+$/.test(method)) return res.status(400).json({ error: 'not a Kaggle API method' });
+    const body = Buffer.isBuffer(req.body) && req.body.length ? req.body : Buffer.from('{}');
+    return forward(res, fetchImpl, `${KAGGLE_API}/${service}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'omni-workspace', ...pick(req.headers, KAGGLE_HEADERS) }, body });
+  });
 
   ai.all('/:provider/*rest', (req, res) => {
     const base = UPSTREAMS[req.params.provider];
@@ -112,5 +136,5 @@ export function relayRouters({ origins = '*', fetchImpl = (...a) => fetch(...a),
       return res.status(e.status || 400).json({ error: e.message });
     }
   });
-  return { ai, mcp };
+  return { ai, mcp, kaggle };
 }

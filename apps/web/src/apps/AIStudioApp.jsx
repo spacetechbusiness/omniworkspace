@@ -182,7 +182,7 @@ function Mcp() {
 function Components({ executor }) {
   const { state, dispatch } = useStore();
   const ai = state.settings.ai || {};
-  const blank = { name: '', icon: '✺', provider: '', model: '', system: DEFAULT_SYSTEM, groups: ['workspace'], ask: true };
+  const blank = { name: '', icon: '✺', provider: '', model: '', system: DEFAULT_SYSTEM, purpose: '', intent: '', outcome: '', groups: ['workspace'], ask: true };
   const [edit, setEdit] = useState(null);
   const groups = { ...TOOL_GROUPS, ...(FEATURES.mcp ? { mcp: 'Tools from your MCP servers' } : {}) };
 
@@ -206,6 +206,20 @@ function Components({ executor }) {
             {Object.entries(PROVIDERS).map(([p, m]) => <option key={p} value={p}>{m.label}</option>)}
           </select>
           <input placeholder="model (blank = default)" value={edit.model} onChange={(e) => setEdit({ ...edit, model: e.target.value.trim() })} />
+        </div>
+        <div className="comp-brief">
+          <label>
+            Purpose <span className="muted small">why this component exists</span>
+            <input value={edit.purpose || ''} onChange={(e) => setEdit({ ...edit, purpose: e.target.value })} placeholder="e.g. Prepare investor updates from the board" data-testid="comp-purpose" />
+          </label>
+          <label>
+            Intent <span className="muted small">what you want from it each time</span>
+            <input value={edit.intent || ''} onChange={(e) => setEdit({ ...edit, intent: e.target.value })} placeholder="e.g. Summarise this month's numbers and risks" data-testid="comp-intent" />
+          </label>
+          <label>
+            Outcome <span className="muted small">what done looks like (it checks itself against this)</span>
+            <input value={edit.outcome || ''} onChange={(e) => setEdit({ ...edit, outcome: e.target.value })} placeholder="e.g. A one-page doc with 3 KPIs and next steps" data-testid="comp-outcome" />
+          </label>
         </div>
         <textarea rows={6} value={edit.system} onChange={(e) => setEdit({ ...edit, system: e.target.value })} aria-label="Instructions" />
         <div className="row small wrap">
@@ -240,7 +254,7 @@ function Components({ executor }) {
           <li key={c.id}>
             <span className="win-icon g-ai">{c.icon || '✺'}</span>
             <strong>{c.name}</strong>
-            <span className="muted small">{(c.groups || []).join(' · ')}</span>
+            <span className="muted small" title={[c.purpose, c.intent, c.outcome].filter(Boolean).join(' · ')}>{c.purpose ? `${c.purpose.slice(0, 60)}${c.purpose.length > 60 ? '…' : ''}` : (c.groups || []).join(' · ')}</span>
             <span className="spacer" />
             <button className="tool" onClick={() => dispatch({ type: 'open', kind: 'ai', title: `AI · ${c.name}`, props: { componentId: c.id } })}>Open</button>
             <button className="tool" onClick={() => setEdit(c)}>Edit</button>

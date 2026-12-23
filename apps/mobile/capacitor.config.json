@@ -1,0 +1,16 @@
+{
+  "appId": "com.andrometocs.omniworkspace",
+  "appName": "Omni Workspace",
+  "webDir": "../web/dist-mobile",
+  "backgroundColor": "#04060f",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}

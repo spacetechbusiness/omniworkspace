@@ -13,7 +13,9 @@
 # skip it. The server itself only needs express and cors at run time.
 #
 # CORS_ORIGIN lists the OTHER sites allowed to call this API (the same app on GitHub Pages and
-# Netlify). Wildcards cover one subdomain label, e.g. https://*.netlify.app. '*' allows any site.
+# Netlify, and the Android and iPhone apps, whose pages come from https://localhost and
+# capacitor://localhost). Wildcards cover one subdomain label, e.g. https://*.netlify.app.
+# '*' allows any site.
 #
 # Storage: cloud saves are JSON files in DATA_DIR. The free plan's disk is temporary (cleared on
 # each deploy or restart). For lasting cloud saves use a paid plan and uncomment `disk` below.
@@ -35,7 +37,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: CORS_ORIGIN
-        value: https://spacetechbusiness.github.io,https://*.netlify.app
+        value: https://spacetechbusiness.github.io,https://*.netlify.app,https://localhost,capacitor://localhost
       - key: RATE_LIMIT
         value: "240"
       - key: RELAY_ENABLED

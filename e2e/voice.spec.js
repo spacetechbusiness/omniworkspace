@@ -107,3 +107,35 @@ test('voice always on: waits for a first click when the browser asks for one; a 
   await expect(page.getByText(/microphone is blocked/)).toBeVisible();
   await expect(page.getByTestId('toggle-voice')).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('camera and microphone: switched on at the launch bay, on inside the app, remembered next visit', async ({ page }) => {
+  await open(page, { launch: false });
+  const cam = page.getByTestId('launch-camera');
+  const mic = page.getByTestId('launch-mic');
+  await expect(cam).toHaveAttribute('aria-checked', 'false');
+  await expect(mic).toHaveAttribute('aria-checked', 'false');
+  await cam.click();
+  await mic.click();
+  await expect(cam).toHaveAttribute('aria-checked', 'true');
+  await expect(mic).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('cam-preview')).toHaveCount(1); // camera running from the start (preview hidden on phones)
+  await expect.poll(async () => (await sr(page)).on).toBe(true); // listening from the start
+  // say it instead of clicking
+  await speak(page, 'punch it');
+  await expect(page.getByTestId('shell')).toBeVisible();
+  await expect(page.getByTestId('toggle-hands')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('toggle-voice')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('menu-camera')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('menu-mic')).toHaveAttribute('aria-checked', 'true');
+  // next visit: both still on
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('omni.workspace.v1') || '{}').settings?.hands)).toBe(true);
+  await page.goto('/?nosw&fakehands');
+  await expect(page.getByTestId('launch-camera')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('launch-mic')).toHaveAttribute('aria-checked', 'true');
+  // and off from inside the app
+  await page.getByTestId('punch-it').click();
+  await page.getByTestId('menu').click();
+  await page.getByTestId('menu-camera').click();
+  await expect(page.getByTestId('cam-preview')).toHaveCount(0);
+});

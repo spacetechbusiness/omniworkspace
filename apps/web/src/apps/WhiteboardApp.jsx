@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { encodeStroke, decodeStroke } from '@omni/multiomni';
 import { useStore } from '../state/store.jsx';
 import { exportCanvasPNG } from '../lib/exporters.js';
+import { drawDiagram, diagramFit, hitNode } from '../lib/diagram.js';
 
 const COLORS = ['#35e0ff', '#ffb547', '#f472b6', '#4ade80', '#e6f1ff'];
 const TOOLS = { pen: { w: 3, a: 1 }, marker: { w: 14, a: 0.35 }, eraser: { w: 18, a: 1 } };
@@ -29,6 +30,10 @@ export function WhiteboardApp({ win }) {
   const strokes = win.props.strokes || [];
   const strokesRef = useRef(strokes);
   strokesRef.current = strokes;
+  const diagram = win.props.diagram || null;
+  const diagramRef = useRef(diagram);
+  diagramRef.current = diagram;
+  const [editing, setEditing] = useState(null); // { id, label, x, y } of a diagram node being relabelled
 
   const draw = () => {
     const c = cv.current;
@@ -56,6 +61,7 @@ export function WhiteboardApp({ win }) {
       if (pts.length === 1) g.lineTo(pts[0].x + 0.1, pts[0].y);
       g.stroke();
     };
+    if (diagramRef.current) drawDiagram(g, diagramRef.current, diagramFit(diagramRef.current, w, h));
     for (const s of strokesRef.current) line(pointsOf(s), s);
     if (live.current && live.current.tool !== 'eraser') line(live.current.pts, live.current);
     g.globalAlpha = 1;
@@ -119,10 +125,38 @@ export function WhiteboardApp({ win }) {
         <span className="spacer" />
         <button className="tool" disabled={!strokes.length} onClick={() => dispatch({ type: 'props', id: win.id, props: { strokes: strokes.slice(0, -1) } })}>Undo</button>
         <button className="tool" disabled={!strokes.length} onClick={() => dispatch({ type: 'props', id: win.id, props: { strokes: [] } })}>Clear</button>
+        {diagram && <button className="tool" title="Remove the diagram, keep the ink" onClick={() => dispatch({ type: 'props', id: win.id, props: { diagram: null } })}>Clear diagram</button>}
         <button className="btn" onClick={() => exportCanvasPNG(cv.current, win.title)}>PNG</button>
       </div>
-      <canvas ref={cv} className="wb-canvas" data-testid="wb-canvas" onPointerDown={down} />
+      <div className="wb-stage">
+        <canvas
+          ref={cv}
+          className="wb-canvas"
+          data-testid="wb-canvas"
+          onPointerDown={down}
+          onDoubleClick={(e) => {
+            if (!diagram) return;
+            const p = local(e);
+            const n = hitNode(diagram, diagramFit(diagram, cv.current.clientWidth, cv.current.clientHeight), p.x, p.y);
+            if (n) setEditing({ id: n.id, label: n.label, x: p.x, y: p.y });
+          }}
+        />
+        {editing && (
+          <form
+            className="wb-edit"
+            style={{ left: editing.x, top: editing.y }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              dispatch({ type: 'props', id: win.id, props: { diagram: { ...diagram, nodes: diagram.nodes.map((n) => (n.id === editing.id ? { ...n, label: editing.label.slice(0, 80) } : n)) } } });
+              setEditing(null);
+            }}
+          >
+            <input autoFocus value={editing.label} onChange={(e) => setEditing({ ...editing, label: e.target.value })} onBlur={() => setEditing(null)} aria-label="Shape label" data-testid="wb-label" />
+          </form>
+        )}
+      </div>
       <footer className="statusline" data-testid="wb-status">
+        {diagram ? `${diagram.nodes.length} shapes, ${diagram.edges.length} connectors (double-click a shape to rename) · ` : ''}
         {strokes.length} strokes · {rawPts.toLocaleString('en-US')} points ({(rawPts * 24).toLocaleString('en-US')} B raw) → {ruleBytes.toLocaleString('en-US')} B of rules
       </footer>
     </div>

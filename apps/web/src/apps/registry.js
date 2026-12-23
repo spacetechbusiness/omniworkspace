@@ -23,4 +23,7 @@ export const APPS = {
   ai: pick(() => import('./AIChatApp.jsx'), 'AIChatApp'),
   aistudio: pick(() => import('./AIStudioApp.jsx'), 'AIStudioApp'),
   twin: pick(() => import('./TwinApp.jsx'), 'TwinApp'),
+  ar3d: pick(() => import('./ARApp.jsx'), 'ARApp'),
+  templates: pick(() => import('./TemplatesApp.jsx'), 'TemplatesApp'),
+  kaggle: pick(() => import('./KaggleApp.jsx'), 'KaggleApp'),
 };

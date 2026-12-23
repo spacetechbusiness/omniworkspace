@@ -3,6 +3,7 @@ import { useStore } from './state/store.jsx';
 import { createExecutor } from './commands/execute.js';
 import { Board } from './board/Board.jsx';
 import { FullscreenView } from './board/Window.jsx';
+import { StackView } from './board/StackView.jsx';
 import { Launch } from './shell/Launch.jsx';
 import { Starfield } from './shell/Starfield.jsx';
 import { TopBar } from './shell/TopBar.jsx';
@@ -17,8 +18,10 @@ import { parseOmniws } from './lib/omniws.js';
 import { hydrateDatasets } from './state/datasets.js';
 import { api, apiBase, warmApi } from './lib/api.js';
 import { EDITION, FEATURES } from './features.js';
+import { isShareFragment, decodeFragment, saveShareBackup } from './lib/sharelink.js';
 
 const HandsController = lazy(() => import('./input/HandsController.jsx').then((m) => ({ default: m.HandsController })));
+const ShareDialog = lazy(() => import('./shell/ShareDialog.jsx').then((m) => ({ default: m.ShareDialog })));
 
 export function App() {
   const { state, dispatch, getState } = useStore();
@@ -81,6 +84,30 @@ export function App() {
     if (FEATURES.cloud) warmApi(apiBase(ref.current.settings));
   }, []);
 
+  // #w=…: a lifetime link (the board is inside the link; every edition opens it)
+  useEffect(() => {
+    if (!isShareFragment(location.hash)) return;
+    const hash = location.hash;
+    // the board now lives in this browser: drop it from the address bar so a reload keeps edits
+    history.replaceState(null, '', `${location.pathname}${location.search}`);
+    decodeFragment(hash)
+      .then((ws) => {
+        const kept = saveShareBackup(ref.current);
+        dispatch({ type: 'importws', ws });
+        dispatch({ type: 'toast', kind: 'success', text: `Opened the shared board: ${ws.windows.length} windows, your own copy.${kept ? ' Say “restore previous workspace” to go back to yours.' : ''}` });
+        setTimeout(() => dispatch({ type: 'fit' }), 60);
+      })
+      .catch((e) => dispatch({ type: 'toast', kind: 'error', text: `Could not open the shared link: ${e.message}` }));
+  }, [dispatch]);
+
+  // share dialog (link + QR code), opened by the `share` command
+  const [share, setShare] = useState(null);
+  useEffect(() => {
+    const on = (e) => setShare(e.detail);
+    window.addEventListener('omni:share', on);
+    return () => window.removeEventListener('omni:share', on);
+  }, []);
+
   // ?ws=<id>: open a shared cloud workspace (server edition)
   useEffect(() => {
     const id = new URLSearchParams(location.search).get('ws');
@@ -90,6 +117,7 @@ export function App() {
       .getWorkspace(base, id)
       .then((r) => {
         const doc = r.doc || {};
+        saveShareBackup(ref.current);
         const metas = hydrateDatasets(doc.datasets || {});
         dispatch({ type: 'hydrate', state: { windows: doc.windows || [], camera: doc.camera || ref.current.camera, meetings: doc.meetings || [], tasks: doc.tasks || [], datasets: Object.fromEntries(metas.map((m) => [m.id, m])), cloud: { id, version: r.version } } });
         dispatch({ type: 'toast', kind: 'success', text: 'Opened the shared workspace (read-only copy; save makes your own).' });
@@ -113,14 +141,15 @@ export function App() {
     };
   }, [executor, dispatch]);
 
+  const stacked = state.settings.layout === 'stack';
   return (
     <>
       <Starfield theme={theme} />
       {!launched && <Launch executor={executor} />}
       {launched && (
-        <div className="shell" data-testid="shell">
+        <div className={`shell${stacked ? ' stacked' : ''}`} data-testid="shell">
           <TopBar executor={executor} onPalette={() => setPalette(true)} />
-          <Board executor={executor} />
+          {stacked ? <StackView executor={executor} /> : <Board executor={executor} />}
           {hands && FEATURES.hands && <HandRail executor={executor} />}
           <Orb executor={executor} />
           <FullscreenView executor={executor} />
@@ -135,6 +164,11 @@ export function App() {
       {snap && <SnapController executor={executor} />}
       <TwinRunner executor={executor} />
       {palette && <CommandPalette executor={executor} onClose={() => setPalette(false)} />}
+      {share && (
+        <Suspense fallback={null}>
+          <ShareDialog {...share} onClose={() => setShare(null)} />
+        </Suspense>
+      )}
       <Toasts />
       <input ref={fileRef} type="file" accept=".omniws,application/json" hidden onChange={onFile} data-testid="omniws-input" />
     </>

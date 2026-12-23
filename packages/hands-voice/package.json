@@ -7,8 +7,13 @@
   "exports": {
     ".": "./src/index.js"
   },
-  "files": ["src"],
+  "files": [
+    "src"
+  ],
   "sideEffects": false,
+  "dependencies": {
+    "@omni/multiomni": "1.0.0"
+  },
   "scripts": {
     "test": "node --test \"test/*.test.js\""
   },

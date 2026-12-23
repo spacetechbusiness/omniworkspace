@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../state/store.jsx';
+import { recognizer } from './speech.js';
 
 /**
- * Voice: Web Speech recognition (Chrome, Edge, Safari on iPhone/iPad). Final phrases run as
+ * Voice: Web Speech recognition (Chrome, Edge, Safari on iPhone/iPad), or the device recognizer
+ * inside the Android / iPhone app (see speech.js). Final phrases run as
  * source 'voice'. Two ways to talk:
  *   - push to talk: hold Space, or hold the 🎙 button
  *   - always on: the ∞ button or "always listen" / "voice on"; it is remembered across visits
@@ -22,7 +24,7 @@ export function VoiceController({ executor }) {
   alwaysRef.current = always;
 
   useEffect(() => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SR = recognizer();
     if (!SR) return;
     const r = new SR();
     r.lang = navigator.language || 'en-US';

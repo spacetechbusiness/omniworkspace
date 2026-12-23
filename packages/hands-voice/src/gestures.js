@@ -1,3 +1,4 @@
+import { RollingRule, RollingMoments } from '@omni/multiomni';
 import { mapZone } from './ergonomics.js';
 /**
  * Hand gestures, ported from AirDraw (andrometocsglobal/humangeusterliveapp, MIT, Andrometocs
@@ -45,6 +46,63 @@ export function handSpan(lm, aspect = 1) {
 export function pinchRatio(lm, aspect = 1) {
   if (!lm || lm.length < 21) return Infinity;
   return distance2d(lm[LM.THUMB_TIP], lm[LM.INDEX_TIP], aspect) / handSpan(lm, aspect);
+}
+
+/**
+ * Finger snap seen by the camera (no microphone needed): the shape of one frame.
+ *   mid       thumb tip to middle fingertip, in hand spans (the "set": thumb pressed on the middle finger)
+ *   idx       thumb tip to index fingertip (a thumb-index pinch is a grab, not a snap)
+ *   curled    the middle fingertip is nearer the wrist than its middle joint (flicked into the palm)
+ *   side      thumb tip to the index finger's middle joint (after a snap the thumb rests against it)
+ *   indexOut  the index finger is not curled (a fist or a thumbs-up curls it)
+ */
+export function snapShape(lm, aspect = 1) {
+  const span = handSpan(lm, aspect);
+  const w = lm[LM.WRIST];
+  return {
+    mid: distance2d(lm[LM.THUMB_TIP], lm[LM.MIDDLE_TIP], aspect) / span,
+    idx: distance2d(lm[LM.THUMB_TIP], lm[LM.INDEX_TIP], aspect) / span,
+    curled: distance2d(lm[LM.MIDDLE_TIP], w, aspect) < distance2d(lm[LM.MIDDLE_PIP], w, aspect),
+    side: distance2d(lm[LM.THUMB_TIP], lm[LM.INDEX_PIP], aspect) / span,
+    indexOut: distance2d(lm[LM.INDEX_TIP], w, aspect) > distance2d(lm[LM.INDEX_PIP], w, aspect),
+  };
+}
+
+/**
+ * A snap is a fast change between two shapes: the set (thumb on the middle fingertip, held for
+ * `setFrames` frames) and, within `windowMs` of the last set frame, the release (middle finger
+ * curled into the palm, thumb far from it and resting on the index finger). Moving slowly from one to the other takes longer than
+ * the window, so opening the hand, making a fist or pinching never count.
+ */
+export class SnapGesture {
+  constructor({ setRatio = 0.32, releaseRatio = 0.6, sideRatio = 0.5, setFrames = 2, windowMs = 260, cooldownMs = 700 } = {}) {
+    Object.assign(this, { setRatio, releaseRatio, sideRatio, setFrames, windowMs, cooldownMs });
+    this.count = 0;
+    this.armedAt = null;
+    this.last = -Infinity;
+  }
+
+  /** @returns {boolean} true on the frame the snap completes */
+  update(lm, t, aspect = 1) {
+    if (!lm || lm.length < 21) return false;
+    const s = snapShape(lm, aspect);
+    if (s.mid < this.setRatio && s.idx > Math.max(DEFAULT_PINCH.offThreshold, s.mid + 0.15)) {
+      if (++this.count >= this.setFrames) this.armedAt = t;
+      return false;
+    }
+    this.count = 0;
+    if (this.armedAt === null) return false;
+    if (t - this.armedAt > this.windowMs) {
+      this.armedAt = null;
+      return false;
+    }
+    if (s.mid > this.releaseRatio && s.curled && s.indexOut && s.side < this.sideRatio && t - this.last >= this.cooldownMs) {
+      this.armedAt = null;
+      this.last = t;
+      return true;
+    }
+    return false;
+  }
 }
 
 /** The pen tip / cursor: index fingertip (bias 1), mirrored for a selfie view. */
@@ -395,6 +453,99 @@ export class DepthSensor {
   }
 }
 
+// ---------------------------------------------------------------- sensitivity
+
+/**
+ * How readily the hands act. Low is the steadiest (slow, deliberate presses; nothing fires while
+ * the hand travels), high the most responsive. Medium is the default.
+ *
+ *   window      samples in the motion rule (AP fit of the last frames)
+ *   minCutoff   1-euro cutoff at rest (lower = smoother), beta its speed response
+ *   deadZone    px the cursor ignores while the hand is still (plus 2 sigma of measured tremor)
+ *   steadyPx    px/s below which the hand counts as still (dwell only runs while still)
+ *   pinch*      pinch thresholds (thumb-index / hand span) and frames a change must hold
+ *   poseFrames  frames a pose must hold before it counts
+ *   holdMs      dwell to press (the comfort model adapts it between minHoldMs and maxHoldMs)
+ *   cooldownMs  after any press, no other press for this long (one action per intent)
+ *   push        3D push-to-press gain (null = off), lookbackMs where a pinch is anchored
+ *   dwellPoses  hand shapes allowed to dwell-press
+ */
+export const SENSITIVITY = {
+  low: { window: 10, minCutoff: 0.5, beta: 0.006, deadZone: 7, steadyPx: 110, pinchOn: 0.28, pinchOff: 0.48, pinchFrames: 4, poseFrames: 5, holdMs: 1100, minHoldMs: 900, maxHoldMs: 1600, cooldownMs: 1100, tolerance: 6, push: null, lookbackMs: 150, dwellPoses: ['point', 'open'] },
+  medium: { window: 7, minCutoff: 0.85, beta: 0.012, deadZone: 4, steadyPx: 170, pinchOn: 0.31, pinchOff: 0.47, pinchFrames: 3, poseFrames: 4, holdMs: 850, minHoldMs: 650, maxHoldMs: 1300, cooldownMs: 750, tolerance: 8, push: 0.2, lookbackMs: 110, dwellPoses: ['point', 'open', 'peace'] },
+  high: { window: 5, minCutoff: 1.3, beta: 0.025, deadZone: 2, steadyPx: 280, pinchOn: 0.34, pinchOff: 0.46, pinchFrames: 2, poseFrames: 3, holdMs: 600, minHoldMs: 450, maxHoldMs: 1100, cooldownMs: 400, tolerance: 10, push: 0.14, lookbackMs: 80, dwellPoses: ['point', 'open', 'peace', 'horns', 'unknown'] },
+};
+export const SENSITIVITY_LEVELS = Object.keys(SENSITIVITY);
+
+/**
+ * The cursor of one hand, as a multi-omni rule: the last frames of x(t) and y(t) are each held as
+ * an AP rule (RollingRule: O(1) power-sum update). The rule gives
+ *   - a lag-free position (the rule's value now) instead of a lagging average,
+ *   - the speed (its slope), so dwell runs only while the hand is still, and
+ *   - the tremor (spread of the exceptions), which widens the dead band for an unsteady hand.
+ * On top: a 1-euro filter (Casiez 2012) and a dead band that holds the cursor still while the hand
+ * rests, then follows it (rubber band) once it moves past the band.
+ */
+export class MotionCursor {
+  constructor(sens = SENSITIVITY.medium) {
+    this.configure(sens);
+  }
+
+  configure(sens) {
+    this.s = sens;
+    this.rx = new RollingRule(sens.window);
+    this.ry = new RollingRule(sens.window);
+    this.f = new PointFilter(sens.minCutoff, sens.beta);
+    this.held = null;
+    this.trail = []; // recent output {t, x, y}, for anchoring a pinch where it began
+    this.speed = 0;
+    this.jitter = 0;
+  }
+
+  /** p in screen px; tremorScale from the comfort model (1 = steady). */
+  update(p, t, { cutoffScale = 1 } = {}) {
+    this.rx.push(t, p.x);
+    this.ry.push(t, p.y);
+    const X = this.rx.rule();
+    const Y = this.ry.rule();
+    this.speed = Math.hypot(X.h, Y.h) * 1000; // px per second
+    this.jitter = Math.hypot(X.sigma, Y.sigma);
+    const est = X.n >= 3 ? { x: X.value(t), y: Y.value(t) } : p;
+    // smoother while slow and shaky, quick when travelling
+    this.f.fx.minCutoff = this.f.fy.minCutoff = this.s.minCutoff * cutoffScale;
+    let c = this.f.filter(est, t);
+    const still = this.speed < this.s.steadyPx;
+    const band = this.s.deadZone + 2 * this.jitter;
+    if (this.held && still) {
+      const d = Math.hypot(c.x - this.held.x, c.y - this.held.y);
+      if (d <= band) c = this.held;
+      else {
+        const k = (d - band) / d; // follow, keeping the band's slack
+        c = { x: this.held.x + (c.x - this.held.x) * k, y: this.held.y + (c.y - this.held.y) * k };
+      }
+    }
+    this.held = c;
+    this.still = still;
+    this.trail.push({ t, x: c.x, y: c.y });
+    while (this.trail.length > 2 && t - this.trail[0].t > 400) this.trail.shift();
+    return c;
+  }
+
+  /** Where the cursor was `ms` ago (the newest sample at or before then). */
+  at(t, ms) {
+    let best = this.trail[this.trail.length - 1];
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      if (this.trail[i].t <= t - ms) return this.trail[i];
+      best = this.trail[i];
+    }
+    return best;
+  }
+
+  reset() {
+    this.configure(this.s);
+  }
+}
+
 // ---------------------------------------------------------------- the engine
 
 export const HAND_MODES = ['select', 'move', 'zoom', 'scroll', 'draw'];
@@ -414,12 +565,12 @@ export const HAND_MODES = ['select', 'move', 'zoom', 'scroll', 'draw'];
  *   strokeStart/strokeMove/strokeEnd {x, y, t} draw mode: ink
  *   stretchStart/stretch/stretchEnd {a, b}     two pinching hands (any mode but draw)
  *   sign {name: 'thumbs-up' | 'thumbs-down'}
+ *   snap {hand, x, y}                    a finger snap seen by the camera (no microphone)
  *   lost {}
  */
 export class HandEngine {
-  constructor({ width = 1, height = 1, mirrored = true, aspect = null, holdMs = 650, signFrames = 12, onAction = () => {}, targets = () => [], comfort = null } = {}) {
-    Object.assign(this, { width, height, mirrored, holdMs, signFrames, onAction, targets, comfort });
-    this.tolerance = AIR_TOLERANCE;
+  constructor({ width = 1, height = 1, mirrored = true, aspect = null, holdMs = null, signFrames = 12, onAction = () => {}, targets = () => [], comfort = null, sensitivity = 'medium' } = {}) {
+    Object.assign(this, { width, height, mirrored, signFrames, onAction, targets, comfort });
     this.zone = null; // input zone (ergonomics): camera rect mapped onto the screen
     this.smoothing = null;
     this.aspect = aspect;
@@ -427,11 +578,39 @@ export class HandEngine {
     this.hands = new Map();
     this.stretching = false;
     this.lastSeen = 0;
+    this.lastPress = -Infinity;
+    this.setSensitivity(sensitivity);
+    if (holdMs) this.holdMs = holdMs;
   }
 
   resize(width, height) {
     this.width = width;
     this.height = height;
+  }
+
+  /** 'low' | 'medium' | 'high': see SENSITIVITY. Takes effect at once, also mid-session. */
+  setSensitivity(level) {
+    const s = SENSITIVITY[level];
+    if (!s) throw new RangeError(`unknown sensitivity ${level}`);
+    this.level = level;
+    this.sens = s;
+    this.holdMs = s.holdMs;
+    this.tolerance = s.tolerance;
+    this.comfort?.configure?.({ holdMs: s.holdMs, minHoldMs: s.minHoldMs, maxHoldMs: s.maxHoldMs, tolerance: s.tolerance });
+    for (const h of this.hands.values()) {
+      this._release(h);
+      this._tune(h);
+    }
+  }
+
+  _tune(h) {
+    const s = this.sens;
+    h.pinch = new PinchDetector({ onThreshold: s.pinchOn, offThreshold: s.pinchOff, frames: s.pinchFrames });
+    h.pose = new PoseTracker(s.poseFrames);
+    h.cursor = new MotionCursor(s);
+    h.ratio = new RollingMoments(3);
+    h.depth.pushGain = s.push ?? Infinity;
+    h.offset = { x: 0, y: 0 };
   }
 
   /** Tell the engine an undo happened (a quick undo after a hand press tunes the dwell). */
@@ -448,7 +627,8 @@ export class HandEngine {
   _hand(key) {
     let h = this.hands.get(key);
     if (!h) {
-      h = { key, pinch: new PinchDetector(), pose: new PoseTracker(3), up: new PoseLatch(this.signFrames), down: new PoseLatch(this.signFrames), cursor: new PointFilter(1.2, 0.02), depth: new DepthSensor(), dwell: new DwellTracker(), x: 0, y: 0, d: 1, active: null, onTarget: null };
+      h = { key, up: new PoseLatch(this.signFrames), down: new PoseLatch(this.signFrames), depth: new DepthSensor(), dwell: new DwellTracker(), snap: new SnapGesture(), x: 0, y: 0, d: 1, active: null, onTarget: null };
+      this._tune(h);
       this.hands.set(key, h);
     }
     return h;
@@ -463,6 +643,17 @@ export class HandEngine {
       this._emit(`${h.active}End`, { x: h.x, y: h.y, hand: h.key });
       h.active = null;
     }
+  }
+
+  /** One press per intent: after any press, presses wait out the cool-down. */
+  _canPress(t) {
+    return t - this.lastPress >= this.sens.cooldownMs;
+  }
+
+  _press(h, t, data) {
+    this.lastPress = t;
+    this._emit('press', data);
+    this.comfort?.notePress(t);
   }
 
   /**
@@ -485,6 +676,9 @@ export class HandEngine {
       return;
     }
     const aspect = this.aspect ?? this.width / this.height;
+    const s = this.sens;
+    // tremor measured by the comfort model makes the cursor smoother (lower 1-euro cutoff)
+    const cutoffScale = this.smoothing ? this.smoothing.minCutoff / 1.2 : 1;
     const seen = new Set();
     frames.forEach((f, i) => {
       const key = f.handedness || (i ? 'B' : 'A');
@@ -494,23 +688,31 @@ export class HandEngine {
       const raw = pinchPoint(lm, this.mirrored);
       h.raw = raw;
       const p = this.zone ? mapZone(raw, this.zone) : raw;
-      if (this.smoothing) {
-        h.cursor.fx.minCutoff = h.cursor.fy.minCutoff = this.smoothing.minCutoff;
-      }
-      const c = h.cursor.filter({ x: p.x * this.width, y: p.y * this.height }, t);
-      h.x = c.x;
-      h.y = c.y;
+      const c = h.cursor.update({ x: p.x * this.width, y: p.y * this.height }, t, { cutoffScale });
       const ps = h.pose.update(classifyPose(lm, aspect));
-      const pin = h.pinch.update(pinchRatio(lm, aspect));
+      // pinch ratio: median of the last 3 frames, so one bad frame cannot click
+      h.ratio.push(Math.min(10, pinchRatio(lm, aspect))); // finite, so the running sums stay valid
+      const pin = h.pinch.update(h.ratio.median());
       const dep = h.depth.update(handSpan(lm, aspect), t);
+      if (pin.event === 'down') {
+        // closing the fingers drags the fingertip: anchor the pinch where the cursor was just before
+        const before = h.cursor.at(t, s.lookbackMs);
+        h.offset = { x: before.x - c.x, y: before.y - c.y };
+      } else if (!pin.pinching) {
+        h.offset = { x: h.offset.x * 0.7, y: h.offset.y * 0.7 }; // ease back after release
+      }
+      h.x = c.x + h.offset.x;
+      h.y = c.y + h.offset.y;
       h.d = dep.depth;
       h.pinching = pin.pinching;
       h.event = pin.event;
       h.poseName = ps.pose;
+      h.still = h.cursor.still;
       h.push = dep.push && (ps.pose === 'point' || ps.pose === 'open');
       if (h.up.fired(ps, 'thumbs-up')) this._emit('sign', { name: 'thumbs-up', hand: key });
       if (h.down.fired(ps, 'thumbs-down')) this._emit('sign', { name: 'thumbs-down', hand: key });
-      this._emit('cursor', { x: h.x, y: h.y, pose: ps.pose, depth: h.d, hand: key, pinching: h.pinching });
+      if (h.snap.update(lm, t, aspect)) this._emit('snap', { hand: key, x: h.x, y: h.y });
+      this._emit('cursor', { x: h.x, y: h.y, pose: ps.pose, depth: h.d, hand: key, pinching: h.pinching, still: h.still });
     });
     for (const [key, h] of [...this.hands]) {
       if (!seen.has(key)) {
@@ -551,20 +753,24 @@ export class HandEngine {
       }
       // air touch first: over a control the board is suppressed
       const target = h.active ? null : targetAt(this.targets(), { x: h.x, y: h.y }, this.tolerance);
+      if (h.pressedId && h.pressedId !== target?.id) h.pressedId = null; // left the pressed control
       if (target) {
         const hold = this.comfort ? this.comfort.holdFor(target) : target.deliberate ? Math.round(this.holdMs * 1.6) : this.holdMs;
-        const dw = h.dwell.update(target.id, t, hold);
+        // dwell runs only while the hand is still and shaped to aim; travelling across controls never
+        // presses, and a pressed control does not dwell-press again until the hand leaves it
+        const aiming = h.still && s.dwellPoses.includes(h.poseName) && h.pressedId !== target.id;
+        const dw = h.dwell.update(aiming || h.pinching ? target.id : null, t, hold);
         this._emit('dwell', { x: h.x, y: h.y, progress: h.pinching ? 1 : dw.progress, id: target.id });
-        if (dw.fired || h.event === 'down' || h.push) {
-          this._emit('press', { x: h.x, y: h.y, id: target.id, via: h.event === 'down' ? 'pinch' : h.push ? 'push' : 'dwell' });
-          this.comfort?.notePress(t);
+        if ((dw.fired || h.event === 'down' || h.push) && this._canPress(t)) {
+          this._press(h, t, { x: h.x, y: h.y, id: target.id, via: h.event === 'down' ? 'pinch' : h.push ? 'push' : 'dwell' });
           h.dwell.latched = true;
+          h.pressedId = target.id;
           h.blockUntilRelease = h.pinching;
-        }
+        } else if (dw.fired) h.dwell.latched = false; // fired inside the cool-down: keep waiting
         continue;
       }
       h.dwell.update(null, t, this.holdMs);
-      if (h.push && !h.pinching && !h.active) this._emit('press', { x: h.x, y: h.y, id: null, via: 'push' });
+      if (h.push && !h.pinching && !h.active && this._canPress(t)) this._press(h, t, { x: h.x, y: h.y, id: null, via: 'push' });
       const verb = { select: 'grab', move: 'pan', zoom: 'zoom', scroll: 'scroll', draw: 'stroke' }[this.mode];
       if (h.event === 'down' && !h.active) {
         h.active = verb;
@@ -609,6 +815,8 @@ export function syntheticHand(pose = 'open', { x = 0.5, y = 0.5, size = 0.18 } =
     fist: [0, 0, 0, 0],
     'thumbs-up': [0, 0, 0, 0],
     'thumbs-down': [0, 0, 0, 0],
+    'snap-set': [1, 1, 0, 0], // the middle finger is placed below
+    'snap-release': [1, 1, 0, 0],
   }[pose];
   const baseX = [-0.3, -0.1, 0.1, 0.3];
   for (let f = 0; f < 4; f++) {
@@ -647,6 +855,29 @@ export function syntheticHand(pose = 'open', { x = 0.5, y = 0.5, size = 0.18 } =
     const tip = lm[8];
     lm[4] = { x: tip.x - 0.04 * s, y: tip.y + 0.04 * s, z: 0 };
     lm[3] = P(-0.5, -0.4);
+  }
+  if (pose === 'snap-set' || pose === 'snap-release') {
+    // index up, ring and pinky curled; the middle finger and thumb do the snap
+    for (const [mcp, bx] of [[13, 0.1], [17, 0.3]]) {
+      lm[mcp + 1] = P(bx, -0.3);
+      lm[mcp + 2] = P(bx, -0.05);
+      lm[mcp + 3] = P(bx, 0.2);
+    }
+    if (pose === 'snap-set') {
+      // the middle finger bent forward, its tip pressed on the thumb tip
+      lm[10] = P(-0.1, -0.4);
+      lm[11] = P(-0.18, -0.52);
+      lm[12] = P(-0.25, -0.55);
+      lm[3] = P(-0.5, -0.2);
+      lm[4] = P(-0.28, -0.5);
+    } else {
+      // flicked: the middle finger struck the palm, the thumb shot forward along the index
+      lm[10] = P(-0.1, -0.3);
+      lm[11] = P(-0.1, -0.05);
+      lm[12] = P(-0.1, 0.25);
+      lm[3] = P(-0.5, -0.25);
+      lm[4] = P(-0.4, -0.5);
+    }
   }
   return lm;
 }

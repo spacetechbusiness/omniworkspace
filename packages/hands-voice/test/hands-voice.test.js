@@ -105,12 +105,13 @@ test('engine: the same pinch pans in move mode and zooms in zoom mode (up = in, 
   const ev = [];
   const e = new HandEngine({ width: 1000, height: 800, onAction: (a) => ev.push(a) });
   e.setMode('move');
-  drive(e, [[[H('pinch')], 3], [[H('pinch', { x: 0.4 })], 3], [[H('open')], 3]]);
+  // medium sensitivity: a pinch must hold 3 frames (on a 3-frame median), so does the release
+  drive(e, [[[H('pinch')], 4], [[H('pinch', { x: 0.4 })], 3], [[H('open')], 6]]);
   assert.ok(ev.some((a) => a.type === 'panStart') && ev.some((a) => a.type === 'panEnd'));
   assert.ok(!ev.some((a) => a.type === 'grabStart'));
   ev.length = 0;
   e.setMode('zoom');
-  drive(e, [[[H('pinch', { y: 0.6 })], 3], [[H('pinch', { y: 0.35 })], 8], [[H('open')], 3]]);
+  drive(e, [[[H('pinch', { y: 0.6 })], 4], [[H('pinch', { y: 0.35 })], 8], [[H('open')], 6]]);
   const z = ev.filter((a) => a.type === 'zoomMove');
   assert.ok(z.length && z[z.length - 1].factor > 1.2, 'moving up zooms in');
   ev.length = 0;
@@ -127,11 +128,60 @@ test('engine: air touch presses controls by dwell, pinch, or a 3D push; board su
   drive(e, [[[H('point', pt)], 14]]);
   assert.ok(ev.some((a) => a.type === 'press' && a.via === 'dwell'), 'dwell press');
   assert.ok(!ev.some((a) => a.type === 'grabStart'), 'board suppressed over a control');
+  // push toward the screen (the hand grows quickly): high takes a light push, medium a firm one,
+  // low never presses by pushing
+  const push = (sensitivity, frames) => {
+    const got = [];
+    const e2 = new HandEngine({ width: 1000, height: 800, holdMs: 5000, aspect: 1, sensitivity, onAction: (a) => got.push(a), targets: () => [target] });
+    drive(e2, [[[H('point', { ...pt, size: 0.18 })], 6], [[H('point', { ...pt, size: 0.24 })], frames]]);
+    return got.some((a) => a.type === 'press' && a.via === 'push');
+  };
+  assert.ok(push('high', 4), 'high: light push presses');
+  assert.ok(!push('medium', 4) && push('medium', 8), 'medium: only a firm push presses');
+  assert.ok(!push('low', 12), 'low: pushing never presses');
+});
+
+test('engine sensitivity: no press while travelling across controls, one press per hold, cool-down between presses', () => {
+  const ev = [];
+  // a row of 8 dock tiles, 60 px each
+  const tiles = Array.from({ length: 8 }, (_, i) => ({ id: `tile${i}`, rect: { x: 100 + i * 60, y: 380, w: 56, h: 56 } }));
+  const e = new HandEngine({ width: 1000, height: 800, aspect: 1, onAction: (a) => ev.push(a), targets: () => tiles });
+  // the index tip of a point pose sits at (x - 0.3 s, y - s) in camera space, mirrored on screen
+  const at = (sx, sy) => ({ x: 1 - sx / 1000 + 0.3 * 0.18, y: sy / 800 + 0.18 });
+  // sweep across all tiles at ~200 px/s: about 300 ms over each, never still
+  let t = 0;
+  for (let i = 0; i <= 72; i++) e.update([{ landmarks: syntheticHand('point', at(110 + i * 6.6, 408)) }], (t += 33));
+  assert.equal(ev.filter((a) => a.type === 'press').length, 0, 'travelling never presses');
+  // rest on one tile for 3 s: exactly one press, even though the hand stays there
+  for (let i = 0; i < 90; i++) e.update([{ landmarks: syntheticHand('point', at(130, 408)) }], (t += 33));
+  const presses = ev.filter((a) => a.type === 'press');
+  assert.equal(presses.length, 1, 'one press per hold');
+  // a pinch right after the press waits out the cool-down
   ev.length = 0;
-  const e2 = new HandEngine({ width: 1000, height: 800, holdMs: 5000, aspect: 1, onAction: (a) => ev.push(a), targets: () => [target] });
-  // push toward the screen: the hand grows quickly
-  drive(e2, [[[H('point', { ...pt, size: 0.18 })], 6], [[H('point', { ...pt, size: 0.24 })], 4]]);
-  assert.ok(ev.some((a) => a.type === 'press' && a.via === 'push'), 'push press');
+  const e3 = new HandEngine({ width: 1000, height: 800, aspect: 1, sensitivity: 'low', onAction: (a) => ev.push(a), targets: () => tiles });
+  let t3 = 0;
+  const pinchAt = (sx) => syntheticHand('pinch', at(sx, 408));
+  for (let i = 0; i < 6; i++) e3.update([{ landmarks: syntheticHand('point', at(130, 408)) }], (t3 += 33));
+  for (let i = 0; i < 8; i++) e3.update([{ landmarks: pinchAt(130) }], (t3 += 33));
+  for (let i = 0; i < 8; i++) e3.update([{ landmarks: syntheticHand('point', at(130, 408)) }], (t3 += 33));
+  for (let i = 0; i < 8; i++) e3.update([{ landmarks: pinchAt(130) }], (t3 += 33));
+  assert.equal(ev.filter((a) => a.type === 'press').length, 1, 'second pinch inside the 1.1 s cool-down is ignored');
+  assert.throws(() => e.setSensitivity('extreme'), RangeError);
+});
+
+test('MotionCursor: holds still through tremor, follows real movement without lag', async () => {
+  const { MotionCursor, SENSITIVITY } = await import('../src/index.js');
+  const m = new MotionCursor(SENSITIVITY.medium);
+  let c;
+  // resting hand with +-3 px tremor: the cursor stays within 1 px of where it settled
+  for (let i = 0; i < 60; i++) c = m.update({ x: 500 + (i % 2 ? 3 : -3), y: 400 + (i % 3) - 1 }, i * 33);
+  const settled = { ...c };
+  for (let i = 60; i < 120; i++) c = m.update({ x: 500 + (i % 2 ? 3 : -3), y: 400 + (i % 3) - 1 }, i * 33);
+  assert.ok(Math.hypot(c.x - settled.x, c.y - settled.y) < 1, 'still through tremor');
+  // a steady sweep at 600 px/s: after it settles the cursor tracks within a few px
+  for (let i = 0; i < 30; i++) c = m.update({ x: 500 + i * 20, y: 400 }, (120 + i) * 33);
+  assert.ok(Math.abs(c.x - (500 + 29 * 20)) < 25, `tracks motion, lag ${500 + 29 * 20 - c.x} px`);
+  assert.ok(m.speed > 400 && m.speed < 800, `speed ${m.speed}`);
 });
 
 test('engine: two pinching hands stretch; signs fire once', () => {
@@ -298,6 +348,24 @@ test('finger snap: bright click that dies fast; speech, thumps and hiss are igno
   assert.ok(f.bright > 1.5, 'alternating signal is bright');
 });
 
+test('finger snap: a real-sounding snap (2.2 kHz ring, quiet mic, mains hum) the way the app polls', async () => {
+  const { synthAudio, detectSnaps, SnapDetector } = await import('../src/index.js');
+  // the app reads 1024 samples every ~16 ms (overlapping frames), at 48 kHz or 44.1 kHz
+  for (const sampleRate of [48000, 44100]) {
+    const poll = (sig) => detectSnaps(sig, { sampleRate, frame: 1024, hop: Math.round(sampleRate * 0.016), detector: new SnapDetector({ sampleRate }) });
+    for (const at of [150, 157, 163]) {
+      const hits = poll(synthAudio('realsnap', { sampleRate, at, hum: 0.05 }));
+      assert.equal(hits.length, 1, `${sampleRate} Hz, snap at ${at} ms: ${hits}`);
+      assert.ok(hits[0] - at < 160, `reported quickly: ${hits[0] - at} ms`);
+    }
+    assert.equal(poll(synthAudio('realsnap', { sampleRate, at: 150 }).map((v) => v * 0.3)).length, 1, `${sampleRate} Hz, a softer snap`);
+    assert.equal(poll(synthAudio('speech', { sampleRate, ms: 900, hum: 0.05 })).length, 0, 'speech');
+    assert.equal(poll(synthAudio('plosive', { sampleRate, ms: 900 })).length, 0, 'a "t" inside a word');
+    assert.equal(poll(synthAudio('thump', { sampleRate, hum: 0.05 })).length, 0, 'thump');
+    assert.equal(poll(synthAudio('hiss', { sampleRate, ms: 900 })).length, 0, 'hiss');
+  }
+});
+
 test('AI ask, .omniws files, lattice lock/unlock, cosmic themes', async () => {
   const { parseCommand, intentChannel } = await import('../src/index.js');
   const p = (s) => parseCommand(s, { columns: ['revenue'] });
@@ -412,9 +480,10 @@ test('hidden ergonomics: arm load lowers the input zone, slips lengthen dwell, t
   // engine integration: deliberate targets need a longer hold
   const presses = [];
   const eng = new HandEngine({ width: 1000, height: 1000, comfort: new ComfortModel(), targets: () => [{ id: 'close', deliberate: true, rect: { x: 0, y: 0, w: 1000, h: 1000 } }], onAction: (e) => e.type === 'press' && presses.push(e) });
-  for (let t = 0; t <= 800; t += 33) eng.update([{ landmarks: syntheticHand('open', { x: 0.5, y: 0.6 }) }], t);
-  assert.equal(presses.length, 0, 'not yet at 650 ms: deliberate needs ~1040 ms');
-  for (let t = 833; t <= 1400; t += 33) eng.update([{ landmarks: syntheticHand('open', { x: 0.5, y: 0.6 }) }], t);
+  // medium sensitivity: dwell 850 ms, deliberate 1.6x = 1360 ms (after the pose settles)
+  for (let t = 0; t <= 1100; t += 33) eng.update([{ landmarks: syntheticHand('open', { x: 0.5, y: 0.6 }) }], t);
+  assert.equal(presses.length, 0, 'past a normal dwell, not yet the deliberate one');
+  for (let t = 1133; t <= 1800; t += 33) eng.update([{ landmarks: syntheticHand('open', { x: 0.5, y: 0.6 }) }], t);
   assert.equal(presses.length, 1);
 });
 
@@ -427,4 +496,82 @@ test('explicit task phrasing wins over meeting words; priority prefixes; weekday
   assert.equal(p('add a low priority task tidy desk').priority, 'low');
   assert.equal(p('new todo list').kind, 'tasks');
   assert.equal(p('schedule a review friday at 2').intent, 'schedule');
+});
+
+test('commands: clear, reset (with confirm), stack view by category, templates, AI diagrams, Kaggle, AR', () => {
+  const p = (t) => parseCommand(t);
+  for (const t of ['clear everything', 'clear all', 'close all windows', 'close everything', 'clear the board']) assert.equal(p(t).intent, 'closeall', t);
+  assert.deepEqual([p('close others').intent, p('close others').keepFocus], ['closeall', true]);
+  for (const t of ['reset', 'reset everything', 'start over', 'new workspace', 'factory reset']) assert.deepEqual([p(t).intent, !!p(t).confirmed], ['reset', false], t);
+  assert.equal(p('confirm reset').confirmed, true);
+  assert.equal(p('reset view').intent, 'zoom'); // still the view reset
+  assert.equal(p('clear the whiteboard').intent, 'clearink');
+  assert.equal(p('clear notifications').intent, 'cleartoasts');
+  assert.equal(p('clear completed tasks').intent, 'taskclear');
+  for (const t of ['stack view', 'vertical stack', 'linear stack', 'stack layout']) assert.deepEqual([p(t).intent, p(t).mode, p(t).cat], ['layout', 'stack', 'all'], t);
+  assert.deepEqual([p('show office apps').mode, p('show office apps').cat], ['stack', 'office']);
+  assert.equal(p('stack data').cat, 'data');
+  assert.equal(p('board view').mode, 'board');
+  assert.deepEqual([p('arrange in a stack').intent, p('arrange in a stack').mode], ['arrange', 'stack']);
+  assert.equal(p('show apps').intent, 'dock');
+  assert.deepEqual([p('open templates').intent, p('open templates').kind], ['open', 'templates']);
+  assert.deepEqual([p('brd template').intent, p('brd template').q], ['template', 'brd']);
+  assert.equal(p('use template stakeholder raci').q, 'stakeholder raci');
+  assert.deepEqual([p('design a flow diagram for loan approval').intent, p('design a flow diagram for loan approval').brief], ['aidiagram', 'loan approval']);
+  assert.deepEqual([p('kaggle competitions').intent, p('kaggle competitions').page], ['kaggle', 'competitions']);
+  assert.deepEqual([p('new kaggle notebook').page, p('new kaggle notebook').fresh], ['notebooks', true]);
+  assert.equal(p('open kaggle benchmarks').page, 'benchmarks');
+  assert.deepEqual([p('photo to 3d').intent, p('photo to 3d').kind], ['open', 'ar3d']);
+  assert.equal(p('place it in my room').intent, 'ar3dmode');
+  assert.equal(p('export the 3d model').intent, 'ar3dexport');
+  assert.equal(p('open my twin').kind, 'twin');
+  assert.equal(p('new document').kind, 'doc');
+  assert.equal(p('open notepad').kind, 'note');
+});
+
+test('commands: share (lifetime by default, cloud on request), QR code, restore previous workspace', () => {
+  const p = (s) => parseCommand(s);
+  assert.equal(p('share').intent, 'share');
+  assert.equal(p('share').mode, undefined);
+  assert.equal(p('share link').intent, 'share');
+  assert.equal(p('show the QR code').intent, 'share');
+  assert.equal(p('share QR code').intent, 'share');
+  assert.equal(p('share cloud link').mode, 'cloud');
+  assert.equal(p('share a lifetime link').mode, 'lifetime');
+  assert.equal(p('restore previous workspace').intent, 'restorews');
+  assert.equal(p('bring back my board').intent, 'restorews');
+  assert.equal(p('restore all').intent, 'restore', 'window restore is unchanged');
+});
+
+test('finger snap seen by the camera: fast set -> release fires once; slow, fist, pinch and open never do', async () => {
+  const { HandEngine, SnapGesture, syntheticHand } = await import('../src/index.js');
+  const frames = (poses, t0 = 0, dt = 33) => poses.map((p, i) => [syntheticHand(p, { x: 0.5, y: 0.5 }), t0 + i * dt]);
+  const run = (seq) => {
+    const g = new SnapGesture();
+    return seq.filter(([lm, t]) => g.update(lm, t)).length;
+  };
+  // a snap: thumb on the middle fingertip for a few frames, then flicked within one or two frames
+  assert.equal(run(frames(['open', 'snap-set', 'snap-set', 'snap-set', 'snap-release', 'snap-release', 'open'])), 1);
+  // tracking dropped a blurred frame in the flick: still a snap (within 260 ms)
+  assert.equal(run([...frames(['snap-set', 'snap-set', 'snap-set']), [syntheticHand('snap-release'), 66 + 200]]), 1);
+  // too slow: the release comes 400 ms after the set
+  assert.equal(run([...frames(['snap-set', 'snap-set']), [syntheticHand('open'), 150], [syntheticHand('open'), 300], [syntheticHand('snap-release'), 433]]), 0);
+  // a single set frame (a glitch) is not armed
+  assert.equal(run(frames(['open', 'snap-set', 'snap-release'])), 0);
+  for (const pose of ['open', 'fist', 'pinch', 'point', 'peace', 'thumbs-up']) {
+    assert.equal(run(frames(Array(20).fill(pose))), 0, pose);
+    assert.equal(run(frames(['snap-set', 'snap-set', 'snap-set', pose, pose])), 0, `set -> ${pose}`);
+  }
+  // two snaps 1 s apart both count; a second flick 300 ms later is in the cool-down
+  const seq = (t0) => frames(['snap-set', 'snap-set', 'snap-set', 'snap-release'], t0);
+  assert.equal(run([...seq(0), ...seq(1000)]), 2);
+  assert.equal(run([...seq(0), ...seq(300)]), 1);
+
+  // through the engine: a 'snap' action, and no press, grab or pinch on the way
+  const acts = [];
+  const engine = new HandEngine({ width: 1000, height: 800, onAction: (a) => acts.push(a) });
+  frames(['open', 'open', 'snap-set', 'snap-set', 'snap-set', 'snap-release', 'snap-release', 'open']).forEach(([lm, t]) => engine.update([{ landmarks: lm, handedness: 'Right' }], 1000 + t));
+  assert.equal(acts.filter((a) => a.type === 'snap').length, 1);
+  assert.equal(acts.some((a) => ['press', 'grabStart'].includes(a.type)), false);
+  assert.equal(acts.some((a) => a.type === 'cursor' && a.pinching), false);
 });

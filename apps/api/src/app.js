@@ -18,6 +18,8 @@
  *   DELETE /api/workspaces/:id             delete (x-omni-token)
  *   ANY  /api/ai/relay/:provider/*         BYOK pass-through to Anthropic / OpenAI / xAI / Gemini
  *   POST /api/mcp/relay?url=               pass-through to a public MCP server (SSRF-guarded)
+ *   POST /api/kaggle/relay/:service/:method  Kaggle API pass-through (your token, never stored)
+ *   PUT  /api/kaggle/relay/upload?url=       file upload to a Kaggle signed URL
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -226,6 +228,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrig
   const relays = relayRouters({ origins, enabled: relay, ...(relayFetch ? { fetchImpl: relayFetch } : {}), ...(relayResolve ? { resolve: relayResolve } : {}) });
   app.use('/api/ai/relay', relays.ai);
   app.use('/api/mcp/relay', relays.mcp);
+  app.use('/api/kaggle/relay', relays.kaggle);
   app.use(cors({ origin: origins, methods: ['GET', 'POST', 'PUT', 'DELETE'], allowedHeaders: ['Content-Type', 'x-omni-token', 'If-Match'], maxAge: 600 }));
   app.use(express.json({ limit: '12mb' }));
   app.use(express.text({ type: ['text/csv', 'text/plain'], limit: '12mb' }));

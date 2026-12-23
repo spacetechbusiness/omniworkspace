@@ -15,8 +15,10 @@ createRoot(document.getElementById('root')).render(
   </StrictMode>,
 );
 
-// installable app (phones, iPad, desktop): cache the shell for offline use
-if ('serviceWorker' in navigator && import.meta.env.PROD && !new URLSearchParams(location.search).has('nosw')) {
+// installable app (phones, iPad, desktop): cache the shell for offline use. The Android and
+// iPhone apps already carry the whole app inside them, so they skip it (and never serve a stale copy).
+const nativeApp = !!window.Capacitor?.isNativePlatform?.();
+if ('serviceWorker' in navigator && import.meta.env.PROD && !nativeApp && !new URLSearchParams(location.search).has('nosw')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((e) => console.warn('service worker', e));
   });

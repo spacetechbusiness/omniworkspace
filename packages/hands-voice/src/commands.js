@@ -121,6 +121,8 @@ const STAT_WORDS = [
 ];
 
 const KINDS = [
+  [/\b(templates?|business templates?|product templates?)\b/, 'templates'],
+  [/\b(kaggle|jupyter|ipynb)\b/, 'kaggle'],
   [/\b(doc|docs|document|word|letter|report|writer)\b/, 'doc'],
   [/\b(slides?|presentation|deck|powerpoint)\b/, 'slides'],
   [/\b(sheet|sheets|spreadsheet|table|grid|excel|workbook)\b/, 'sheet'],
@@ -164,6 +166,11 @@ export function parseCommand(text, ctx = {}) {
   const original = String(text || '').trim();
   const t = wordsToNumbers(original.toLowerCase().replace(/[?!.,]+$/g, '').replace(/[“”"']/g, '')).replace(/\s+/g, ' ').trim();
   const out = (intent, extra = {}, confidence = 0.9) => ({ intent, text: original, confidence, ...extra });
+  // share: a lifetime link (default; the board is inside the link) or the cloud link, with a QR code
+  const shareOut = (t) => {
+    const mode = /\bcloud\b/.test(t) ? 'cloud' : /\b(?:lifetime|forever|permanent|offline)\b/.test(t) ? 'lifetime' : null;
+    return out('share', mode ? { mode } : {});
+  };
   if (!t) return out('none', {}, 0);
 
   // ---- launch ("punch it", "engage")
@@ -181,6 +188,12 @@ export function parseCommand(text, ctx = {}) {
   // ---- digital twin (AR avatar that works on tasks while you are away)
   const TWIN = '(?:my\\s+)?(?:digital\\s+|ar\\s+)?(?:twin|avatar|double|digital me|digital human|android)';
   if (new RegExp(`^(?:open |show |start |new )?${TWIN}$`).test(t)) return out('open', { kind: 'twin' });
+
+  // ---- AR studio: a photo becomes a 3D element that lives on the board (and in the room, in AR)
+  if (/^(?:open |show |start |new |launch )?(?:the )?(?:ar|3d|ar 3d|3d ar|augmented reality|hologram|holo|photo to 3d|image to 3d|3d (?:photo|image|model|object|element|hologram))(?: app| studio| viewer| maker| mode)?$/.test(t)) return out('open', { kind: 'ar3d' });
+  if (/^(?:make|turn|convert|create|build)\s+(?:a |an |this |my |the )?(?:photo|image|picture|pic)\s+(?:in)?to\s+(?:a\s+)?(?:3d|ar|hologram)\b/.test(t) || /^(?:make|create|build)\s+(?:a |an )?3d\s+(?:element|object|model|hologram)\b/.test(t)) return out('open', { kind: 'ar3d' });
+  if (/^(?:place|put|show|view)\s+(?:it |the (?:model|element|object|hologram) )?in (?:ar|my room|the room|real world)$/.test(t) || /^(?:start|enter) ar$/.test(t)) return out('ar3dmode', { mode: 'ar' });
+  if (/^(?:export|download|save)\s+(?:the\s+)?(?:3d|glb|model|ar model)(?:\s+(?:model|file|as glb))?$/.test(t)) return out('ar3dexport');
   const asg = new RegExp(`^(?:assign|give|delegate|hand(?: over)?|send)\\s+(?:the\\s+)?(?:task\\s+)?(.+?)\\s+to\\s+${TWIN}$`).exec(t);
   if (asg) return out('twinassign', { match: /^(all|all (?:the )?(?:open )?tasks|everything|my tasks)$/.test(asg[1]) ? 'all' : asg[1].replace(/^(?:task|the task)\s+/, '') });
   if (/^(approve|accept|allow|confirm)\b/.test(t) && (/\b(twin|avatar|double|digital|android)\b/.test(t) || /^(approve|accept)( all| everything)?$/.test(t))) return out('twinapprove', { all: /\b(all|everything)\b/.test(t) });
@@ -188,6 +201,39 @@ export function parseCommand(text, ctx = {}) {
     if (/\b(auto|automatic(?:ally)?|without (?:my )?approval|on (?:its|your) own|no approval|finish (?:it|them) yourself)\b/.test(t)) return out('twinmode', { mode: 'auto' });
     if (/\b(ask (?:me )?first|wait for (?:my )?approval|approval mode|need approval|check with me)\b/.test(t)) return out('twinmode', { mode: 'approve' });
     if (/\b(status|report|progress|what did)\b/.test(t)) return out('twinstatus');
+  }
+
+  // ---- clear, close, reset (reset asks to be confirmed: it erases the board's content)
+  if (/^(?:clear|close|remove|clean(?: up)?|empty)(?: out)? (?:everything|all(?: (?:the )?(?:windows|apps))?|the (?:board|workspace|screen|desk)|board|workspace|screen)$|^close (?:all|everything)(?: (?:the )?(?:windows|apps))?$|^clear all$/.test(t)) return out('closeall');
+  if (/^close (?:all )?(?:the )?others?(?: windows| apps)?$|^close other (?:windows|apps)$|^close (?:all )?but this(?: one)?$/.test(t)) return out('closeall', { keepFocus: true });
+  if (/^(?:confirm|yes,? (?:please )?)(?: the)? (?:reset|wipe|erase)(?: everything| it| all)?$|^reset confirmed$|^confirm$/.test(t)) return out('reset', { confirmed: true });
+  if (/^(?:reset|reset everything|reset (?:the )?(?:app|workspace|board|all)|start (?:over|fresh|again|from scratch)|factory reset|wipe (?:everything|the board|all)|erase everything|new workspace|fresh workspace)$/.test(t)) return out('reset');
+  // after opening a shared link: bring your own board back
+  if (/\b(?:restore|bring back|go back to|undo)\b.*\b(?:previous|my|old|own|earlier)\s+(?:workspace|board)\b/.test(t)) return out('restorews');
+  // share: a lifetime link (default) or the cloud link, with its QR code
+  if (/\bq ?r(?: code)?\b|\b(?:share|send|copy)\b.*\b(?:cloud|lifetime|permanent) link\b/.test(t)) return shareOut(t);
+  if (/^(?:clear|erase|wipe|clean) (?:the )?(?:whiteboard|ink|drawings?|strokes|sketch(?:es)?|diagram)$/.test(t)) return out('clearink');
+  if (/^(?:clear|dismiss|hide) (?:the |all )?(?:notifications|toasts|messages|alerts)$/.test(t)) return out('cleartoasts');
+  if (/^(?:clear|erase) (?:the )?(?:command )?(?:log|history)$/.test(t)) return out('clearlog');
+
+  // ---- stack view: one vertical column of full-width apps, in categories; board view: the infinite board
+  const cat = /^(?:show|stack|view)(?: only| me)?(?: the| my)? (office|create|creative|data|ai|help) (?:apps|category|stack)$|^stack (office|create|data|ai|help)$/.exec(t);
+  if (cat) return out('layout', { mode: 'stack', cat: (cat[1] || cat[2]) === 'creative' ? 'create' : cat[1] || cat[2] });
+  if (/^(?:(?:vertical|linear|list|column|single column|stack(?:ed)?)(?: stack)? (?:view|mode|layout)|(?:vertical|linear) stack|stack (?:it|them|the apps|everything|apps)|(?:switch to|show|go to) (?:the )?(?:stack|vertical|linear)(?: view)?|stack all categories|one column)$/.test(t)) return out('layout', { mode: 'stack', cat: 'all' });
+  if (/^(?:(?:board|canvas|infinite board|free|spatial|space) (?:view|mode|layout)|(?:switch to|show|go to|back to) (?:the )?(?:infinite )?board(?: view)?|exit (?:the )?stack(?: view)?|unstack)$/.test(t)) return out('layout', { mode: 'board' });
+
+  // ---- templates (business analyst / product library) and AI flow diagrams
+  const tpl = /^(?:(?:use|open|new|find|show|get|search)\s+)?(?:a |an |the )?(?:template (?:for |called |named )?(.+)|(.+?) templates?)$/.exec(t);
+  if (tpl && !/^(?:(?:use|open|new|find|show|get|search) )?(?:the|my|all|business|product|biz|ba|office|business analyst|business product|ootw)?$|^(?:use|open|new|find|show|get|search)$/.test((tpl[1] || tpl[2] || '').trim())) return out('template', { q: (tpl[1] || tpl[2]).replace(/^(?:a|an|the)s+/, '').trim() });
+  const dia = /^(?:design|draw|make|create|generate|build)\s+(?:me\s+)?(?:a |an )?(?:ai |custom |new )?(?:flow ?(?:chart|diagram)|process (?:flow|diagram|map)|diagram|flowchart)(?: (?:for|of|about|showing) (.+))?$/.exec(t);
+  if (dia) return out('aidiagram', { brief: dia[1] ? original.trim().slice(original.trim().length - dia[1].length) : '' });
+
+  // ---- Kaggle
+  const kg = /^(?:open |show |new |create |start |browse |search )?(?:my |a |the )?kaggle(?: (notebooks?|notebook|script|competitions?|datasets?|models?|benchmarks?|account|token))?$|^(?:new|create|start) (?:a )?(?:kaggle |jupyter |python )?(notebook|script)$/.exec(t);
+  if (kg) {
+    const w = kg[1] || kg[2] || '';
+    const page = /^comp/.test(w) ? 'competitions' : /^data/.test(w) ? 'datasets' : /^model/.test(w) ? 'models' : /^bench/.test(w) ? 'benchmarks' : /^(account|token)/.test(w) ? 'account' : 'notebooks';
+    return out('kaggle', { page, fresh: /^(?:new|create|start)\b/.test(t) && /notebook|script/.test(w) });
   }
 
   // ---- lattice boxes: lock / unlock
@@ -231,6 +277,11 @@ export function parseCommand(text, ctx = {}) {
   }
 
   // ---- app / mode control
+  const sens = /\bsensitiv\w*\b.*\b(low|medium|middle|normal|high)\b|\b(low|medium|middle|normal|high)\b\s+(?:hand\s+|gesture\s+)?sensitiv/.exec(t);
+  if (sens) {
+    const w = sens[1] || sens[2];
+    return out('handsens', { level: w === 'low' ? 'low' : w === 'high' ? 'high' : 'medium' });
+  }
   if (/\b(voice|microphone|mic|listening)\b.*\b(off|stop)\b|\bstop listening\b/.test(t)) return out('voice', { on: false });
   if (/^(stop|cancel|never ?mind)\b/.test(t)) return out('cancel');
   if (/\bundo\b/.test(t)) return out('undo');
@@ -275,7 +326,7 @@ export function parseCommand(text, ctx = {}) {
   if (/\b(demo|sample|example) (data|dataset|sales)\b|\bload demo\b/.test(t)) return out('demo');
   if (/\b(import|upload|open file|load file|load csv)\b/.test(t)) return out('open', { kind: 'import' });
   if (/\b(save|sync|store)\b/.test(t)) return out('save');
-  if (/\b(share|publish|link)\b/.test(t)) return out('share');
+  if (/\b(share|publish|link)\b/.test(t)) return shareOut(t);
   if (/\b(export|download)\b/.test(t)) return out('export');
   if (/\b(compress|compression|rules|encode)\b/.test(t)) return out('compress', { column: columnPhrase(t, columns) });
 
@@ -422,7 +473,7 @@ export function intentChannel(intent) {
 
 /** May this source run this intent? source: 'voice' | 'hands' | 'keyboard'. */
 /** Shell controls every channel may use (the user asked for hand, voice and finger-snap). */
-export const SHARED_INTENTS = new Set(['dock', 'launch']);
+export const SHARED_INTENTS = new Set(['dock', 'launch', 'handsens']);
 
 export function allowedFor(intent, source) {
   if (source === 'keyboard' || SHARED_INTENTS.has(intent)) return true;
@@ -443,6 +494,12 @@ export const COMMAND_HELP = [
   ['export workspace  ·  import workspace file', 'the whole app as one .omniws file'],
   ['new lattice box called Q3  ·  lock box Q3  ·  unlock box', 'lattice boxes (lock folds windows in, unlock unfolds them)'],
   ['open my twin  ·  assign send the report to my twin  ·  approve all  ·  twin works automatically', 'digital twin: your AR avatar works on tasks while you are away'],
+  ['open 3d  ·  photo to 3d  ·  hologram  ·  place it in my room  ·  export the 3d model', 'AR studio: a photo becomes a 3D element on the board, in AR, or as a .glb file'],
+  ['clear everything  ·  close others  ·  clear the whiteboard  ·  clear notifications  ·  reset → confirm reset', 'clean up (clearing is undoable; reset erases the board after you confirm)'],
+  ['share  ·  share QR code  ·  share cloud link  ·  restore previous workspace', 'lifetime link with a QR code (the board is inside the link, it never expires)'],
+  ['stack view  ·  show office apps  ·  show data apps  ·  board view', 'stack view: every app full width in one vertical column, by category'],
+  ['templates  ·  brd template  ·  roadmap template  ·  design a flow diagram for loan approval', 'business analyst / product templates, AI flow diagrams'],
+  ['open kaggle  ·  new kaggle notebook  ·  kaggle competitions  ·  kaggle models  ·  kaggle benchmarks', 'Kaggle: notebooks (.ipynb / .py), competitions, datasets, models, benchmarks'],
   ['galaxy theme  ·  multiverse theme  ·  omniverse theme  ·  universe  ·  light mode', 'themes'],
   ['load demo data', 'a 57,600-row sales table, stored as rules'],
   ['average of price  ·  median units  ·  sum of revenue from row 10 to 500', 'statistics'],
@@ -451,5 +508,6 @@ export const COMMAND_HELP = [
   ['group revenue by region  ·  90th percentile price  ·  find 42', 'grouping and search'],
   ['create virtual AP 5 3 a trillion rows', 'virtual omni data (10^12 rows, only visible values computed)'],
   ['hands on / hands off  ·  always listen / stop listening  ·  dark mode', 'modes'],
+  ['hand sensitivity low / medium / high', 'how readily hand gestures act (low = steadiest)'],
   ['save  ·  share  ·  export  ·  undo', 'workspace'],
 ];

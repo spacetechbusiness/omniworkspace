@@ -1,0 +1,148 @@
+name: Mobile apps
+
+# The Android and iPhone apps: the full web app inside a Capacitor shell (apps/mobile), using the
+# API on Render. Every run uploads:
+#   omni-workspace-android      app-debug.apk, installable on any Android phone (allow "install
+#                               unknown apps"); plus a signed release APK and AAB when the
+#                               signing secrets below are set
+#   omni-workspace-ios          the Xcode project (open App.xcodeproj, pick your team, run on an
+#                               iPhone or archive for TestFlight / the App Store)
+#   omni-workspace-ios-sim      an unsigned simulator build (App.app), to try in the iOS Simulator
+#
+# Optional Android release signing (Settings -> Secrets and variables -> Actions -> Secrets):
+#   ANDROID_KEYSTORE_BASE64 (the .jks file, base64), ANDROID_KEYSTORE_PASSWORD,
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# iPhone installs need Apple signing, which happens in Xcode with your Apple developer account.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - apps/web/**
+      - apps/mobile/**
+      - packages/**
+      - scripts/build-web.mjs
+      - scripts/mobile-native.mjs
+      - package-lock.json
+      - .github/workflows/mobile.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANDROID_SIGNING: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - run: npm ci
+      - name: Build the web app for the phone apps
+        run: npm run build:mobile
+        env:
+          OMNI_API_URL: ${{ vars.OMNI_API_URL }}
+      - name: Android project
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npx cap add android
+          node ../../scripts/mobile-native.mjs android
+          npx capacitor-assets generate --android
+          npx cap sync android
+      - name: Debug APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Signed release APK and AAB
+        if: env.ANDROID_SIGNING == 'true'
+        working-directory: apps/mobile/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          ./gradlew assembleRelease bundleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" \
+            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          rm -f "$RUNNER_TEMP/release.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omni-workspace-android
+          path: |
+            apps/mobile/android/app/build/outputs/apk/debug/*.apk
+            apps/mobile/android/app/build/outputs/apk/release/*.apk
+            apps/mobile/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 30
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/mobile/package-lock.json
+      - run: npm ci
+      - name: Build the web app for the phone apps
+        run: npm run build:mobile
+        env:
+          OMNI_API_URL: ${{ vars.OMNI_API_URL }}
+      - name: iOS project
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npx cap add ios
+          node ../../scripts/mobile-native.mjs ios
+          npx capacitor-assets generate --ios
+          npx cap sync ios
+      - name: Simulator build (unsigned)
+        working-directory: apps/mobile/ios/App
+        run: |
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          xcodebuild $TARGET -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO build
+          mkdir -p "$RUNNER_TEMP/out"
+          ditto -c -k --keepParent "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/out/OmniWorkspace-simulator.zip"
+      - name: Pack the Xcode project
+        working-directory: apps/mobile
+        run: |
+          # the Swift packages point at node_modules: ship them with the project
+          tar -czf "$RUNNER_TEMP/out/OmniWorkspace-ios-project.tgz" --exclude='ios/App/build' ios node_modules/@capacitor/ios node_modules/@capacitor-community package.json capacitor.config.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omni-workspace-ios-sim
+          path: ${{ runner.temp }}/out/OmniWorkspace-simulator.zip
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omni-workspace-ios
+          path: ${{ runner.temp }}/out/OmniWorkspace-ios-project.tgz
+          if-no-files-found: error
+          retention-days: 30

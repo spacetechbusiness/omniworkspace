@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { FEATURES, EDITION } from '../features.js';
 import { apiBase } from '../lib/api.js';
+import { InputSwitches } from './InputSwitches.jsx';
+import { recognizer } from '../input/speech.js';
 
 const THEME_LABEL = { universe: 'Universe', galaxy: 'Galaxy', multiverse: 'Multiverse', omniverse: 'Omniverse', light: 'Daylight' };
 
@@ -12,7 +14,7 @@ export function TopBar({ executor, onPalette }) {
   const [heard, setHeard] = useState('');
   const [listening, setListening] = useState(false);
   const [menu, setMenu] = useState(false);
-  const voiceOk = typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const voiceOk = !!recognizer();
 
   useEffect(() => {
     const on = (e) => setHeard(e.detail.text || '');
@@ -28,6 +30,8 @@ export function TopBar({ executor, onPalette }) {
   const last = state.log[0];
   const talk = (on) => window.dispatchEvent(new CustomEvent(on ? 'omni:voice-start' : 'omni:voice-stop'));
   const set = (patch) => dispatch({ type: 'settings', settings: patch });
+  // stack view: the fewest icons (voice, camera, menu); the rest move into the menu
+  const lean = s.layout === 'stack';
 
   return (
     <header className="topbar" data-testid="topbar">
@@ -40,7 +44,7 @@ export function TopBar({ executor, onPalette }) {
         {listening ? <span className="live">● {heard || (s.voice ? 'always listening…' : 'listening…')}</span> : last ? <span><span className={`src src-${last.source}`}>{last.source}</span> {last.text} <span className="muted">→ {last.result}</span></span> : <span className="muted">Ctrl+K or hold Space to talk</span>}
       </div>
       <div className="tb-actions">
-        {voiceOk && (
+        {voiceOk && !lean && (
           <button className={`tb-btn talk${listening ? ' on' : ''}`} aria-label="Hold to talk" title="Hold to talk (or hold Space)" data-testid="talk" onPointerDown={(e) => { e.preventDefault(); talk(true); }} onPointerUp={() => talk(false)} onPointerLeave={() => listening && talk(false)} onContextMenu={(e) => e.preventDefault()}>
             🎙
           </button>
@@ -51,22 +55,37 @@ export function TopBar({ executor, onPalette }) {
           </button>
         )}
         {FEATURES.hands && (
-          <button className={`tb-btn${s.hands ? ' on' : ''}`} onClick={() => set({ hands: !s.hands })} aria-pressed={!!s.hands} data-testid="toggle-hands" title="Camera hands">
+          <button className={`tb-btn${s.hands ? ' on' : ''}`} onClick={() => set({ hands: !s.hands })} aria-pressed={!!s.hands} data-testid="toggle-hands" title={s.hands ? 'Camera on (hand gestures). Click to turn off.' : 'Camera off. Click to use hand gestures.'}>
             ✋
           </button>
         )}
-        <button className={`tb-btn${s.snap ? ' on' : ''}`} onClick={() => set({ snap: !s.snap })} aria-pressed={!!s.snap} data-testid="toggle-snap" title="Finger snap folds/unfolds apps">
-          ✧
-        </button>
-        <button className="tb-btn" onClick={onPalette} data-testid="open-palette" title="Command palette (Ctrl+K)">
-          ⌘
-        </button>
+        {!lean && (
+          <button className={`tb-btn${s.snap ? ' on' : ''}`} onClick={() => set({ snap: !s.snap })} aria-pressed={!!s.snap} data-testid="toggle-snap" title="Hear finger snaps with the microphone (the camera sees snaps whenever hands are on)">
+            ✧
+          </button>
+        )}
+        {!lean && (
+          <button className="tb-btn" onClick={onPalette} data-testid="open-palette" title="Command palette (Ctrl+K)">
+            ⌘
+          </button>
+        )}
         <button className="tb-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu} data-testid="menu" title="Workspace">
           ☰
         </button>
       </div>
       {menu && (
         <div className="tb-menu" role="menu" onPointerLeave={() => setMenu(false)}>
+          <InputSwitches where="menu" />
+          <div className="seg view-seg" role="radiogroup" aria-label="View">
+            <button role="radio" aria-checked={!lean} className={!lean ? 'on' : ''} onClick={() => set({ layout: 'board' })} data-testid="menu-view-board" title="The infinite board: windows anywhere, pan and zoom">▦ Board</button>
+            <button role="radio" aria-checked={lean} className={lean ? 'on' : ''} onClick={() => set({ layout: 'stack' })} data-testid="menu-view-stack" title="One vertical column of full-width apps, by category, fewest controls">☰ Stack</button>
+          </div>
+          {lean && (
+            <div className="row">
+              <button className="tool" onClick={() => { setMenu(false); onPalette(); }} data-testid="menu-palette">⌘ Commands</button>
+              <button className={`tool${s.snap ? ' on' : ''}`} onClick={() => set({ snap: !s.snap })} aria-pressed={!!s.snap}>✧ Finger snap</button>
+            </div>
+          )}
           <label>
             Theme{' '}
             <select value={s.theme} onChange={(e) => executor.runText(`${e.target.value === 'light' ? 'light mode' : `${e.target.value} theme`}`, 'keyboard')} data-testid="theme-select">

@@ -12,8 +12,8 @@
 const env = (typeof import.meta !== 'undefined' && import.meta.env) || {};
 export const EDITION = ['server', 'client', 'lite'].includes(env.VITE_EDITION) ? env.VITE_EDITION : 'server';
 
-const ALL_APPS = ['doc', 'sheet', 'slides', 'calendar', 'tasks', 'note', 'whiteboard', 'sticky', 'lattice', 'chart', 'analysis', 'import', 'ai', 'aistudio', 'twin', 'assistant'];
-const LITE_APPS = ['doc', 'sheet', 'calendar', 'tasks', 'note', 'whiteboard', 'sticky', 'lattice', 'twin', 'assistant'];
+const ALL_APPS = ['doc', 'sheet', 'slides', 'calendar', 'tasks', 'note', 'whiteboard', 'sticky', 'lattice', 'chart', 'analysis', 'import', 'ai', 'aistudio', 'twin', 'ar3d', 'templates', 'kaggle', 'assistant'];
+const LITE_APPS = ['doc', 'sheet', 'calendar', 'tasks', 'note', 'whiteboard', 'sticky', 'lattice', 'twin', 'ar3d', 'templates', 'assistant'];
 export const THEMES = ['universe', 'galaxy', 'multiverse', 'omniverse', 'light'];
 
 export const EDITIONS = {
@@ -37,9 +37,11 @@ export function unlockedIn(kindOrFeature) {
 /** Intents that need a capability the edition lacks -> message. */
 export function gate(intent, ed = FEATURES) {
   const need = {
-    ask: 'ai', demo: 'data', virtual: 'data', stat: 'data', describe: 'data', histogram: 'data', trend: 'data', chart: 'data', forecast: 'data', correlate: 'data', groupby: 'data', find: 'data', compress: 'data',
+    ask: 'ai', aidiagram: 'ai', demo: 'data', virtual: 'data', stat: 'data', describe: 'data', histogram: 'data', trend: 'data', chart: 'data', forecast: 'data', correlate: 'data', groupby: 'data', find: 'data', compress: 'data',
     hands: 'hands', save: 'cloud', share: 'cloud',
   }[intent.intent];
+  if (intent.intent === 'kaggle' && !hasApp('kaggle', ed)) return `Kaggle is locked in the ${ed.label} edition (unlocked in ${unlockedIn('kaggle')}).`;
+  if (['template', 'aidiagram'].includes(intent.intent) && !hasApp('templates', ed)) return 'Templates are not in this edition.';
   if (intent.intent === 'open' && !hasApp(intent.kind, ed)) return `${intent.kind} is locked in the ${ed.label} edition (unlocked in ${unlockedIn(intent.kind)}).`;
   if (intent.intent === 'theme' && !ed.themes.includes(intent.theme)) return `The ${intent.theme} theme is locked in the ${ed.label} edition.`;
   if (need && !ed[need]) {

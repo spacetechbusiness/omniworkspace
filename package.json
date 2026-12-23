@@ -18,6 +18,7 @@
     "build:render": "node scripts/build-web.mjs render",
     "build:netlify": "node scripts/build-web.mjs netlify",
     "build:pages": "node scripts/build-web.mjs pages",
+    "build:mobile": "node scripts/build-web.mjs mobile",
     "start": "npm start -w @omni/api",
     "test": "npm test -w @omni/multiomni && npm test -w @omni/hands-voice && npm test -w @omni/office-writers && npm test -w @omni/api && npm test -w @omni/web",
     "test:e2e": "playwright test --project=web --project=lite --project=phone --project=iphone --project=ipad",

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BreathPacer, handOpenness } from '@omni/hands-voice';
 import { useStore } from '../state/store.jsx';
 import { EDITION, FEATURES } from '../features.js';
+import { InputSwitches } from './InputSwitches.jsx';
 
 /**
  * Launch bay. "PUNCH IT" (button, air-touch push, or the words) jumps to warp and opens the board.
@@ -83,16 +84,14 @@ export function Launch({ executor }) {
             ? calibrated
               ? 'Hand range set. Push toward the button, pinch it, or say “punch it”.'
               : 'Calibrating: open your hand as the ring grows, close it as it shrinks.'
-            : 'Click, tap, or hold Space and say “punch it”.'}
+            : state.settings.voice
+              ? 'Listening: say “punch it”, or click or tap.'
+              : 'Click, tap, or hold Space and say “punch it”.'}
         </p>
+        <InputSwitches where="launch" />
         <div className="launch-opts">
-          {FEATURES.hands && (
-            <label>
-              <input type="checkbox" checked={!!state.settings.hands} onChange={(e) => dispatch({ type: 'settings', settings: { hands: e.target.checked } })} data-testid="launch-hands" /> Use my hands (camera)
-            </label>
-          )}
           <label>
-            <input type="checkbox" checked={!!state.settings.snap} onChange={(e) => dispatch({ type: 'settings', settings: { snap: e.target.checked } })} /> Finger snap opens apps (mic)
+            <input type="checkbox" checked={!!state.settings.snap} onChange={(e) => dispatch({ type: 'settings', settings: { snap: e.target.checked } })} /> Hear finger snaps too (mic) · the camera always sees them
           </label>
           <span className="chip">{FEATURES.label} edition</span>
         </div>

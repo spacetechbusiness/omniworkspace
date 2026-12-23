@@ -151,9 +151,25 @@ export function pickTools(all, groups) {
 export const DEFAULT_SYSTEM = `You are the ship's computer of Omni Workspace, an infinite board with Docs, Sheets, Slides, Calendar, Tasks, Whiteboard, Sticky notes, Notepad and data apps. Data is stored as compact rules, so statistics are exact and fast.
 Use the tools to look before you act (get_workspace), then act with the fewest steps. Prefer run_command for anything a person could type. Report results briefly with the numbers you got; do not invent numbers. If a tool fails, say what failed.`;
 
+/**
+ * A component's full instructions: its own text, then what it is for (purpose), what the person
+ * wants from it each time (intent) and what a finished job looks like (outcome). The model is told
+ * to check its answer against the outcome before it stops.
+ */
+export function componentSystem(comp = {}) {
+  const parts = [comp.system || DEFAULT_SYSTEM];
+  const brief = [
+    comp.purpose && `Purpose (why you exist): ${comp.purpose.trim()}`,
+    comp.intent && `Intent (what the user wants from you): ${comp.intent.trim()}`,
+    comp.outcome && `Outcome (what done looks like): ${comp.outcome.trim()}`,
+  ].filter(Boolean);
+  if (brief.length) parts.push(`Your brief:\n${brief.join('\n')}${comp.outcome ? '\nBefore you finish, check your result against the outcome and say in one line whether it is met.' : ''}`);
+  return parts.join('\n\n');
+}
+
 export const COMPONENT_TEMPLATES = [
-  { name: 'Ship computer', icon: '✦', groups: ['workspace', 'data', 'office', 'planner', 'mcp'], system: DEFAULT_SYSTEM, ask: true },
-  { name: 'Data analyst', icon: 'Σ', groups: ['workspace', 'data'], system: 'You analyse the datasets on the board. Always call describe_column or run_command to get real numbers, then explain them in plain words with one recommendation.', ask: true },
-  { name: 'Meeting planner', icon: '▦', groups: ['planner', 'workspace'], system: 'You plan the user\'s calendar and tasks. Check list_agenda before scheduling, avoid overlaps, and confirm what you scheduled.', ask: true },
-  { name: 'Doc writer', icon: 'W', groups: ['office', 'workspace', 'data'], system: 'You write clear business documents and decks. Pull numbers from the board when relevant, then use write_document or create_slides.', ask: false },
+  { name: 'Ship computer', icon: '✦', groups: ['workspace', 'data', 'office', 'planner', 'mcp'], system: DEFAULT_SYSTEM, ask: true, purpose: 'Run the whole workspace for me by voice, hands or text.', intent: 'Do what I ask on the board with the fewest steps.', outcome: 'The board shows the result and you report it with real numbers.' },
+  { name: 'Data analyst', icon: 'Σ', groups: ['workspace', 'data'], system: 'You analyse the datasets on the board. Always call describe_column or run_command to get real numbers, then explain them in plain words with one recommendation.', ask: true, purpose: 'Turn the datasets on the board into decisions.', intent: 'Explain what the numbers say about my question.', outcome: 'Three findings with exact figures and one recommendation.' },
+  { name: 'Meeting planner', icon: '▦', groups: ['planner', 'workspace'], system: 'You plan the user\'s calendar and tasks. Check list_agenda before scheduling, avoid overlaps, and confirm what you scheduled.', ask: true, purpose: 'Keep my calendar and tasks realistic.', intent: 'Fit new meetings and tasks around what is already there.', outcome: 'Everything scheduled with no overlaps, and a list of what changed.' },
+  { name: 'Doc writer', icon: 'W', groups: ['office', 'workspace', 'data'], system: 'You write clear business documents and decks. Pull numbers from the board when relevant, then use write_document or create_slides.', ask: false, purpose: 'Write business documents and decks for me.', intent: 'Draft the document or deck I describe.', outcome: 'A finished document or deck open on the board, ready to export.' },
 ];

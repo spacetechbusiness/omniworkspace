@@ -5,6 +5,7 @@
  *   node scripts/build-web.mjs render    full app served by the API service itself (same origin)
  *   node scripts/build-web.mjs netlify   full app on Netlify, using the Render API
  *   node scripts/build-web.mjs pages     full app on GitHub Pages (/omniworkspace/), using the Render API
+ *   node scripts/build-web.mjs mobile    full app for the Android and iPhone apps (apps/mobile), using the Render API
  *
  * Every value can be overridden with the same environment variable (VITE_EDITION, VITE_API_URL,
  * VITE_BASE, VITE_OUT), e.g. in the Netlify UI or a workflow. OMNI_API_URL changes the Render API
@@ -20,6 +21,8 @@ const TARGETS = {
   render: { VITE_EDITION: 'server', VITE_OUT: 'dist-render', VITE_BASE: '/', VITE_API_URL: 'same-origin' },
   netlify: { VITE_EDITION: 'server', VITE_OUT: 'dist-netlify', VITE_BASE: '/', VITE_API_URL: RENDER_API },
   pages: { VITE_EDITION: 'server', VITE_OUT: 'dist-pages', VITE_BASE: '/omniworkspace/', VITE_API_URL: RENDER_API },
+  // the Android and iPhone apps (apps/mobile, Capacitor): the app ships inside, the API is Render's
+  mobile: { VITE_EDITION: 'server', VITE_OUT: 'dist-mobile', VITE_BASE: '/', VITE_API_URL: RENDER_API },
 };
 
 const target = process.argv[2];

@@ -21,11 +21,14 @@ const SIZES = {
   ai: [520, 620],
   aistudio: [720, 600],
   twin: [640, 620],
+  ar3d: [720, 600],
+  templates: [820, 600],
+  kaggle: [860, 640],
   note: [480, 400],
   import: [560, 520],
   assistant: [480, 560],
 };
-const TITLES = { sheet: 'Sheets', chart: 'Chart', analysis: 'Analysis', doc: 'Docs', slides: 'Slides', calendar: 'Calendar', tasks: 'Tasks', whiteboard: 'Whiteboard', sticky: 'Sticky note', note: 'Notepad', import: 'Import data', assistant: 'Assistant', lattice: 'Lattice box', ai: 'AI', aistudio: 'AI Studio', twin: 'Digital twin' };
+const TITLES = { sheet: 'Sheets', chart: 'Chart', analysis: 'Analysis', doc: 'Docs', slides: 'Slides', calendar: 'Calendar', tasks: 'Tasks', whiteboard: 'Whiteboard', sticky: 'Sticky note', note: 'Notepad', import: 'Import data', assistant: 'Assistant', lattice: 'Lattice box', ai: 'AI', aistudio: 'AI Studio', twin: 'Digital twin', ar3d: 'AR studio', templates: 'Templates', kaggle: 'Kaggle' };
 export const APP_META = {
   doc: { label: 'Docs', icon: 'W', group: 'office' },
   sheet: { label: 'Sheets', icon: 'X', group: 'office' },
@@ -42,6 +45,9 @@ export const APP_META = {
   ai: { label: 'AI chat', icon: '✺', group: 'ai' },
   aistudio: { label: 'AI Studio', icon: '⚙', group: 'ai' },
   twin: { label: 'Digital twin', icon: '◉', group: 'ai' },
+  ar3d: { label: 'AR studio', icon: '◈', group: 'create' },
+  templates: { label: 'Templates', icon: '❏', group: 'office' },
+  kaggle: { label: 'Kaggle', icon: 'K', group: 'data' },
   assistant: { label: 'Assistant', icon: '✦', group: 'help' },
 };
 
@@ -54,7 +60,7 @@ export const initialState = {
   focusId: null,
   nextZ: 1,
   datasets: {},
-  settings: { theme: 'universe', hands: false, voice: false, snap: false, apiUrl: '', handMode: 'select', launched: false, dock: false, ai: { provider: 'claude', models: { claude: 'claude-opus-5-5' }, effort: 'medium', relay: false } },
+  settings: { theme: 'universe', hands: false, voice: false, snap: false, apiUrl: '', handMode: 'select', handSens: 'medium', layout: 'board', stackCat: 'all', launched: false, dock: false, ai: { provider: 'claude', models: { claude: 'claude-opus-5-5' }, effort: 'medium', relay: false } },
   aiComponents: [],
   mcpServers: [],
   meetings: [],
@@ -269,6 +275,14 @@ export function reducer(s, a) {
       return { ...s, log: [{ id: newWid(), t: Date.now(), ...a.entry }, ...s.log].slice(0, 200) };
     case 'toast':
       return { ...s, toasts: [...s.toasts.slice(-3), { id: newWid(), kind: a.kind || 'info', text: a.text }] };
+    case 'closeAll':
+      return withHistory(s, { ...s, windows: s.windows.filter((w) => w.id === a.keep || w.boxed), focusId: a.keep || null, fullscreenId: null });
+    case 'reset':
+      return { ...s, windows: [], datasets: {}, meetings: [], tasks: [], twin: { ...initialState.twin }, camera: initialState.camera, focusId: null, fullscreenId: null, log: [], toasts: [], history: [], future: [], nextZ: 1, settings: { ...s.settings, layout: 'board', stackCat: 'all', dock: false } };
+    case 'clearToasts':
+      return { ...s, toasts: [] };
+    case 'clearLog':
+      return { ...s, log: [] };
     case 'dismiss':
       return { ...s, toasts: s.toasts.filter((t) => t.id !== a.id) };
     case 'cloud':
@@ -287,8 +301,11 @@ function load() {
     const saved = JSON.parse(raw);
     const metas = hydrateDatasets(saved.datasets || {});
     const datasets = Object.fromEntries(metas.map((m) => [m.id, m]));
-    // voice (always listening) is a remembered choice; camera hands and snap start off each visit
-    const st = { ...initialState.settings, ...(saved.settings || {}), hands: false, voice: saved.settings?.voice === true, snap: false, launched: false, dock: false };
+    // camera (hands) and microphone (always listening) are remembered choices; snap starts off
+    const st = { ...initialState.settings, ...(saved.settings || {}), hands: saved.settings?.hands === true, voice: saved.settings?.voice === true, snap: false, launched: false, dock: false };
+    if (!['low', 'medium', 'high'].includes(st.handSens)) st.handSens = 'medium';
+    if (!['board', 'stack'].includes(st.layout)) st.layout = 'board';
+    if (!['all', 'office', 'create', 'data', 'ai', 'help'].includes(st.stackCat)) st.stackCat = 'all';
     if (st.theme === 'dark') st.theme = 'universe';
     st.ai = { ...initialState.settings.ai, ...(saved.settings?.ai || {}) };
     return { windows: saved.windows || [], camera: saved.camera || initialState.camera, settings: st, datasets, meetings: saved.meetings || [], tasks: saved.tasks || [], twin: { ...initialState.twin, ...(saved.twin || {}), jobs: (saved.twin?.jobs || []).map((j) => (j.status === 'working' ? { ...j, status: 'queued' } : j)) }, aiComponents: saved.aiComponents || [], mcpServers: saved.mcpServers || [], cloud: saved.cloud || null, nextZ: (saved.windows || []).reduce((z, w) => Math.max(z, w.z + 1), 1) };

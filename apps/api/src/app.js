@@ -20,6 +20,9 @@
  *   POST /api/mcp/relay?url=               pass-through to a public MCP server (SSRF-guarded)
  *   POST /api/kaggle/relay/:service/:method  Kaggle API pass-through (your token, never stored)
  *   PUT  /api/kaggle/relay/upload?url=       file upload to a Kaggle signed URL
+ *   GET  /api/omnistack                    Omnistack: what this server can do
+ *   POST /api/omnistack                    multimodal: text + images, audio, video, PDFs -> one answer
+ *   POST|GET|DELETE /api/omnistack/vault   short-lived encrypted key vault (x-omni-vault)
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -49,6 +52,7 @@ import { parseCommand } from '@omni/hands-voice';
 import { WorkspaceStore } from './store.js';
 import { rateLimit } from './ratelimit.js';
 import { relayRouters } from './relay.js';
+import { omnistackRouter } from './omnistack/index.js';
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -207,7 +211,7 @@ function serveWeb(app, webDir) {
   });
 }
 
-export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrigins = process.env.CORS_ORIGIN || '*', webDir = null, store, relayFetch, relayResolve, relay = process.env.RELAY_ENABLED !== 'false' } = {}) {
+export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrigins = process.env.CORS_ORIGIN || '*', webDir = null, store, relayFetch, relayResolve, relay = process.env.RELAY_ENABLED !== 'false', omnistack = {} } = {}) {
   const app = express();
   const ws = store || new WorkspaceStore(dataDir);
   const started = Date.now();
@@ -229,6 +233,8 @@ export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrig
   app.use('/api/ai/relay', relays.ai);
   app.use('/api/mcp/relay', relays.mcp);
   app.use('/api/kaggle/relay', relays.kaggle);
+  // multimodal endpoint: own CORS (key headers) and body parsing (multipart uploads)
+  app.use('/api/omnistack', omnistackRouter({ origins, ...omnistack }));
   app.use(cors({ origin: origins, methods: ['GET', 'POST', 'PUT', 'DELETE'], allowedHeaders: ['Content-Type', 'x-omni-token', 'If-Match'], maxAge: 600 }));
   app.use(express.json({ limit: '12mb' }));
   app.use(express.text({ type: ['text/csv', 'text/plain'], limit: '12mb' }));

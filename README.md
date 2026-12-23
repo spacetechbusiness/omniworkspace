@@ -13,6 +13,7 @@ An infinite board for documents, sheets, slides, meetings, tasks, whiteboards an
 - **Hand sensitivity** Low / Medium / High, and camera and microphone switches from the launch screen onward.
 - **AR studio:** a 2D photo becomes a closed 3D element (depth stored as rules) to turn by hand, place in your room (camera AR, WebXR) or export as `.glb`.
 - **Templates:** 107 business-analyst and product templates (BABOK, product, tech, discipline, industry, region) plus AI-designed flow diagrams (Claude or OpenAI).
+- **Omnistack multimodal API:** one REST endpoint (`POST /api/omnistack`) takes text with images, audio, video and PDFs and returns one answer, the text found inside pictures and video frames, and what was said. Callers bring their own AI key (Claude, OpenAI, Gemini or Grok); the omnistack model card on Kaggle, loaded with the caller's Kaggle key, sets its instructions. Keys can go into a short-lived encrypted vault. See [Omnistack API](#omnistack-multimodal-api).
 - **Kaggle:** notebooks and `.py` scripts (download or push and run), competitions and submissions, datasets, models and benchmarks, through the Kaggle API.
 - **Stack view:** every app full width in one vertical column, grouped by category, with a lean top bar.
 - **Voice clean-up:** "clear everything", "close others", "reset" (then "confirm reset").
@@ -34,7 +35,7 @@ The edition is chosen at build time with `VITE_EDITION=server|client|lite`.
 packages/multiomni       rules engine: encode, query, virtual 10^12-row tables (no dependencies)
 packages/hands-voice     gestures, 3D depth, ergonomics, voice parser, finger-snap detector
 packages/office-writers  .docx / .xlsx / .pptx / .ics writers on a small zip writer
-apps/api                 Express 5 REST API (Render)
+apps/api                 Express 5 REST API (Render), including the Omnistack multimodal endpoint
 apps/web                 React 19 + Vite web app (Netlify / Render / GitHub Pages)
 apps/mobile              Android and iPhone apps: the web app in a Capacitor shell (not an npm workspace)
 e2e                      Playwright end-to-end and performance tests
@@ -85,6 +86,7 @@ API settings (environment variables):
 - `RATE_LIMIT`: requests per minute per IP, default 240.
 - `RELAY_ENABLED`: `false` turns off the AI/MCP relays.
 - `DATA_DIR`: where workspaces are stored.
+- `OMNISTACK_ENABLED`: `false` turns off `/api/omnistack`. `OMNISTACK_RATE_LIMIT` (default 30 a minute per IP), `OMNISTACK_MAX_FILE_MB` (default 40), `OMNISTACK_MAX_TOTAL_MB` (all files of a request, default 64), `OMNISTACK_KAGGLE_MODEL` (default `kumarandatascientist/omnistack/other/v1`), and `OMNISTACK_CLAUDE_MODEL` / `_OPENAI_MODEL` / `_GEMINI_MODEL` / `_GROK_MODEL` / `_TRANSCRIBE_MODEL` for the default models. `FFMPEG_PATH` uses your own ffmpeg instead of the bundled one.
 
 On the free plan:
 
@@ -128,12 +130,62 @@ npm run apk                          # or open the project: npm run open:android
 
 `scripts/mobile-native.mjs` adds the camera, microphone and speech permissions to the generated projects, and `scripts/mobile-icons.mjs` redraws the icon sources from `apps/web/public/icon.svg`.
 
+## Omnistack multimodal API
+
+`POST /api/omnistack` on the API (for example `https://omniworkspace-f04j.onrender.com/api/omnistack`). Send text plus up to 8 files (40 MB each, 64 MB together) as `multipart/form-data`, or as JSON with `files: [{name, mime, data: base64}]`.
+
+| Input | How it is read |
+|---|---|
+| text, `.txt` / `.md` / `.csv` / `.json` files | as text |
+| pictures (PNG, JPEG, GIF, WebP; HEIC, TIFF, BMP and very large pictures are converted to JPEG first) | by the model's vision, which also reads the text inside them |
+| PDFs | as documents (Claude, OpenAI, Gemini) |
+| audio | turned into a transcript (OpenAI Whisper or Gemini, with your key); Gemini also hears it directly |
+| video | evenly spaced frames with their time in seconds (text in the frames is read too), plus a transcript of the sound; Gemini also watches it directly |
+
+The file type is taken from the file's bytes, not only from its name. Video and conversions use ffmpeg from the `ffmpeg-static` package, so there is no Python and nothing to install on Render. (`ffmpeg-static` downloads a GPL-licensed ffmpeg build at install time.)
+
+Fields: `text` (the request), `provider` (`claude`, `openai`, `gemini` or `grok`; by default the first key you sent), `model`, `effort` (Claude: `low` to `max`, default `medium`), `frames` (per video, at most 12), `language` (for speech-to-text), `transcript` (if you already have one) and `kaggle_model` (another Kaggle model's card).
+
+Keys are your own, used only for that request, never stored on disk, logged or echoed back. Send them as headers:
+
+- `x-claude-key`, `x-openai-key`, `x-gemini-key`, `x-grok-key` (or `x-ai-provider` + `x-ai-key`);
+- `x-kaggle-token` (or `x-kaggle-username` + `x-kaggle-key` from `kaggle.json`), which loads the omnistack model card from Kaggle: its description, overview and usage become the assistant's instructions;
+- or put them in the **vault** once and send only `x-omni-vault`.
+
+The vault: `POST /api/omnistack/vault` with `{"keys": {"claude": "..."}, "kaggle": {"token": "..."}, "ttlSec": 3600}` returns a token. Each entry is encrypted (AES-256-GCM) under a random key that exists only inside your token, so the server cannot read stored keys without it. Entries are kept in memory only, expire after 1 hour by default (24 hours at most) and disappear on restart. `GET` shows what a vault holds (masked) and `DELETE` wipes it at once.
+
+```bash
+API=https://omniworkspace-f04j.onrender.com/api/omnistack
+VAULT=$(curl -s $API/vault -H 'content-type: application/json' \
+  -d '{"keys":{"claude":"sk-ant-...","openai":"sk-..."},"kaggle":{"token":"KGAT_..."}}' | node -p 'JSON.parse(require("fs").readFileSync(0)).token')
+curl -s $API -H "x-omni-vault: $VAULT" \
+  -F text='What does the sign say, and what is said in the clip?' \
+  -F files=@sign.jpg -F files=@clip.mp4 -F files=@voice.m4a
+```
+
+The answer:
+
+```json
+{
+  "provider": "claude", "model": "claude-opus-5-5",
+  "omnistack": { "ref": "kumarandatascientist/omnistack/other/v1", "loaded": true, "title": "...", "files": [] },
+  "answer": "...",
+  "text_in_media": [{ "source": "image 1 (sign.jpg)", "text": "OPEN 9-5" }, { "source": "video 1 (clip.mp4) @ 4s", "text": "EXIT" }],
+  "transcripts": [{ "source": "audio 1 (voice.m4a)", "text": "...", "by": "openai" }],
+  "summary": "...", "modalities": ["text", "image", "video", "audio"],
+  "inputs": [{ "source": "video 1 (clip.mp4)", "via": "frames", "frames": 12, "seconds": 31.2, "sound": "transcript (openai)" }],
+  "usage": {}
+}
+```
+
+Kaggle stores the omnistack model; the answering is done by your AI provider. Without a Kaggle key, or if Kaggle refuses, the request is still answered and `omnistack.note` says why the card was not loaded. With Claude, audio needs an OpenAI or Gemini key for the transcript. `GET /api/omnistack` lists the providers, what each reads directly, the limits and whether ffmpeg is available.
+
 ## Test
 
 ```bash
 npx playwright install chromium webkit
-npm test              # unit tests (96)
-npm run test:e2e      # functional end-to-end: web, lite, Android phone, iPhone, iPad (122)
+npm test              # unit tests (138)
+npm run test:e2e      # functional end-to-end: web, lite, Android phone, iPhone, iPad (242)
 npm run test:perf     # performance end-to-end: web, Android phone, iPhone, iPad
 npm run test:report   # regenerates docs/test-results.md and docs/quality-performance.md
 ```
@@ -151,7 +203,8 @@ On every push and pull request, CI (`.github/workflows/ci.yml`):
 
 ## Privacy
 
-- API keys and MCP tokens are kept in the browser only, never in `.omniws` exports or cloud saves.
+- API keys and MCP tokens are kept in the browser only, never in `.omniws` exports or cloud saves. "Remember keys on this device" is on by default, so a saved Kaggle token is still there next visit; turn it off to keep keys for the open tab only.
+- The Omnistack API uses the keys sent with a request for that request only. Its vault keeps them encrypted, in memory, for at most 24 hours, and the server cannot open an entry without the caller's token.
 - The twin's photo is never stored or uploaded; only the generated hologram is kept, locally.
 - The camera and microphone are used only while hands, voice, snaps or the twin camera are switched on. Camera frames and snap audio stay on the device.
 - A lifetime link carries the shared board in the part after `#`, which browsers never send to any server. It holds windows, meetings, tasks and data rules only: no settings, AI components, MCP servers or twin. Anyone with the link can open a copy.

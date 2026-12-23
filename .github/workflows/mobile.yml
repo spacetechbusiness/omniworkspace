@@ -52,7 +52,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
       - run: npm ci
       - name: Build the web app for the phone apps
         run: npm run build:mobile

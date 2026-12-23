@@ -437,7 +437,8 @@ kbd {
   gap: 12px;
   background: linear-gradient(180deg, var(--panel), color-mix(in srgb, var(--panel) 60%, transparent));
   border-bottom: 1px solid var(--line);
-  z-index: 30;
+  /* above the apps menu and the orb (34/35), so the top bar's own drop-down is never covered */
+  z-index: 36;
   backdrop-filter: blur(8px);
 }
 .tb-brand {
@@ -903,84 +904,196 @@ kbd {
     transform: rotate(360deg);
   }
 }
+/* the apps menu: a simple vertical list, grouped; each group opens on its own. It sits on the
+   left, right, top or bottom (settings.dockSide), always between the top bar and the orb. */
 .dock {
   position: fixed;
-  left: 0;
-  top: calc(52px + env(safe-area-inset-top));
-  bottom: 0;
-  width: 300px;
-  padding: 12px 12px 96px max(12px, env(safe-area-inset-left));
-  background: var(--panel);
-  border-right: 1px solid var(--line);
   z-index: 34;
-  overflow-y: auto;
-  transform: translateX(-105%) scale(0.9);
-  transform-origin: 0 100%;
-  opacity: 0;
-  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
   backdrop-filter: blur(10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s;
 }
 .dock.open {
-  transform: none;
   opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.dock-left,
+.dock-right {
+  top: calc(52px + env(safe-area-inset-top) + 8px);
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 76px);
+  width: 236px;
+}
+.dock-left {
+  left: max(8px, env(safe-area-inset-left));
+  transform: translateX(calc(-100% - 16px));
+}
+.dock-right {
+  right: max(8px, env(safe-area-inset-right));
+  transform: translateX(calc(100% + 16px));
+}
+.dock-top,
+.dock-bottom {
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  max-height: min(64vh, calc(100dvh - 52px - env(safe-area-inset-top) - 8px - max(16px, env(safe-area-inset-bottom)) - 76px));
+}
+.dock-top {
+  top: calc(52px + env(safe-area-inset-top) + 8px);
+  transform: translateY(-12px);
+}
+.dock-bottom {
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 76px);
+  transform: translateY(12px);
+}
+/* top / bottom: the groups stand side by side, each still a vertical list */
+.dock-top .dock-body,
+.dock-bottom .dock-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 14px;
+}
+.dock-top .dock-group,
+.dock-bottom .dock-group {
+  flex: 1 1 170px;
+  min-width: 170px;
 }
 .dock-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 8px;
+  padding: 10px 12px 6px;
 }
-.dock-group h5 {
-  margin: 12px 0 6px;
+.dock-sides {
+  display: inline-flex;
+  gap: 2px;
+}
+.dock-sides .tool {
+  min-height: 28px;
+  padding: 2px 7px;
+}
+.dock-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+}
+.dock-group-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
   color: var(--muted);
+  font: inherit;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  font-size: 11px;
+  cursor: pointer;
 }
-.dock-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+.dock-group-head:hover,
+.dock-group-head:focus-visible {
+  color: var(--accent);
+  background: var(--panel-2);
 }
-.dock-app {
+.dock-group-head .muted {
+  margin-left: auto;
+  letter-spacing: 0;
+}
+.dock-group-head .chev {
+  width: 10px;
+}
+.dock-list {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 10px 4px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--panel-2);
-  cursor: pointer;
-  font-size: 12px;
-  text-align: center;
-  min-height: 72px;
+  gap: 2px;
 }
-.dock-app:hover {
+.dock-app {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.dock-app:hover,
+.dock-app:focus-visible {
   border-color: var(--accent);
+  background: var(--panel-2);
 }
 .dock-app .win-icon {
-  width: 30px;
-  height: 30px;
-  font-size: 15px;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
 }
 .dock-app.locked {
   cursor: default;
   opacity: 0.55;
-  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
-  padding-inline: 14px;
+}
+.dock-app.locked .small {
+  margin-left: auto;
 }
 .dock-foot {
-  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line);
+}
+.dock-foot p {
+  margin: 0;
+  width: 100%;
+}
+/* the orb sits in the corner of the menu's side; nothing else covers it */
+.orb-right {
+  left: auto;
+  right: max(16px, env(safe-area-inset-right));
+}
+/* with the hand rail on the left, the top / bottom strips start to its right */
+.hands-on .dock-top,
+.hands-on .dock-bottom {
+  left: calc(max(12px, env(safe-area-inset-left)) + 86px);
+}
+/* controls move out of the open menu's way */
+.dock-at-right.dock-shown .zoom-ctl {
+  right: 256px;
 }
 
 /* ---------------------------------------------------------------- hands */
 .hand-rail {
   position: fixed;
   left: max(12px, env(safe-area-inset-left));
-  top: 50%;
-  transform: translateY(-50%);
+  top: calc(52px + env(safe-area-inset-top) + 8px);
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 76px);
+  height: fit-content;
+  max-height: calc(100dvh - 52px - env(safe-area-inset-top) - 8px - max(16px, env(safe-area-inset-bottom)) - 76px);
+  margin-block: auto;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  transition: left 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -995,7 +1108,11 @@ kbd {
   border-top: 1px solid var(--line);
   margin: 2px 0;
 }
+.dock-at-left.dock-shown .hand-rail {
+  left: calc(max(8px, env(safe-area-inset-left)) + 246px);
+}
 .rail-btn {
+  flex: none;
   width: 58px;
   height: 50px;
   border-radius: 12px;
@@ -2373,30 +2490,51 @@ label.file {
     bottom: calc(max(16px, env(safe-area-inset-bottom)) + 56px);
     max-width: calc(100% - 20px);
   }
-  /* the dock becomes a bottom sheet */
-  .dock {
+  /* the menu is a bottom sheet on phones, whatever side is chosen (a single list) */
+  .dock,
+  .dock-left,
+  .dock-right,
+  .dock-top,
+  .dock-bottom {
+    /* above the orb and hand-rail row, so nothing is covered */
     top: auto;
-    left: 0;
-    right: 0;
+    left: 6px;
+    right: 6px;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px);
     width: auto;
-    height: 64vh;
-    border-right: 0;
-    border-top: 1px solid var(--line);
-    border-radius: 20px 20px 0 0;
-    padding: 14px 14px max(90px, calc(env(safe-area-inset-bottom) + 90px));
-    transform: translateY(105%);
-    transform-origin: 50% 100%;
+    max-height: calc(100dvh - 52px - env(safe-area-inset-top) - 8px - max(12px, env(safe-area-inset-bottom)) - 74px);
+    border-radius: 18px;
+    transform: translateY(calc(100% + 120px));
   }
   .dock.open {
     transform: none;
   }
-  .dock-grid {
-    grid-template-columns: repeat(4, 1fr);
+  .dock-top .dock-body,
+  .dock-bottom .dock-body {
+    display: block;
+  }
+  .dock-sides {
+    display: none;
+  }
+  .hands-on .dock-top,
+  .hands-on .dock-bottom {
+    left: 6px; /* the rail runs along the bottom on phones */
+  }
+  .orb-right {
+    right: auto;
+    left: max(16px, env(safe-area-inset-left));
+  }
+  .dock-at-right.dock-shown .zoom-ctl {
+    right: 10px;
   }
   /* the rail runs along the bottom, scrollable */
-  .hand-rail {
+  .hand-rail,
+  .dock-at-left.dock-shown .hand-rail {
     top: auto;
-    transform: none;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    overflow-y: hidden;
     left: 88px;
     right: 120px;
     bottom: max(12px, env(safe-area-inset-bottom));

@@ -60,7 +60,7 @@ export const initialState = {
   focusId: null,
   nextZ: 1,
   datasets: {},
-  settings: { theme: 'universe', hands: false, voice: false, snap: false, apiUrl: '', handMode: 'select', handSens: 'medium', layout: 'board', stackCat: 'all', launched: false, dock: false, ai: { provider: 'claude', models: { claude: 'claude-opus-5-5' }, effort: 'medium', relay: false } },
+  settings: { theme: 'universe', hands: false, voice: false, snap: false, apiUrl: '', handMode: 'select', handSens: 'medium', layout: 'board', stackCat: 'all', launched: false, dock: false, dockSide: 'left', dockGroups: {}, ai: { provider: 'claude', models: { claude: 'claude-opus-5-5' }, effort: 'medium', relay: false } },
   aiComponents: [],
   mcpServers: [],
   meetings: [],
@@ -305,6 +305,8 @@ function load() {
     const st = { ...initialState.settings, ...(saved.settings || {}), hands: saved.settings?.hands === true, voice: saved.settings?.voice === true, snap: false, launched: false, dock: false };
     if (!['low', 'medium', 'high'].includes(st.handSens)) st.handSens = 'medium';
     if (!['board', 'stack'].includes(st.layout)) st.layout = 'board';
+    if (!['left', 'right', 'top', 'bottom'].includes(st.dockSide)) st.dockSide = 'left';
+    if (!st.dockGroups || typeof st.dockGroups !== 'object') st.dockGroups = {};
     if (!['all', 'office', 'create', 'data', 'ai', 'help'].includes(st.stackCat)) st.stackCat = 'all';
     if (st.theme === 'dark') st.theme = 'universe';
     st.ai = { ...initialState.settings.ai, ...(saved.settings?.ai || {}) };

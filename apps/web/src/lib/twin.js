@@ -16,7 +16,7 @@ export const AVATAR_KEY = 'omni.twin.avatar.v1';
 
 /** Intents that only read: the twin may run them without asking even in approve mode. */
 const READ_ONLY = new Set(['stat', 'describe', 'agenda', 'freeslot', 'trend', 'correlate', 'find', 'help', 'twinstatus', 'histogram', 'forecast', 'groupby']);
-const NOT_WORK = new Set(['none', 'unknown', 'dictate', 'cancel', 'twinassign', 'twinapprove', 'twinmode', 'launch', 'dock', 'hands', 'voice', 'handsens', 'ar3dmode', 'ar3dexport', 'closeall', 'reset', 'clearink', 'cleartoasts', 'clearlog', 'layout', 'template', 'aidiagram', 'kaggle', 'restorews']);
+const NOT_WORK = new Set(['none', 'unknown', 'dictate', 'cancel', 'twinassign', 'twinapprove', 'twinmode', 'launch', 'dock', 'hands', 'voice', 'handsens', 'ar3dmode', 'ar3dexport', 'closeall', 'reset', 'clearink', 'cleartoasts', 'clearlog', 'layout', 'template', 'aidiagram', 'kaggle', 'restorews', 'dockside']);
 
 export const mutates = (intent) => !READ_ONLY.has(intent);
 

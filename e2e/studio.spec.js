@@ -137,6 +137,16 @@ test('Kaggle: start a notebook from a starter, edit cells, download .ipynb and .
   expect(saved).not.toContain('KGAT_test_token');
   await k.getByTestId('kg-page-notebooks').click();
   await expect(k.getByTestId('kg-push')).toBeEnabled();
+  // ...but it stays on this device: still there after closing and reopening the app
+  await expect(k.getByTestId('kg-page-account')).toBeVisible();
+  await page.goto('/?nosw&fakehands'); // without ?fresh, which clears storage
+  await page.getByTestId('punch-it').click();
+  await say(page, 'open kaggle');
+  const k2 = page.getByTestId('window-kaggle');
+  await k2.getByTestId('kg-page-account').click();
+  await expect(k2.getByTestId('kg-remember')).toBeChecked();
+  await expect(k2.getByText(/saved: KGAT_t…oken/)).toBeVisible();
+  await expect(k2.getByTestId('kg-user')).toHaveValue('ann');
 });
 
 test('AI component: purpose, intent and outcome are part of the component', async ({ page }) => {

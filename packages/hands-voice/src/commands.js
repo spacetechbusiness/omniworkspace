@@ -256,6 +256,8 @@ export function parseCommand(text, ctx = {}) {
   if (/^(?:show|open|unfold|expand|reveal)(?: (?:the|all|my))? (?:apps|app (?:bar|menu|drawer)|sidebar|side bar|dock|launcher|menu)$|^unfold$|^apps$/.test(t)) return out('dock', { open: true });
   if (/^(?:hide|close|fold|collapse)(?: (?:the|all|my))? (?:apps|app (?:bar|menu|drawer)|sidebar|side bar|dock|launcher|menu)$|^fold( up)?$/.test(t)) return out('dock', { open: false });
   if (/^toggle (?:the )?(?:apps|dock|sidebar|menu)$/.test(t)) return out('dock', { toggle: true });
+  const side = /^(?:(?:put|move|show|place|dock)\s+)?(?:the\s+)?(?:apps?(?: menu)?|menu|dock|sidebar|side bar|launcher)\s+(?:on|to|at)?\s*(?:the\s+)?(left|right|top|bottom)(?: side)?$/.exec(t);
+  if (side) return out('dockside', { side: side[1] });
 
   // ---- calendar and tasks (meaning: voice)
   // an explicit "add/new ... task X" is a task even when X sounds like a meeting ("review", "call")
@@ -473,7 +475,7 @@ export function intentChannel(intent) {
 
 /** May this source run this intent? source: 'voice' | 'hands' | 'keyboard'. */
 /** Shell controls every channel may use (the user asked for hand, voice and finger-snap). */
-export const SHARED_INTENTS = new Set(['dock', 'launch', 'handsens']);
+export const SHARED_INTENTS = new Set(['dock', 'dockside', 'launch', 'handsens']);
 
 export function allowedFor(intent, source) {
   if (source === 'keyboard' || SHARED_INTENTS.has(intent)) return true;

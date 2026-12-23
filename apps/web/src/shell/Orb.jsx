@@ -11,6 +11,13 @@ const GROUPS = [
   ['help', 'Help'],
 ];
 const ORDER = Object.keys(APP_META);
+export const DOCK_SIDES = ['left', 'right', 'top', 'bottom'];
+const SIDES = [
+  ['left', '◧', 'left'],
+  ['right', '◨', 'right'],
+  ['top', '⬒', 'top'],
+  ['bottom', '⬓', 'bottom'],
+];
 
 /**
  * The app orb: all apps fold into a sphere in the corner. Hover it with a hand, tap or click it,
@@ -49,46 +56,72 @@ export function Orb({ executor }) {
     if (matchMedia('(max-width: 720px)').matches) dispatch({ type: 'settings', settings: { dock: false } });
   };
   const minimized = state.windows.filter((w) => w.min && !w.boxed).length;
+  const side = DOCK_SIDES.includes(state.settings.dockSide) ? state.settings.dockSide : 'left';
+  const setSide = (s) => executor.run({ intent: 'dockside', side: s });
+  const groupOpen = (g) => state.settings.dockGroups?.[g] !== false;
+  const toggleGroup = (g) => dispatch({ type: 'settings', settings: { dockGroups: { ...(state.settings.dockGroups || {}), [g]: !groupOpen(g) } } });
 
   return (
     <>
-      <button className={`orb${open ? ' open' : ''}${rest ? ' rest' : ''}`} data-testid="orb" data-air aria-expanded={open} aria-label={open ? 'Fold apps' : 'Unfold apps'} onClick={toggle}>
+      <button className={`orb orb-${side}${open ? ' open' : ''}${rest ? ' rest' : ''}`} data-testid="orb" data-air aria-expanded={open} aria-label={open ? 'Fold apps' : 'Unfold apps'} onClick={toggle}>
         <span className="orb-core" aria-hidden />
         <span className="orb-ring" aria-hidden />
         <span className="orb-count" aria-hidden>{state.windows.length || ''}</span>
       </button>
-      <aside className={`dock${open ? ' open' : ''}`} data-testid="dock" aria-hidden={!open} aria-label="Apps">
+      <aside className={`dock dock-${side}${open ? ' open' : ''}`} data-testid="dock" data-side={side} aria-hidden={!open} aria-label="Apps">
         <div className="dock-head">
           <strong>Apps</strong>
           <span className="spacer" />
-          <button className="tool" onClick={() => dispatch({ type: 'minimize', all: true })} data-testid="dock-min-all">Fold all</button>
-          <button className="tool" disabled={!minimized} onClick={() => dispatch({ type: 'restore', all: true })} data-testid="dock-restore-all">Restore {minimized || ''}</button>
+          <span className="dock-sides" role="group" aria-label="Menu position">
+            {SIDES.map(([s, icon, label]) => (
+              <button key={s} className={`tool${side === s ? ' on' : ''}`} data-testid={`dock-side-${s}`} data-air aria-pressed={side === s} title={`Menu on the ${label}`} onClick={() => setSide(s)} tabIndex={open ? 0 : -1}>
+                {icon}
+              </button>
+            ))}
+          </span>
         </div>
-        {GROUPS.map(([g, label]) => {
-          const kinds = ORDER.filter((k) => APP_META[k].group === g);
-          return (
-            <section key={g} className="dock-group">
-              <h5>{label}</h5>
-              <div className="dock-grid">
-                {kinds.map((k) =>
-                  hasApp(k) ? (
-                    <button key={k} className="dock-app" data-testid={`dock-${k}`} data-air onClick={() => launch(k)} tabIndex={open ? 0 : -1}>
-                      <span className={`win-icon g-${g}`}>{APP_META[k].icon}</span>
-                      <span>{APP_META[k].label}</span>
-                    </button>
-                  ) : (
-                    <div key={k} className="dock-app locked" title={`Unlocked in the ${unlockedIn(k)} edition`} data-testid={`dock-locked-${k}`}>
-                      <span className="win-icon lattice-lock">⬢</span>
-                      <span>{APP_META[k].label}</span>
-                      <span className="small muted">{unlockedIn(k)}</span>
-                    </div>
-                  ),
+        <div className="dock-body">
+          {GROUPS.map(([g, label]) => {
+            const kinds = ORDER.filter((k) => APP_META[k].group === g);
+            const shown = groupOpen(g);
+            return (
+              <section key={g} className={`dock-group${shown ? ' open' : ''}`} data-testid={`dock-group-${g}`}>
+                <button className="dock-group-head" data-testid={`dock-toggle-${g}`} data-air aria-expanded={shown} onClick={() => toggleGroup(g)} tabIndex={open ? 0 : -1}>
+                  <span className="chev" aria-hidden>{shown ? '▾' : '▸'}</span>
+                  <span>{label}</span>
+                  <span className="muted small">{kinds.length}</span>
+                </button>
+                {shown && (
+                  <ul className="dock-list">
+                    {kinds.map((k) =>
+                      hasApp(k) ? (
+                        <li key={k}>
+                          <button className="dock-app" data-testid={`dock-${k}`} data-air onClick={() => launch(k)} tabIndex={open ? 0 : -1}>
+                            <span className={`win-icon g-${g}`}>{APP_META[k].icon}</span>
+                            <span>{APP_META[k].label}</span>
+                          </button>
+                        </li>
+                      ) : (
+                        <li key={k}>
+                          <div className="dock-app locked" title={`Unlocked in the ${unlockedIn(k)} edition`} data-testid={`dock-locked-${k}`}>
+                            <span className="win-icon lattice-lock">⬢</span>
+                            <span>{APP_META[k].label}</span>
+                            <span className="small muted">{unlockedIn(k)}</span>
+                          </div>
+                        </li>
+                      ),
+                    )}
+                  </ul>
                 )}
-              </div>
-            </section>
-          );
-        })}
-        {FEATURES !== EDITIONS.server && <p className="muted small dock-foot">Hex tiles are locked lattice boxes: they open in a bigger edition.</p>}
+              </section>
+            );
+          })}
+        </div>
+        <div className="dock-foot">
+          <button className="tool" onClick={() => dispatch({ type: 'minimize', all: true })} data-testid="dock-min-all">Fold all windows</button>
+          <button className="tool" disabled={!minimized} onClick={() => dispatch({ type: 'restore', all: true })} data-testid="dock-restore-all">Restore {minimized || ''}</button>
+          {FEATURES !== EDITIONS.server && <p className="muted small">⬢ locked apps open in a bigger edition.</p>}
+        </div>
       </aside>
     </>
   );

@@ -575,3 +575,13 @@ test('finger snap seen by the camera: fast set -> release fires once; slow, fist
   assert.equal(acts.some((a) => ['press', 'grabStart'].includes(a.type)), false);
   assert.equal(acts.some((a) => a.type === 'cursor' && a.pinching), false);
 });
+
+test('commands: apps menu position (left, right, top, bottom)', () => {
+  const p = (s) => parseCommand(s);
+  for (const [s, side] of [['menu on the right', 'right'], ['put the menu on the left', 'left'], ['move the dock to the top', 'top'], ['apps menu at the bottom', 'bottom'], ['sidebar right', 'right']]) {
+    const r = p(s);
+    assert.equal(r.intent, 'dockside', s);
+    assert.equal(r.side, side, s);
+  }
+  assert.equal(p('show apps').intent, 'dock');
+});

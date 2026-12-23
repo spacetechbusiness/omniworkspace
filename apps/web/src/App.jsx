@@ -147,7 +147,7 @@ export function App() {
       <Starfield theme={theme} />
       {!launched && <Launch executor={executor} />}
       {launched && (
-        <div className={`shell${stacked ? ' stacked' : ''}`} data-testid="shell">
+        <div className={`shell${stacked ? ' stacked' : ''} dock-at-${state.settings.dockSide || 'left'}${state.settings.dock ? ' dock-shown' : ''}${hands && FEATURES.hands ? ' hands-on' : ''}`} data-testid="shell">
           <TopBar executor={executor} onPalette={() => setPalette(true)} />
           {stacked ? <StackView executor={executor} /> : <Board executor={executor} />}
           {hands && FEATURES.hands && <HandRail executor={executor} />}

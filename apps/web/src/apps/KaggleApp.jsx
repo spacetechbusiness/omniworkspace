@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { kaggleClient, toIpynb, fromIpynb, toPy, fromPy, STARTERS, slugify, parseRef, KAGGLE_WEB } from '../lib/kaggle.js';
-import { getKey, setKey, mask } from '../ai/keys.js';
+import { getKey, setKey, mask, loadSecrets } from '../ai/keys.js';
 import { apiBase } from '../lib/api.js';
 import { FEATURES } from '../features.js';
 
@@ -97,7 +97,9 @@ function Account({ refresh, toast }) {
   const [token, setToken] = useState('');
   const [user, setUser] = useState(getKey('kaggleUser'));
   const [legacy, setLegacy] = useState('');
-  const [remember, setRemember] = useState(false);
+  // one "remember on this device" choice covers every saved key (AI Studio shows the same switch);
+  // it is on unless turned off, so the token is still there on the next visit
+  const [remember, setRemember] = useState(() => loadSecrets().remember);
   const has = getKey('kaggle') || getKey('kaggleKey');
   const save = (e) => {
     e.preventDefault();
@@ -107,7 +109,7 @@ function Account({ refresh, toast }) {
     setToken('');
     setLegacy('');
     refresh();
-    toast('Kaggle credentials saved in this browser');
+    toast(remember ? 'Kaggle credentials saved on this device' : 'Kaggle credentials saved for this tab only (gone when it closes)');
   };
   const importJson = async (file) => {
     try {
@@ -136,7 +138,7 @@ function Account({ refresh, toast }) {
         <input type="password" value={legacy} onChange={(e) => setLegacy(e.target.value)} placeholder="key from kaggle.json" autoComplete="off" />
       </details>
       <label className="small row">
-        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> remember on this device
+        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} data-testid="kg-remember" /> remember keys on this device (off: this tab only; applies to all saved keys)
       </label>
       <div className="row">
         <button className="btn" type="submit" data-testid="kg-save">Save</button>

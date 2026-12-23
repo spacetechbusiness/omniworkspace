@@ -206,6 +206,12 @@ export function createExecutor(getState, dispatch) {
         dispatch({ type: 'settings', settings: { dock: open } });
         return open ? 'apps unfolded' : 'apps folded';
       }
+      case 'dockside': {
+        // the apps menu on the left, right, top or bottom (remembered); it opens there
+        if (!['left', 'right', 'top', 'bottom'].includes(intent.side)) return 'left, right, top or bottom';
+        dispatch({ type: 'settings', settings: { dockSide: intent.side, dock: true } });
+        return `apps menu on the ${intent.side}`;
+      }
       case 'launch':
         // from voice or the palette: let the launch bay play the warp, which then calls back with now
         if (!intent.now && !state.settings.launched && typeof document !== 'undefined' && document.querySelector('[data-testid=launch]')) {

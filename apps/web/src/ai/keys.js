@@ -16,18 +16,41 @@ function stores() {
   return out;
 }
 
+// "remember on this device" is its own stored choice, on unless someone turned it off: keys saved
+// once (Kaggle, AI providers, MCP) are still there on the next visit
+const PREF = 'omni.ai.remember.v1';
+
+function rememberPref() {
+  try {
+    return globalThis.localStorage.getItem(PREF) !== '0';
+  } catch {
+    return false;
+  }
+}
+
 export function loadSecrets() {
+  const remember = rememberPref();
   for (const s of stores().reverse()) {
     try {
       const raw = s.getItem(KEY);
-      if (raw) return { remember: s === globalThis.localStorage, ...JSON.parse(raw) };
+      if (!raw) continue;
+      const { remember: _old, ...data } = JSON.parse(raw);
+      // keys kept for this tab only (the old default) move onto the device while remember is on
+      if (remember && s !== globalThis.localStorage) {
+        globalThis.localStorage.setItem(KEY, raw);
+        s.removeItem(KEY);
+      }
+      return { keys: {}, mcp: {}, ...data, remember };
     } catch {}
   }
-  return { remember: false, keys: {}, mcp: {} };
+  return { remember, keys: {}, mcp: {} };
 }
 
 export function saveSecrets(sec) {
-  const { remember, ...data } = sec;
+  const { remember = rememberPref(), ...data } = sec;
+  try {
+    globalThis.localStorage.setItem(PREF, remember ? '1' : '0');
+  } catch {}
   for (const s of stores()) s.removeItem(KEY);
   const target = remember ? globalThis.localStorage : globalThis.sessionStorage;
   target?.setItem(KEY, JSON.stringify(data));

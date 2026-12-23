@@ -34,8 +34,9 @@ Omni Workspace is an npm-workspaces monorepo (one repository, several packages t
 | [packages/office-writers](../packages/office-writers/src/index.js) | `@omni/office-writers` | Dependency-free writers for .docx, .xlsx, .pptx (a zip of Office XML) and .ics (calendar). |
 | [apps/api](../apps/api/src/app.js) | `@omni/api` | Express 5 REST API: rules endpoints, cloud workspaces, AI and MCP relays. On Render it also serves the built web app. |
 | [apps/web](../apps/web/src/App.jsx) | `@omni/web` | React + Vite single-page app: the board, the apps, the input controllers, AI and the twin. |
+| [apps/mobile](../apps/mobile/capacitor.config.json) | `omni-mobile` (not a workspace) | Capacitor 9.2.1 shell that packages the web app as Android and iPhone apps. |
 
-The browser does almost everything. The API adds cloud save, share links and relays. A client with no API still works fully, apart from those three features.
+The browser does almost everything. The API adds cloud save, cloud share links and relays (AI, MCP, Kaggle). A client with no API still works fully, apart from those features. Lifetime share links need no API at all.
 
 ### Launch bay and editions
 
@@ -43,9 +44,9 @@ The browser does almost everything. The API adds cloud save, share links and rel
 
 | Edition | Apps | AI and MCP | Data engine windows | Cloud save and relays |
 |---|---|---|---|---|
-| `server` | all 16 kinds | yes | yes | yes |
-| `client` | all 16 kinds | yes (direct to the provider) | yes | no (files and .omniws instead) |
-| `lite` | doc, sheet, calendar, tasks, note, whiteboard, sticky, lattice, twin, assistant | no | no | no |
+| `server` | all 19 kinds | yes | yes | yes |
+| `client` | all 19 kinds | yes (direct to the provider) | yes | no (files, .omniws and lifetime links instead) |
+| `lite` | doc, sheet, calendar, tasks, note, whiteboard, sticky, lattice, twin, AR studio, templates, assistant | no | no | no (lifetime links still work) |
 
 A command that needs a missing capability is refused by `gate()` with a message that names the edition that unlocks it. In the app menu, locked apps appear as hexagonal "lattice" tiles.
 
@@ -63,6 +64,8 @@ The board ([Board.jsx](../apps/web/src/board/Board.jsx)) is a 2-D world with no 
 - **Minimap.** An SVG overview in the corner. Its frame comes from the window positions only, and the window rectangles are memoized, so panning redraws just the view rectangle. Clicking it moves the camera there.
 - **Tray, fit and layouts.** Minimized windows go to a tray. "Fit" frames all windows; if that would be below 30% (many windows, or a phone), it can frame one preferred window at a readable size instead. "Arrange" lays windows out by formula: grid, ring, stack, rack or golden-angle spiral (`arrange` in [virtual.js](../packages/multiomni/src/virtual.js)).
 - **Undo and redo.** Layout changes keep a history of about the last 40 layouts (Ctrl+Z, Ctrl+Shift+Z, "undo", or a thumbs-down sign).
+- **Clean-up by voice.** "Clear everything" closes all windows ("undo" brings them back), "close others" keeps the focused one, "clear the whiteboard", "clear notifications" and "clear the log" do what they say. "Reset" erases windows, datasets, meetings and tasks only after "confirm reset" within 30 seconds.
+- **Stack view.** "Stack view" swaps the board for one vertical column ([StackView.jsx](../apps/web/src/board/StackView.jsx)): every open app full width, grouped as Office, Create, Data, AI and Help, with category tabs and app chips. Scrolling snaps to each app. "Show data apps" filters it; "board view" goes back.
 
 ### Input channels and how they are split
 
@@ -74,7 +77,7 @@ Five inputs drive the app. Each has a clear job ([commands.js](../packages/hands
 | Voice | **Meaning**: what to create, ask, compute, write, save, share | "new document", "average of revenue", "schedule a meeting with Ana tomorrow at 3", "ask ai summarise this week" |
 | Keyboard palette (Ctrl/⌘+K) | **Everything**: the accessibility fallback | any command |
 | Mouse and touch | ordinary pointer use | drag, click, pinch |
-| Finger snap (microphone) | one shared shell control | fold or unfold the app sidebar |
+| Finger snap (camera, or microphone if switched on) | one shared shell control | fold or unfold the app sidebar |
 
 A few shell controls (`dock`, `launch`, `handsens`) are shared by every channel. If voice asks for a space action, or a hand tries to ask a question, the command is refused with a hint. This keeps the channels from fighting: a spoken word cannot move a window you are carrying, and a hand twitch cannot start a data query.
 
@@ -87,12 +90,13 @@ A few shell controls (`dock`, `launch`, `handsens`) are shared by every channel.
 5. What a pinch does depends on the hand mode chosen on the rail ([HandRail.jsx](../apps/web/src/shell/HandRail.jsx)): select (carry a window), move (pan), zoom (hand height and depth), scroll, or draw.
 6. **Air touch** presses buttons without touching them: hold the cursor still on a control (dwell), pinch on it, or push toward the screen. Dwell only runs while the hand is still and shaped to aim. A cool-down allows one press per intent. Destructive controls need a 1.6× longer hold.
 7. Two pinching hands stretch the board. Thumbs up confirms (for example, approves a waiting twin action). Thumbs down undoes.
+8. A finger snap seen by the camera folds or unfolds the app sidebar (`SnapGesture`). It needs the thumb on the middle fingertip for 2 frames, then within 260 ms the middle finger curled into the palm with the thumb resting by the index finger. A slow change between those shapes, a fist, a pinch, pointing or a thumbs-up do not count.
 
 Grabs, drags and ink are sent as synthetic pointer events, so windows, sheets and the whiteboard need no special hand code. Sensitivity has three levels, `low`, `medium` and `high` (`SENSITIVITY` in [gestures.js](../packages/hands-voice/src/gestures.js)). Each level sets the rule window, filter cutoffs, dead zone, pinch thresholds, dwell times and cool-down.
 
-**Voice.** [VoiceController.jsx](../apps/web/src/input/VoiceController.jsx) uses the browser's Web Speech API. Hold Space (or the talk button) to talk, or switch on always-listening (∞, or say "always listen"). Browsers stop recognition on their own, so always-listening restarts it, with a growing pause (0.3 s up to 8 s) after quick failures. Each final phrase runs as a voice command.
+**Voice.** [VoiceController.jsx](../apps/web/src/input/VoiceController.jsx) uses the browser's Web Speech API. Inside the Android and iPhone apps the WebView has none, so [speech.js](../apps/web/src/input/speech.js) puts the device's own recognizer behind the same interface (`NativeSpeech`). That recognizer gives partial results only, so a phrase counts as final when it stops by itself or when the words have not changed for 1.1 s. Hold Space (or the talk button) to talk, or switch on always-listening (∞, or say "always listen"). Browsers stop recognition on their own, so always-listening restarts it, with a growing pause (0.3 s up to 8 s) after quick failures. Each final phrase runs as a voice command.
 
-**Finger snap.** [SnapController.jsx](../apps/web/src/input/SnapController.jsx) reads microphone samples about every 16 ms into `SnapDetector` ([snap.js](../packages/hands-voice/src/snap.js)), which looks for a bright, sudden click that dies fast. Speech and steady noise are ignored. Audio stays on the device.
+**Finger snap.** The camera always sees snaps (step 8 above), so no microphone is needed. With "Hear finger snaps too (mic)" on, [SnapController.jsx](../apps/web/src/input/SnapController.jsx) also reads microphone samples about every 16 ms into `SnapDetector` ([snap.js](../packages/hands-voice/src/snap.js)). The detector looks at the high-frequency level (the RMS of the sample-to-sample difference). Mains hum, fans and the low tones of a voice barely reach it, while a snap, which peaks around 1.5 to 3.5 kHz, jumps far above the room's floor. The burst must come out of a quiet frame, measured above 300 Hz so hum does not count, which rejects the "t" inside a word. It must also die away within 140 ms. An audio context that starts suspended is resumed at once and on the next click, key or touch. Audio stays on the device.
 
 ### One executor, one synchronous store
 
@@ -113,7 +117,7 @@ The **store** ([store.jsx](../apps/web/src/state/store.jsx)) is one reducer behi
 
 ### Apps and exports
 
-Each app is its own lazily loaded chunk ([registry.js](../apps/web/src/apps/registry.js)): Docs, Sheets, Slides, Calendar, Tasks, Notepad, Whiteboard, Sticky notes, Lattice box, Chart, Analysis, Import, AI chat, AI Studio, Digital twin and Assistant.
+Each app is its own lazily loaded chunk ([registry.js](../apps/web/src/apps/registry.js)): Docs, Sheets, Slides, Calendar, Tasks, Notepad, Whiteboard, Sticky notes, Lattice box, Chart, Analysis, Import, AI chat, AI Studio, Digital twin, AR studio, Templates, Kaggle and Assistant.
 
 Files are written in the browser by `@omni/office-writers`; nothing is uploaded ([exporters.js](../apps/web/src/lib/exporters.js)):
 
@@ -124,12 +128,28 @@ Files are written in the browser by `@omni/office-writers`; nothing is uploaded 
 | Slides | `.pptx` | master, layout, theme, bullets, and native bar charts from `groupBy` |
 | Calendar | `.ics` | a recurring meeting stays one rule (`RRULE:FREQ=…;COUNT=…`) |
 | Whiteboard | `.png` | the canvas |
+| AR studio | `.glb`, `.png` | glTF 2.0 binary with the photo as texture; a snapshot |
+| Kaggle notebook | `.ipynb`, `.py` | nbformat 4, or percent-cell script |
 
 [testing.md](testing.md) records that Word, Excel and PowerPoint open the generated files.
 
 The **calendar** ([calendar.js](../apps/web/src/lib/calendar.js)) stores a recurring meeting as one rule: start, length, step and count. Occurrence *k* starts at `start + k × step`. "Which occurrences fall in this week" inverts that formula to find the first index, then lists only the visible ones. Weekday series map working days to calendar days in closed form. Free-slot search walks a 15-minute grid inside working hours.
 
 **Lattice boxes** fold nearby windows into one box (lock) and unfold them onto a grid under it (unlock), optionally guarded by a passcode or a finger-tap key.
+
+**AR studio.** A photo becomes a 3D element in the browser ([relief3d.js](../apps/web/src/lib/relief3d.js)), in these steps:
+
+1. The object is cut out: from the alpha channel, or else by clustering the border colours and taking an Otsu threshold.
+2. The cut-out is cleaned, keeping the largest connected part and filling its holes.
+3. An exact distance field to the outline is computed.
+4. The distance field is inflated into a rounded relief, with fine detail from the photo's light.
+5. The relief becomes a closed (watertight) mesh.
+
+The window keeps only the depth, as multiomni rules, and one JPEG texture of at most 512 px. The mesh is rebuilt from those. [ARApp.jsx](../apps/web/src/apps/ARApp.jsx) draws it with a small WebGL viewer ([glview.js](../apps/web/src/lib/glview.js)). You can turn it by drag or hand pinch, view it as a hologram, show it over the live rear camera, or place it on a real surface with WebXR hit testing where the browser supports it. It exports as `.glb`.
+
+**Templates.** [TemplatesApp.jsx](../apps/web/src/apps/TemplatesApp.jsx) holds 107 business and product templates in 6 families: business analysis, product, technical, discipline, industry and regional. Each opens as a real Docs, Sheets, Slides or Whiteboard window ([templates.js](../apps/web/src/lib/templates.js)); diagrams become shapes and connectors on the whiteboard ([diagram.js](../apps/web/src/lib/diagram.js)) with editable labels. With your own AI key, the AI tab designs a flow diagram from a description through one tool call (`create_flow_diagram`). The result is repaired before it is drawn: missing ids, unknown shapes and edges to nowhere are fixed, and nodes are laid out in layers.
+
+**Kaggle.** [KaggleApp.jsx](../apps/web/src/apps/KaggleApp.jsx) uses the same REST API as the official kaggle CLI (`POST https://api.kaggle.com/v1/<service>/<Method>`, [kaggle.js](../apps/web/src/lib/kaggle.js)). It covers notebooks (write cells, push to Kaggle to run there, see status and output), competitions (data, leaderboard, submissions), datasets, models and benchmarks. The workspace never runs Python; Kaggle runs the notebooks you push. In the server edition the calls go through `/api/kaggle/relay`, which passes your token through and never keeps it.
 
 ### The data engine: CSV to rules
 
@@ -144,9 +164,14 @@ Questions such as "sum of revenue", "median of revenue", "p90 of revenue", "grou
 | Browser (`localStorage`, key `omni.workspace.v1`) | windows, camera, settings, meetings, tasks, AI components, MCP server list (URL only), twin jobs, datasets **as rules** | saved 400 ms after the last change; restored on load (`?fresh` skips it) |
 | `.omniws` file ([omniws.js](../apps/web/src/lib/omniws.js)) | the whole app in one JSON file, datasets as rules | "export workspace" / "import workspace file"; import validates every part before replacing anything |
 | Cloud (server edition) | the same rules-only document | `POST /api/workspaces` returns an id and a secret token; `PUT` needs the token and an optional `If-Match` version, so a stale save gets `409 conflict` |
-| Share link | `?ws=<id>` | opens a read-only copy; saving it creates your own workspace |
+| Lifetime link ([sharelink.js](../apps/web/src/lib/sharelink.js)) | the board itself, inside the link: `#w=z` + base64url of the deflate-compressed `.omniws` document, cut down to windows, camera, meetings, tasks and datasets | "share" or "share QR code"; nothing is stored anywhere, so it never expires |
+| Cloud link | `?ws=<id>` | "share cloud link"; saves first, then opens the latest save as a read-only copy; saving it creates your own workspace |
 
-Secrets are kept apart. API keys and MCP tokens live in their own storage entry ([keys.js](../apps/web/src/ai/keys.js)): `sessionStorage` by default, `localStorage` only with "remember on this device". They are never written into the workspace document, the `.omniws` file or a cloud save; the export also strips any field whose name looks like a key, token, secret or password. The e2e tests assert this. On the server ([store.js](../apps/api/src/store.js)), each workspace is one JSON file; the token is stored only as a SHA-256 hash and compared in constant time. Raw CSV or raw number arrays sent by a client are encoded to rules before they are written (`rulesOnly` in [app.js](../apps/api/src/app.js)). A workspace may hold at most 4 MB of rules.
+**Lifetime links.** The part of an address after `#` is never sent to any server, including the one hosting the app. So a lifetime link carries the board without uploading it, and it keeps opening as long as the app does: every app version reads older `.omniws` versions. The link holds no settings, AI components, MCP servers or twin, and the `.omniws` builder removes any field that looks like a secret. The share dialog ([ShareDialog.jsx](../apps/web/src/shell/ShareDialog.jsx)) shows the link as a QR code (drawn with the `uqr` encoder), with copy, the phone's share sheet and a downloadable 1024 px QR picture. Links are offered up to 100,000 characters, and QR codes up to 2,900. A larger board falls back to the cloud link, or to a `.omniws` file without a cloud. Opening a link replaces the board on screen, so the board that was there is saved first (`omni.beforeshare.v1`), and "restore previous workspace" brings it back. Cloud opens are backed up the same way. In the phone apps, links point at the public GitHub Pages site, because the app's own pages come from `https://localhost`.
+
+**Cloud links.** The server never expires a cloud workspace. But on Render's free plan the disk is wiped on every redeploy (see [Limits](#limits)), so a lasting cloud link needs a paid disk.
+
+Secrets are kept apart. API keys, MCP tokens and the Kaggle token live in their own storage entry ([keys.js](../apps/web/src/ai/keys.js)): `sessionStorage` by default, `localStorage` only with "remember on this device". They are never written into the workspace document, the `.omniws` file, a cloud save or a share link; the export also strips any field whose name looks like a key, token, secret or password. The e2e tests assert this. On the server ([store.js](../apps/api/src/store.js)), each workspace is one JSON file; the token is stored only as a SHA-256 hash and compared in constant time. Raw CSV or raw number arrays sent by a client are encoded to rules before they are written (`rulesOnly` in [app.js](../apps/api/src/app.js)). A workspace may hold at most 4 MB of rules.
 
 ### AI: bring your own key, tools, MCP, relays
 
@@ -162,7 +187,7 @@ Calls go straight from the browser to the provider. In the server edition the pe
 
 **Agent loop.** `runAgent` ([agent.js](../apps/web/src/ai/agent.js)) sends the prompt, runs any tool calls the model makes, returns the results, and repeats, for at most 8 steps. Tool arguments are checked against each tool's JSON schema before the tool runs. Tools that change the workspace can require the person's approval first. Tool output is cut at 20,000 characters.
 
-**Tools.** Built-in tools ([tools.js](../apps/web/src/ai/tools.js)) are `get_workspace`, `run_command`, `describe_column`, `write_document`, `create_slides`, `add_sticky_note` and `list_agenda`. They act through the same executor as voice, so the AI can do exactly what a person can, and every action lands in the log. AI Studio builds custom **AI components**: a name, a system prompt and the tool groups it may use (workspace, data, office, planner, mcp).
+**Tools.** Built-in tools ([tools.js](../apps/web/src/ai/tools.js)) are `get_workspace`, `run_command`, `describe_column`, `write_document`, `create_slides`, `add_sticky_note` and `list_agenda`. They act through the same executor as voice, so the AI can do exactly what a person can, and every action lands in the log. AI Studio builds custom **AI components**: a name, a system prompt, the tool groups it may use (workspace, data, office, planner, mcp), and a brief of Purpose (why it exists), Intent (what you want from it each time) and Outcome (what done looks like). The brief is added to its instructions; with an outcome set, the model is told to check its result against it before it stops.
 
 **MCP.** The Model Context Protocol lets the AI use tools hosted by other servers. [mcp.js](../apps/web/src/ai/mcp.js) is a small client over Streamable HTTP (JSON-RPC 2.0): `initialize`, `notifications/initialized`, `tools/list`, `tools/call`. MCP tools are named `mcp_<server>_<tool>`.
 
@@ -170,7 +195,8 @@ Calls go straight from the browser to the provider. In the server edition the pe
 
 - `/api/ai/relay/:provider/*` forwards only to four fixed provider hosts and only an allowlist of headers.
 - `/api/mcp/relay?url=` forwards only to `https` URLs whose host resolves to public addresses. Loopback, private, link-local and similar ranges are refused (an SSRF guard; SSRF means tricking a server into calling internal addresses). Credentials in the URL are refused and redirects are not followed.
-- Both can be switched off with `RELAY_ENABLED=false`.
+- `/api/kaggle/relay/:service/:method` forwards only to `api.kaggle.com/v1` with only `content-type` and `authorization`. Its upload route accepts only Kaggle's storage hosts.
+- All of them can be switched off with `RELAY_ENABLED=false`.
 
 ### The digital twin
 
@@ -189,8 +215,11 @@ The twin ([twin.js](../apps/web/src/lib/twin.js), [TwinRunner.jsx](../apps/web/s
 | **Render** ([render.yaml](../render.yaml)) | one web service: the API at `/api` and the full app at `/` | `npm ci --include=dev && npm run build:render`, then `npm start`; health check `/api/health` |
 | **GitHub Pages** ([pages.yml](../.github/workflows/pages.yml)) | the full app at `/omniworkspace/`, using the Render API | `npm run build:pages`; `index.html` is copied to `404.html` because Pages has no rewrites |
 | **Netlify** ([netlify.toml](../netlify.toml)) | the full app, using the Render API | `npm run build:netlify`; every route rewrites to `index.html` |
+| **Android and iPhone apps** ([apps/mobile](../apps/mobile/capacitor.config.json), [mobile.yml](../.github/workflows/mobile.yml)) | the full app packaged inside a Capacitor shell, using the Render API | `npm run build:mobile` (to `apps/web/dist-mobile`), then in CI: `cap add`, [mobile-native.mjs](../scripts/mobile-native.mjs), icons, `cap sync`, and a Gradle debug APK (Android) or an unsigned simulator build plus the Xcode project (iOS) |
 
 [build-web.mjs](../scripts/build-web.mjs) sets the edition, base path and API address per target. On Render, `VITE_API_URL=same-origin` makes the app call `/api` on its own host. The server ([server.js](../apps/api/src/server.js)) finds the built app and serves it: hashed files under `/assets/` are cached for a year, everything else revalidates, and unknown paths without a file extension get `index.html` (so `?ws=` links and deep links work). On app start, the client pings `/api/health` to wake a sleeping free Render service before the first save.
+
+**Android and iPhone apps.** The app files ship inside the package, so no remote page is needed to start. Pages load from `https://localhost` (Android) or `capacitor://localhost` (iOS); `render.yaml` adds both to `CORS_ORIGIN`. `mobile-native.mjs` gives the generated projects camera, microphone and speech permissions: on Android the manifest permissions, optional camera and microphone features and the speech-service query; on iOS the usage texts. It is safe to run again. Inside the app the service worker is skipped ([main.jsx](../apps/web/src/main.jsx)), and voice uses the device recognizer. The workflow uploads `omni-workspace-android` (debug APK, plus a signed release APK and AAB when the four `ANDROID_*` signing secrets are set), `omni-workspace-ios-sim` and `omni-workspace-ios`. Installing on an iPhone needs your own Apple signing in Xcode.
 
 **Installable app (PWA).** A web manifest and a service worker ([sw.js](../apps/web/public/sw.js)) make the app installable on Android, iPhone, iPad and desktop. The service worker handles same-origin GET requests only. Page loads go to the network first (so a new deploy wins) and fall back to the cached shell offline. Hashed assets are served from the cache first. API calls, AI providers, MCP servers and the hand-model CDN are never cached.
 
@@ -318,7 +347,10 @@ These are the known limits of the code and of the measurements.
 - **The hand-engine cost predates the rolling rule.** See section 9 above.
 - **The free Render disk is temporary.** Cloud saves are JSON files in `DATA_DIR`, which the free plan clears on each deploy or restart. Lasting saves need a paid plan with a disk ([render.yaml](../render.yaml)). The free service also sleeps after 15 idle minutes, and the first request can then take up to a minute; the app pings it early to hide some of that.
 - **The rate limit is per instance.** It is an in-memory fixed window per client IP (240 requests a minute by default), suitable for one instance only.
-- **Speech needs browser support.** Voice uses the Web Speech API. Where it is missing, the microphone switch is disabled; the palette, mouse, touch and hands still work. Some browsers ask for a click before opening the microphone.
+- **Speech needs browser support.** Voice uses the Web Speech API (the device recognizer in the phone apps). Where neither is there, the microphone switch is disabled; the palette, mouse, touch and hands still work. Some browsers ask for a click before opening the microphone.
+- **The phone apps are built in CI only.** No automated test runs inside the native apps, and the native speech recognizer has no automated test. The tests cover the same build in the same engines (Chromium for Android, WebKit for iOS); a real-device check is still needed.
+- **Lifetime links have a size limit and cannot be withdrawn.** Very large boards do not fit (above 100,000 characters the cloud link or a `.omniws` file is offered). Anyone who has a lifetime link can open that copy of the board for good.
+- **Microphone snaps are tested only in Chromium.** The end-to-end tests feed generated sound through Chromium's fake microphone; WebKit has no such input, so on Safari only the camera snap is tested.
 - **Hands need the model download.** The MediaPipe runtime and hand model are fetched from public CDNs when the camera is switched on, and the service worker does not cache them.
 - **Rules only help structured data.** Random or noisy columns stay as RAW blocks with little or no compression, and their statistics cost O(n) inside those blocks. The engine's own list of such cases is in [multi-omnidimensional.md](multi-omnidimensional.md#where-ordinary-structures-win).
 - **Some answers are estimates.** Harmonic sums beyond 2,048 terms, float display paths and the rolling rule use floating point. The exact-versus-estimate table is in [multi-omnidimensional.md](multi-omnidimensional.md#exact-or-estimate-the-guarantees-table).

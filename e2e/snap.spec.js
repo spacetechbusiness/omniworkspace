@@ -62,14 +62,14 @@ test('finger snap seen by the camera opens and closes the apps sidebar, micropho
   const vp = page.viewportSize();
   const x = vp.width * 0.5;
   const y = vp.height * 0.55;
-  const snap = [...hold('open', x, y, 3), ...hold('snap-set', x, y, 4), ...hold('snap-release', x, y, 3), ...hold('open', x, y, 30)];
+  const snap = [...hold('open', x, y, 3), ...hold('snap-set', x, y, 4), ...hold('snap-release', x, y, 3), ...hold('open', x, y, 6)]; // shorter than a dwell: the open sidebar may be under the hand
   await hands(page, snap);
   await expect(dock).toHaveClass(/open/);
   await hands(page, snap);
   await expect(dock).not.toHaveClass(/open/);
   expect(await snapsLogged(page)).toBe(2);
   // a slow change between the same shapes is not a snap
-  await hands(page, [...hold('snap-set', x, y, 4), ...hold('open', x, y, 12), ...hold('snap-release', x, y, 4), ...hold('open', x, y, 30)]);
+  await hands(page, [...hold('snap-set', x, y, 4), ...hold('open', x, y, 12), ...hold('snap-release', x, y, 4), ...hold('open', x, y, 6)]);
   expect(await snapsLogged(page)).toBe(2);
   await expect(page.getByTestId('window-doc')).toHaveCount(0); // and nothing was pressed or opened
 });

@@ -61,7 +61,9 @@ test('finger snap seen by the camera opens and closes the apps sidebar, micropho
   await expect(dock).not.toHaveClass(/open/);
   const vp = page.viewportSize();
   const x = vp.width * 0.5;
-  const y = vp.height * 0.55;
+  // above the apps menu: on phones it is a bottom sheet that would sit under a resting hand
+  // (and a resting hand on a menu item is a dwell press, by design)
+  const y = vp.height * 0.22;
   const snap = [...hold('open', x, y, 3), ...hold('snap-set', x, y, 4), ...hold('snap-release', x, y, 3), ...hold('open', x, y, 6)]; // shorter than a dwell: the open sidebar may be under the hand
   await hands(page, snap);
   await expect(dock).toHaveClass(/open/);

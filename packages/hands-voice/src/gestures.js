@@ -496,6 +496,12 @@ export class DepthSensor {
     this.reset();
   }
 
+  /** Start the push window afresh (after a pose change): O(1). The resting distance is kept. */
+  rebase() {
+    this.hist = [];
+    this.filter = new OneEuroFilter(0.8, 0.01);
+  }
+
   update(span, tMs) {
     const s = this.filter.filter(span, tMs);
     if (this.rest === null) this.rest = s;
@@ -764,6 +770,12 @@ export class HandEngine {
       // pinch ratio: median of the last 3 frames, so one bad frame cannot click
       h.ratio.push(Math.min(10, pinchRatio(lm, aspect))); // finite, so the running sums stay valid
       const pin = h.pinch.update(h.ratio.median());
+      // a push is the hand moving toward the screen, not a change of shape: a snap released into an
+      // open hand changes the span too, so depth growth is only compared within one pose
+      if (ps.pose !== h.lastPose) {
+        if (h.lastPose !== undefined) h.depth.rebase();
+        h.lastPose = ps.pose;
+      }
       const dep = h.depth.update(handSpan(lm, aspect), t);
       if (pin.event === 'down') {
         // closing the fingers drags the fingertip: anchor the pinch where the cursor was just before

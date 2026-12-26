@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { open, run, say, state, download } from './helpers.js';
+import { open, run, say, state, download, settled } from './helpers.js';
 
 test.beforeEach(async ({ page }) => {
   await open(page);
@@ -29,7 +29,12 @@ test('templates: find the BRD and open it as a Doc; a flowchart opens as a White
   await expect(wb.getByTestId('wb-status')).toContainText(/\d+ shapes, \d+ connectors/);
   const d = (await byKind(page, 'whiteboard'))[0].props.diagram;
   expect(d.nodes.length).toBeGreaterThan(4);
-  // rename the first shape by double-clicking it (same fit as the canvas: lib/diagram.js)
+  // rename the first shape by double-clicking it (same fit as the canvas: lib/diagram.js). Measured
+  // once the window has materialised; under load the board may still glide to the new window, so
+  // the point is recomputed and the double-click retried until the label editor opens
+  await settled(page);
+  const label = wb.getByTestId('wb-label');
+  await expect(async () => {
   const p = await page.evaluate(async () => {
     const c = document.querySelector('[data-testid="window-whiteboard"] [data-testid="wb-canvas"]');
     const w = window.__omni.state().windows.find((x) => x.kind === 'whiteboard');
@@ -46,8 +51,8 @@ test('templates: find the BRD and open it as a Doc; a flowchart opens as a White
     return { x: r.left + W / 2 - ((x0 + x1) / 2) * k + nodes[0].x * k, y: r.top + H / 2 - ((y0 + y1) / 2) * k + nodes[0].y * k };
   });
   await page.mouse.dblclick(p.x, p.y);
-  const label = wb.getByTestId('wb-label');
-  await expect(label).toBeVisible();
+  await expect(label).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15000 });
   await label.fill('Request arrives');
   await label.press('Enter');
   await expect.poll(async () => (await byKind(page, 'whiteboard'))[0].props.diagram.nodes[0].label).toBe('Request arrives');

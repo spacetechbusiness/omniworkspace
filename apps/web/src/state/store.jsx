@@ -216,7 +216,8 @@ export function reducer(s, a) {
       const y0 = Math.min(...s.windows.map((w) => w.y));
       const x1 = Math.max(...s.windows.map((w) => w.x + w.w));
       const y1 = Math.max(...s.windows.map((w) => w.y + w.h));
-      const pad = 80;
+      // a narrow phone cannot spare 80 px a side: that alone would push two windows into tiles
+      const pad = s.viewport.w < 720 ? 16 : 80;
       const zoom = Math.min(1.2, Math.max(0.12, Math.min((s.viewport.w - pad * 2) / (x1 - x0), (s.viewport.h - pad * 2 - 60) / (y1 - y0))));
       // `prefer`: if the overview would be too small to read (a phone, many windows), show that
       // window at a readable size instead of everything as tiles

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { open, run, say, state } from './helpers.js';
+import { open, run, say, state, settled } from './helpers.js';
 
 test('PUNCH IT launches the bridge; voice "punch it" plays the warp too', async ({ page }) => {
   await open(page, { launch: false });
@@ -67,6 +67,7 @@ test('windows: minimize to tray, restore, maximize, full screen + Esc, zoom cont
 test('drag a window by its title bar; it snaps to the 24-unit lattice; undo restores', async ({ page }) => {
   await open(page);
   await run(page, 'open notepad');
+  await settled(page); // grab the title bar once the window has finished opening
   const title = page.getByTestId('window-note').getByTestId('win-title');
   const box = await title.boundingBox();
   const w0 = (await state(page)).windows[0];

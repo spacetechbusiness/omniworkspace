@@ -12,14 +12,14 @@
 const env = (typeof import.meta !== 'undefined' && import.meta.env) || {};
 export const EDITION = ['server', 'client', 'lite'].includes(env.VITE_EDITION) ? env.VITE_EDITION : 'server';
 
-const ALL_APPS = ['doc', 'sheet', 'slides', 'calendar', 'tasks', 'note', 'whiteboard', 'sticky', 'lattice', 'chart', 'analysis', 'import', 'ai', 'aistudio', 'twin', 'ar3d', 'templates', 'kaggle', 'assistant'];
-const LITE_APPS = ['doc', 'sheet', 'calendar', 'tasks', 'note', 'whiteboard', 'sticky', 'lattice', 'twin', 'ar3d', 'templates', 'assistant'];
-export const THEMES = ['universe', 'galaxy', 'multiverse', 'omniverse', 'light'];
+const ALL_APPS = ['doc', 'sheet', 'slides', 'calendar', 'tasks', 'note', 'whiteboard', 'sticky', 'lattice', 'chart', 'analysis', 'import', 'ai', 'aistudio', 'twin', 'ar3d', 'templates', 'kaggle', 'assistant', 'vlattice', 'lifepass'];
+const LITE_APPS = ['doc', 'sheet', 'calendar', 'tasks', 'note', 'whiteboard', 'sticky', 'lattice', 'twin', 'ar3d', 'templates', 'assistant', 'lifepass'];
+export const THEMES = ['universe', 'galaxy', 'multiverse', 'omniverse', 'nebula', 'aurora', 'blackhole', 'pulsar', 'deepfield', 'solar', 'cosmicweb', 'comet', 'light'];
 
 export const EDITIONS = {
   server: { label: 'Server', apps: ALL_APPS, hands: true, ai: true, mcp: true, data: true, cloud: true, relay: true, themes: THEMES },
   client: { label: 'Client', apps: ALL_APPS, hands: true, ai: true, mcp: true, data: true, cloud: false, relay: false, themes: THEMES },
-  lite: { label: 'Lite', apps: LITE_APPS, hands: true, ai: false, mcp: false, data: false, cloud: false, relay: false, themes: ['universe', 'light'] },
+  lite: { label: 'Lite', apps: LITE_APPS, hands: true, ai: false, mcp: false, data: false, cloud: false, relay: false, themes: ['universe', 'nebula', 'aurora', 'light'] },
 };
 
 export const FEATURES = EDITIONS[EDITION];

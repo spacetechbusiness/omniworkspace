@@ -303,7 +303,9 @@ function LodCanvas({ wins, cam, viewport, focusId, theme, dispatch }) {
     const r = e.currentTarget.parentElement.getBoundingClientRect(); // the board
     const wx = (e.clientX - r.left - cam.x) / cam.zoom;
     const wy = (e.clientY - r.top - cam.y) / cam.zoom;
-    const hit = wins.filter((w) => wx >= w.x && wx <= w.x + w.w && wy >= w.y && wy <= w.y + w.h).sort((p, q) => q.z - p.z)[0];
+    // the topmost window under the pointer in one pass: O(n) (was filter + sort, O(n log n))
+    let hit = null;
+    for (const w of wins) if (wx >= w.x && wx <= w.x + w.w && wy >= w.y && wy <= w.y + w.h && (!hit || w.z > hit.z)) hit = w;
     if (!hit) return;
     dispatch({ type: 'focus', id: hit.id });
     dispatch({ type: 'camera', camera: { zoom: 1, x: viewport.w / 2 - (hit.x + hit.w / 2), y: viewport.h / 2 - (hit.y + hit.h / 2) } });

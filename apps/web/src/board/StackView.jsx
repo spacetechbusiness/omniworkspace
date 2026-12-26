@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useStore, APP_META } from '../state/store.jsx';
-import { APPS } from '../apps/registry.js';
+import { APPS } from '../packs/index.js';
 
 /** Categories, in stack order (the app's group in APP_META). */
 export const CATEGORIES = [

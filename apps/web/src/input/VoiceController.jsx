@@ -1,6 +1,31 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../state/store.jsx';
 import { recognizer } from './speech.js';
+import { createEar } from './voiceear.js';
+import { appLocked } from '../security/lockstate.js';
+
+const FAKE_VOICE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fakevoice');
+/** One ear for the app (the LifePass enrolment uses it too). */
+export const ear = createEar({ fake: FAKE_VOICE });
+
+/**
+ * A heard sentence, through the owner gate when owner-only is on: the registered voice, close to
+ * the microphone. Refused sentences are dropped (logged, never run).
+ */
+export function hearSentence(executor, getState, dispatch, text) {
+  if (appLocked()) return Promise.resolve({ refused: true, result: 'locked' }); // the lock screen listens for itself
+  const s = getState();
+  if (s.settings.ownerOnly && ear.live) {
+    const v = ear.verdict();
+    if (!v.ok) {
+      const why = v.reason === 'far' ? 'too far from the microphone' : 'not the registered voice';
+      dispatch({ type: 'log', entry: { source: 'voice', text: '(ignored)', intent: 'owner', result: `ignored: ${why}`, refused: true } });
+      window.dispatchEvent(new CustomEvent('omni:voice-refused', { detail: { reason: v.reason } }));
+      return Promise.resolve({ refused: true, result: why });
+    }
+  } else ear.reset();
+  return executor.runVoice(text);
+}
 
 /**
  * Voice: Web Speech recognition (Chrome, Edge, Safari on iPhone/iPad), or the device recognizer
@@ -17,7 +42,15 @@ import { recognizer } from './speech.js';
  * is refused after a click, always-on switches off and says how to allow it.
  */
 export function VoiceController({ executor }) {
-  const { state, dispatch } = useStore();
+  const { state, dispatch, getState } = useStore();
+  const ownerOnly = state.settings.ownerOnly === true;
+
+  // owner-only: the ear listens while voice is on (it only keeps per-sentence sums)
+  useEffect(() => {
+    if (!ownerOnly || !(state.settings.voice || FAKE_VOICE)) return;
+    ear.start().catch(() => dispatch({ type: 'toast', kind: 'error', text: 'Owner only needs the microphone to check your voice.' }));
+    return () => ear.stop();
+  }, [ownerOnly, state.settings.voice, dispatch]);
   const ctl = useRef(null);
   const always = state.settings.voice === true;
   const alwaysRef = useRef(always);
@@ -72,7 +105,7 @@ export function VoiceController({ executor }) {
         const res = ev.results[i];
         if (res.isFinal) {
           const text = res[0].transcript.trim();
-          if (text) executor.runText(text, 'voice');
+          if (text) hearSentence(executor, getState, dispatch, text);
           emit('omni:voice-interim', { text: '' });
         } else interim += res[0].transcript;
       }
@@ -173,7 +206,7 @@ export function VoiceController({ executor }) {
         r.abort();
       } catch {}
     };
-  }, [executor, dispatch]);
+  }, [executor, dispatch, getState]);
 
   // switched on or off after the first render (a restored setting starts in the effect above)
   const first = useRef(true);

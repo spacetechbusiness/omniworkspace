@@ -2,7 +2,7 @@ import { memo, Suspense, useEffect, useMemo, useState } from 'react';
 import { isBusy } from '../lib/busy.js';
 import { snapPoint } from '@omni/multiomni';
 import { useStore, APP_META } from '../state/store.jsx';
-import { APPS } from '../apps/registry.js';
+import { APPS } from '../packs/index.js';
 
 /**
  * A draggable, resizable window with minimize / maximize / full screen / close. Drags listen on

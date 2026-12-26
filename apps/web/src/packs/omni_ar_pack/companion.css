@@ -1,0 +1,141 @@
+/* The holo companion: a CSS 3D hologram (transform and opacity only: composited, no layout). */
+.companion {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  width: 96px;
+  touch-action: none;
+  cursor: grab;
+  will-change: transform;
+}
+.companion:active {
+  cursor: grabbing;
+}
+.holo-stage {
+  position: relative;
+  width: 96px;
+  height: 110px;
+  perspective: 400px;
+  transform-style: preserve-3d;
+}
+.holo-body {
+  position: absolute;
+  left: 22px;
+  top: 10px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--accent) 40%, transparent), transparent 70%);
+  box-shadow: 0 0 18px var(--glow), inset 0 0 12px color-mix(in srgb, var(--accent) 50%, transparent);
+  animation: holo-float 4s ease-in-out infinite, holo-turn 9s linear infinite;
+  transform-style: preserve-3d;
+}
+.holo-body img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.85;
+  mix-blend-mode: screen;
+  filter: saturate(0.6) hue-rotate(160deg) brightness(1.2);
+}
+.holo-body span {
+  font-size: 26px;
+  color: var(--accent);
+  text-shadow: 0 0 10px var(--glow);
+}
+.holo-body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--accent) 18%, transparent) 3px 4px);
+  animation: holo-scan 2.4s linear infinite;
+}
+.holo-ring {
+  position: absolute;
+  left: 14px;
+  top: 2px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  transform: rotateX(72deg);
+  animation: holo-spin 6s linear infinite;
+}
+.holo-ring.r2 {
+  border-color: color-mix(in srgb, var(--accent-2) 50%, transparent);
+  animation-duration: 9s;
+  animation-direction: reverse;
+  transform: rotateX(72deg) rotateY(30deg);
+}
+.holo-base {
+  position: absolute;
+  left: 20px;
+  top: 74px;
+  width: 56px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, var(--glow), transparent 70%);
+  animation: holo-pulse 3s ease-in-out infinite;
+}
+.holo-beam {
+  position: absolute;
+  left: 46px;
+  top: 60px;
+  width: 4px;
+  height: 120px;
+  transform-origin: top;
+  background: linear-gradient(var(--accent), transparent);
+  opacity: 0.7;
+  animation: holo-pulse 0.8s ease-in-out infinite;
+}
+.companion.working .holo-body {
+  animation-duration: 4s, 1.2s;
+}
+.companion.working .holo-ring {
+  animation-duration: 1.4s;
+}
+.holo-say {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 260px;
+  margin: 0 0 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: 0 0 14px var(--glow);
+  animation: holo-in 0.3s ease-out;
+}
+@keyframes holo-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -6px; }
+}
+@keyframes holo-turn {
+  from { rotate: y 0deg; }
+  to { rotate: y 360deg; }
+}
+@keyframes holo-spin {
+  to { rotate: z 360deg; }
+}
+@keyframes holo-scan {
+  from { transform: translateY(-4px); }
+  to { transform: translateY(0); }
+}
+@keyframes holo-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .holo-body, .holo-ring, .holo-base, .holo-beam, .holo-body::after {
+    animation: none !important;
+  }
+}

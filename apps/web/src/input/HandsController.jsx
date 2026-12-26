@@ -1,6 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
 import { HandEngine, ComfortModel, twoHandAnchor, twoHandTransform } from '@omni/hands-voice';
 import { useStore } from '../state/store.jsx';
+import { ownerHandGate } from '../security/owner.js';
+import { appLocked } from '../security/lockstate.js';
+
+/**
+ * Held signs and motions -> what they do, read in context (the NAHM gesture context): the same
+ * thumbs up approves a meeting waiting for review, else the twin, else closes the palette.
+ * O(1) per event.
+ */
+export function signAction(name, s, { paletteOpen = false } = {}) {
+  const pendingMeeting = s.meetings.some((m) => m.status === 'pending');
+  const twinAwaiting = s.twin.jobs.some((j) => j.status === 'awaiting');
+  switch (name) {
+    case 'thumbs-up':
+      return pendingMeeting ? { intent: 'meetapprove' } : twinAwaiting ? { event: 'omni:twin-approve' } : paletteOpen ? { close: 'palette' } : { intent: 'confirm' };
+    case 'thumbs-down':
+      return { intent: 'undo' };
+    case 'peace':
+      return { intent: 'open', kind: 'sticky' };
+    case 'three':
+      return { intent: 'open', kind: 'tasks' };
+    case 'horns':
+      return { intent: 'open', kind: 'note' };
+    case 'pinky':
+      return { intent: 'open', kind: 'calendar' };
+    case 'call':
+      return { event: 'omni:listen-once' };
+    case 'swipe-left':
+      return { intent: 'focus', dir: 'prev' };
+    case 'swipe-right':
+      return { intent: 'focus', dir: 'next' };
+    case 'swipe-up':
+      return { intent: 'arrange', mode: 'grid' };
+    case 'swipe-down':
+      return { intent: 'minimize' };
+    case 'clap':
+      return { intent: 'actionmode', on: !s.settings.voiceAction };
+    default:
+      return null;
+  }
+}
+
+const SIGN_TEXT = { 'thumbs-up': 'thumbs up', 'thumbs-down': 'thumbs down', peace: 'two fingers', three: 'three fingers', horns: 'index + little finger', pinky: 'little finger', call: 'call sign', 'swipe-left': 'swipe left', 'swipe-right': 'swipe right', 'swipe-up': 'swipe up', 'swipe-down': 'swipe down', clap: 'clap' };
 
 const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -163,17 +205,31 @@ export function HandsController({ executor, palette, closePalette }) {
           dispatch({ type: 'log', entry: { source: 'snap', text: 'finger snap (camera)', intent: 'dock', result: 'toggled apps' } });
           break;
         case 'sign':
-          if (e.name === 'thumbs-up') {
-            // confirm: a waiting twin action, else close the palette
-            if (s.twin.jobs.some((j) => j.status === 'awaiting')) window.dispatchEvent(new CustomEvent('omni:twin-approve', { detail: {} }));
-            else if (paletteRef.current) closePalette();
-            dispatch({ type: 'log', entry: { source: 'hands', text: 'thumbs up', intent: 'confirm', result: 'confirmed' } });
-          } else {
-            dispatch({ type: 'undo' });
-            engine.current?.noteUndo(performance.now());
-            dispatch({ type: 'log', entry: { source: 'hands', text: 'thumbs down', intent: 'undo', result: 'undo' } });
+        case 'swipe':
+        case 'clap': {
+          const name = e.type === 'sign' ? e.name : e.type === 'swipe' ? `swipe-${e.dir}` : 'clap';
+          window.dispatchEvent(new CustomEvent('omni:sign', { detail: { name } }));
+          if (window.__omniGym && e.type === 'sign' && name !== 'thumbs-down') break; // the mind gym reads the signs
+          const act = signAction(name, s, { paletteOpen: !!paletteRef.current });
+          let result = 'nothing';
+          if (act?.close === 'palette') {
+            closePalette();
+            result = 'closed palette';
+          } else if (act?.event) {
+            window.dispatchEvent(new CustomEvent(act.event, { detail: {} }));
+            if (act.event === 'omni:listen-once') {
+              window.dispatchEvent(new CustomEvent('omni:voice-start'));
+              setTimeout(() => window.dispatchEvent(new CustomEvent('omni:voice-stop')), 5000);
+            }
+            result = act.event.replace('omni:', '');
+          } else if (act?.intent && act.intent !== 'confirm') {
+            if (act.intent === 'undo') engine.current?.noteUndo(performance.now());
+            executor.run(act).then((r) => dispatch({ type: 'log', entry: { source: 'hands', text: SIGN_TEXT[name] || name, intent: act.intent, result: String(r ?? '') } }));
+            break;
           }
+          dispatch({ type: 'log', entry: { source: 'hands', text: SIGN_TEXT[name] || name, intent: act?.intent || 'sign', result } });
           break;
+        }
         case 'lost':
           if (grab) window.dispatchEvent(pointer('pointerup', 0, 0));
           grab = null;
@@ -202,9 +258,18 @@ export function HandsController({ executor, palette, closePalette }) {
     const onUndo = () => eng.noteUndo(performance.now());
     window.addEventListener('omni:undo', onUndo);
 
+    let refusedShown = 0;
     const feed = (frames, t, aspect) => {
-      eng.update(frames, t);
-      if (frames.length) window.dispatchEvent(new CustomEvent('omni:hand-frame', { detail: { landmarks: frames[0].landmarks, t, aspect } }));
+      if (appLocked()) return eng.update([], t); // locked: hands do nothing
+      // enrolment and the launch meter see the raw first hand; the engine sees only the owner's
+      if (frames.length) window.dispatchEvent(new CustomEvent('omni:hand-frame', { detail: { landmarks: frames[0].landmarks, t, aspect, count: frames.length } }));
+      const gate = ref.current.settings.ownerOnly ? ownerHandGate() : null;
+      const mine = gate ? gate.filter(frames, aspect) : frames;
+      if (gate && frames.length > mine.length && t - refusedShown > 4000) {
+        refusedShown = t;
+        window.dispatchEvent(new CustomEvent('omni:hands-refused', { detail: { count: frames.length - mine.length } }));
+      }
+      eng.update(mine, t);
     };
     // test/automation hook: feed synthetic landmark frames
     window.__omniHands = (frames, t = performance.now()) => feed(frames, t, innerWidth / innerHeight);
@@ -225,10 +290,12 @@ export function HandsController({ executor, palette, closePalette }) {
           const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
           const files = await FilesetResolver.forVisionTasks(WASM);
           let lm;
+          // owner only: look for up to 4 hands so the owner's is found in a crowd (the gate keeps 2)
+          const numHands = ref.current.settings.ownerOnly ? 4 : 2;
           try {
-            lm = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 2 });
+            lm = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands });
           } catch {
-            lm = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' }, runningMode: 'VIDEO', numHands: 2 });
+            lm = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' }, runningMode: 'VIDEO', numHands });
           }
           if (!alive) return;
           setStatus('');

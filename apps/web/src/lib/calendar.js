@@ -78,6 +78,20 @@ export function resolveDay(day, now = Date.now()) {
     return new Date(y, mo - 1, d).getTime();
   }
   if (day.offset !== undefined) return addDays(today, day.offset);
+  if (day.dom !== undefined) {
+    // "the 28th" = this month's 28th, or next month's once it has passed; "december 30" = the
+    // coming december 30th (next year once it has passed)
+    const d = new Date(today);
+    const y = day.year ?? d.getFullYear();
+    if (day.month === undefined) {
+      let t = new Date(y, d.getMonth(), day.dom).getTime();
+      if (t < today) t = new Date(y, d.getMonth() + 1, day.dom).getTime();
+      return t;
+    }
+    let t = new Date(y, day.month, day.dom).getTime();
+    if (t < today && day.year === undefined) t = new Date(y + 1, day.month, day.dom).getTime();
+    return t;
+  }
   if (day.weekday !== undefined) {
     // "friday" = the coming friday (today's weekday means a week from today);
     // "next friday" = the friday of next week when the coming one is still this week
@@ -124,7 +138,14 @@ export function meetingFromIntent(intent, meetings, now = Date.now(), id = `m${n
   const day = resolveDay(intent.day, now);
   const minutes = intent.minutes || 30;
   let start;
-  if (intent.time) {
+  if (intent.time?.in !== undefined) {
+    start = now + intent.time.in * 60000;
+    start = Math.ceil(start / 300000) * 300000; // the next 5 minutes
+  } else if (intent.time && (intent.time.zone || intent.time.offset !== undefined)) {
+    // "3 pm IST": that wall-clock time in that zone, on the day asked for, as one instant
+    const d = new Date(day);
+    start = zonedTime(d.getFullYear(), d.getMonth(), d.getDate(), intent.time.h, intent.time.m, intent.time);
+  } else if (intent.time) {
     const d = new Date(day);
     d.setHours(intent.time.h, intent.time.m, 0, 0);
     start = d.getTime();
@@ -140,7 +161,37 @@ export function meetingFromIntent(intent, meetings, now = Date.now(), id = `m${n
     if (dow === 6 || dow === 0) start = occurrenceStart({ start, every: 'day' }, dow === 6 ? 2 : 1);
   }
   const meeting = { id, title: intent.title || 'Meeting', with: intent.with || [], start, minutes, every, count: intent.repeat?.count || 1 };
+  if (intent.time?.label) meeting.tz = { label: intent.time.label, ...(intent.time.zone ? { zone: intent.time.zone } : { offset: intent.time.offset }) };
   return { meeting, clash: conflicts(meetings, meeting) };
+}
+
+/** Minutes east of UTC of an IANA zone at instant t (Intl, no tables). */
+export function zoneOffset(zone, t) {
+  if (zone === 'UTC') return 0;
+  try {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(t)).map((p) => [p.type, p.value]));
+    const asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour % 24, +parts.minute, +parts.second);
+    return Math.round((asUtc - Math.floor(t / 1000) * 1000) / 60000);
+  } catch {
+    return 0;
+  }
+}
+
+/** The instant of wall time y-mo-d h:m in a zone ({zone} or {offset}); two passes settle DST edges. */
+export function zonedTime(y, mo, d, h, m, tz) {
+  const guess = Date.UTC(y, mo, d, h, m);
+  if (tz.offset !== undefined) return guess - tz.offset * 60000;
+  let t = guess - zoneOffset(tz.zone, guess) * 60000;
+  t = guess - zoneOffset(tz.zone, t) * 60000;
+  return t;
+}
+
+/** "15:00 IST" for a meeting with a zone: its time as the other side sees it. */
+export function formatZoned(t, tz) {
+  if (!tz) return formatTime(t);
+  const off = tz.offset !== undefined ? tz.offset : zoneOffset(tz.zone, t);
+  const d = new Date(t + off * 60000);
+  return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0') + ' ' + tz.label;
 }
 
 export function formatTime(t) {

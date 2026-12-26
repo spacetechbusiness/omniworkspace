@@ -5,6 +5,9 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { arrange } from '@omni/multiomni';
 import { hydrateDatasets, serializeDatasets } from './datasets.js';
+import { APP_META, packsFor, packsFromQuery, OPTIONAL_PACKS } from '../packs/index.js';
+import { vaultSetUp, appLocked, loadVault } from '../security/lockstate.js';
+import { upsertSorted } from '../lib/sorted.js';
 
 const KEY = 'omni.workspace.v1';
 const SIZES = {
@@ -27,29 +30,11 @@ const SIZES = {
   note: [480, 400],
   import: [560, 520],
   assistant: [480, 560],
+  vlattice: [860, 620],
+  lifepass: [560, 640],
 };
-const TITLES = { sheet: 'Sheets', chart: 'Chart', analysis: 'Analysis', doc: 'Docs', slides: 'Slides', calendar: 'Calendar', tasks: 'Tasks', whiteboard: 'Whiteboard', sticky: 'Sticky note', note: 'Notepad', import: 'Import data', assistant: 'Assistant', lattice: 'Lattice box', ai: 'AI', aistudio: 'AI Studio', twin: 'Digital twin', ar3d: 'AR studio', templates: 'Templates', kaggle: 'Kaggle' };
-export const APP_META = {
-  doc: { label: 'Docs', icon: 'W', group: 'office' },
-  sheet: { label: 'Sheets', icon: 'X', group: 'office' },
-  slides: { label: 'Slides', icon: 'P', group: 'office' },
-  calendar: { label: 'Calendar', icon: '▦', group: 'office' },
-  tasks: { label: 'Tasks', icon: '✓', group: 'office' },
-  note: { label: 'Notepad', icon: '✎', group: 'office' },
-  whiteboard: { label: 'Whiteboard', icon: '◩', group: 'create' },
-  sticky: { label: 'Sticky', icon: '▤', group: 'create' },
-  chart: { label: 'Chart', icon: '◠', group: 'data' },
-  analysis: { label: 'Analysis', icon: 'Σ', group: 'data' },
-  import: { label: 'Import', icon: '⇪', group: 'data' },
-  lattice: { label: 'Lattice box', icon: '⬢', group: 'create' },
-  ai: { label: 'AI chat', icon: '✺', group: 'ai' },
-  aistudio: { label: 'AI Studio', icon: '⚙', group: 'ai' },
-  twin: { label: 'Digital twin', icon: '◉', group: 'ai' },
-  ar3d: { label: 'AR studio', icon: '◈', group: 'create' },
-  templates: { label: 'Templates', icon: '❏', group: 'office' },
-  kaggle: { label: 'Kaggle', icon: 'K', group: 'data' },
-  assistant: { label: 'Assistant', icon: '✦', group: 'help' },
-};
+const TITLES = { sheet: 'Sheets', chart: 'Chart', analysis: 'Analysis', doc: 'Docs', slides: 'Slides', calendar: 'Calendar', tasks: 'Tasks', whiteboard: 'Whiteboard', sticky: 'Sticky note', note: 'Notepad', import: 'Import data', assistant: 'Assistant', lattice: 'Lattice box', ai: 'AI', aistudio: 'AI Studio', twin: 'Digital twin', ar3d: 'AR studio', templates: 'Templates', kaggle: 'Kaggle', vlattice: 'Virtual lattice', lifepass: 'LifePass' };
+export { APP_META };
 
 let wid = 0;
 const newWid = () => `w${Date.now().toString(36)}${(wid++).toString(36)}`;
@@ -60,7 +45,7 @@ export const initialState = {
   focusId: null,
   nextZ: 1,
   datasets: {},
-  settings: { theme: 'universe', hands: false, voice: false, snap: false, apiUrl: '', handMode: 'select', handSens: 'medium', layout: 'board', stackCat: 'all', launched: false, dock: false, dockSide: 'left', dockGroups: {}, ai: { provider: 'claude', models: { claude: 'claude-opus-5-5' }, effort: 'medium', relay: false } },
+  settings: { theme: 'universe', hands: false, voice: false, snap: false, apiUrl: '', handMode: 'select', handSens: 'medium', layout: 'board', stackCat: 'all', launched: false, dock: false, dockSide: 'left', dockGroups: {}, packs: {}, voiceAction: false, ai: { provider: 'claude', models: { claude: 'claude-opus-5-5' }, effort: 'medium', relay: false } },
   aiComponents: [],
   mcpServers: [],
   meetings: [],
@@ -98,11 +83,15 @@ function placeNew(s, w, h) {
 
 export function reducer(s, a) {
   switch (a.type) {
-    case 'hydrate':
-      return { ...s, ...a.state, toasts: [], history: [], future: [] };
+    case 'hydrate': {
+      const next = { ...s, ...a.state, toasts: [], history: [], future: [] };
+      if (a.state.meetings) next.meetings = [...a.state.meetings].sort((p, q) => p.start - q.start); // kept sorted (upsertSorted)
+      return { ...next, settings: { ...next.settings, packs: { ...next.settings.packs, ...packsFor(next.windows) } } };
+    }
     case 'importws': {
       const { settingsPatch = {}, edition, exportedAt, ...rest } = a.ws;
-      return { ...s, ...rest, settings: { ...s.settings, ...settingsPatch, ai: { ...s.settings.ai, ...(settingsPatch.ai || {}) } }, focusId: null, fullscreenId: null, history: [], future: [], animating: true };
+      if (rest.meetings) rest.meetings = [...rest.meetings].sort((p, q) => p.start - q.start);
+      return { ...s, ...rest, settings: { ...s.settings, ...settingsPatch, packs: { ...s.settings.packs, ...packsFor(rest.windows || s.windows) }, ai: { ...s.settings.ai, ...(settingsPatch.ai || {}) } }, focusId: null, fullscreenId: null, history: [], future: [], animating: true };
     }
     case 'aiComponent':
       return { ...s, aiComponents: s.aiComponents.some((c) => c.id === a.component.id) ? s.aiComponents.map((c) => (c.id === a.component.id ? { ...c, ...a.component } : c)) : [...s.aiComponents, a.component] };
@@ -116,11 +105,14 @@ export function reducer(s, a) {
       // fold member windows into the lattice box (hidden, read-only until unlocked)
       const box = s.windows.find((w) => w.id === a.id);
       if (!box) return s;
-      const members = (a.members || box.props.members || []).filter((id) => id !== a.id && s.windows.some((w) => w.id === id));
+      // O(n + m) with id sets (was O(n·m) with some/includes per window)
+      const ids = new Set(s.windows.map((w) => w.id));
+      const members = (a.members || box.props.members || []).filter((id) => id !== a.id && ids.has(id));
+      const inBox = new Set(members);
       return withHistory(s, {
         ...s,
         focusId: a.id,
-        windows: s.windows.map((w) => (w.id === a.id ? { ...w, props: { ...w.props, locked: true, members, lockedAt: Date.now(), pass: a.pass ?? w.props.pass ?? null } } : members.includes(w.id) ? { ...w, boxed: a.id } : w)),
+        windows: s.windows.map((w) => (w.id === a.id ? { ...w, props: { ...w.props, locked: true, members, lockedAt: Date.now(), pass: a.pass ?? w.props.pass ?? null } } : inBox.has(w.id) ? { ...w, boxed: a.id } : w)),
       });
     }
     case 'unlock': {
@@ -151,13 +143,15 @@ export function reducer(s, a) {
       const h = Math.round(Math.min(h0, Math.max(180, (s.viewport.h - 140) / z)));
       const pos = a.pos || placeNew(s, w, h);
       const win = { id: a.id || newWid(), kind: a.kind, title: a.title || TITLES[a.kind] || a.kind, x: pos.x, y: pos.y, w, h, z: s.nextZ, props: a.props || {}, min: false };
-      return withHistory(s, { ...s, windows: [...s.windows, win], focusId: win.id, nextZ: s.nextZ + 1 });
+      const need = packsFor([win]);
+      const settings = Object.keys(need).some((k) => !s.settings.packs?.[k]) ? { ...s.settings, packs: { ...s.settings.packs, ...need } } : s.settings;
+      return withHistory(s, { ...s, settings, windows: [...s.windows, win], focusId: win.id, nextZ: s.nextZ + 1 });
     }
     case 'close':
       return withHistory(s, { ...s, windows: s.windows.filter((w) => w.id !== a.id), focusId: s.focusId === a.id ? null : s.focusId, fullscreenId: s.fullscreenId === a.id ? null : s.fullscreenId });
     case 'minimize': {
-      const ids = a.all ? s.windows.map((w) => w.id) : [a.id || s.focusId];
-      return withHistory(s, { ...s, windows: s.windows.map((w) => (ids.includes(w.id) ? { ...w, min: true } : w)), focusId: ids.includes(s.focusId) ? null : s.focusId, fullscreenId: ids.includes(s.fullscreenId) ? null : s.fullscreenId });
+      const ids = new Set(a.all ? s.windows.map((w) => w.id) : [a.id || s.focusId]); // O(1) lookups
+      return withHistory(s, { ...s, windows: s.windows.map((w) => (ids.has(w.id) ? { ...w, min: true } : w)), focusId: ids.has(s.focusId) ? null : s.focusId, fullscreenId: ids.has(s.fullscreenId) ? null : s.fullscreenId });
     }
     case 'restore': {
       if (a.all) return withHistory(s, { ...s, windows: s.windows.map((w) => ({ ...w, min: false })) });
@@ -180,7 +174,7 @@ export function reducer(s, a) {
     case 'twinClear':
       return { ...s, twin: { ...s.twin, jobs: s.twin.jobs.filter((j) => !['done', 'declined', 'failed'].includes(j.status)) } };
     case 'meeting':
-      return { ...s, meetings: [...s.meetings.filter((m) => m.id !== a.meeting.id), a.meeting].sort((p, q) => p.start - q.start) };
+      return { ...s, meetings: upsertSorted(s.meetings, a.meeting) };
     case 'unmeeting':
       return { ...s, meetings: s.meetings.filter((m) => m.id !== a.id) };
     case 'task':
@@ -297,9 +291,20 @@ const Ctx = createContext(null);
 
 function load() {
   try {
+    // with the one-person lock the workspace is sealed: nothing loads until the lock opens
+    if (vaultSetUp()) return null;
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
-    const saved = JSON.parse(raw);
+    return restoreSaved(JSON.parse(raw));
+  } catch (e) {
+    console.warn('could not load workspace', e);
+    return null;
+  }
+}
+
+/** A saved workspace (local storage or the opened vault) -> state, with settings checked. */
+export function restoreSaved(saved) {
+  {
     const metas = hydrateDatasets(saved.datasets || {});
     const datasets = Object.fromEntries(metas.map((m) => [m.id, m]));
     // camera (hands) and microphone (always listening) are remembered choices; snap starts off
@@ -310,13 +315,16 @@ function load() {
     if (!st.dockGroups || typeof st.dockGroups !== 'object') st.dockGroups = {};
     if (!['all', 'office', 'create', 'data', 'ai', 'help'].includes(st.stackCat)) st.stackCat = 'all';
     if (st.theme === 'dark') st.theme = 'universe';
+    st.packs = Object.fromEntries(Object.entries(st.packs && typeof st.packs === 'object' ? st.packs : {}).filter(([k, v]) => OPTIONAL_PACKS.includes(k) && v === true));
+    Object.assign(st.packs, packsFor(saved.windows || []));
+    st.voiceAction = st.voiceAction === true;
     st.ai = { ...initialState.settings.ai, ...(saved.settings?.ai || {}) };
-    return { windows: saved.windows || [], camera: saved.camera || initialState.camera, settings: st, datasets, meetings: saved.meetings || [], tasks: saved.tasks || [], twin: { ...initialState.twin, ...(saved.twin || {}), jobs: (saved.twin?.jobs || []).map((j) => (j.status === 'working' ? { ...j, status: 'queued' } : j)) }, aiComponents: saved.aiComponents || [], mcpServers: saved.mcpServers || [], cloud: saved.cloud || null, nextZ: (saved.windows || []).reduce((z, w) => Math.max(z, w.z + 1), 1) };
-  } catch (e) {
-    console.warn('could not load workspace', e);
-    return null;
+    return { windows: saved.windows || [], camera: saved.camera || initialState.camera, settings: st, datasets, meetings: [...(saved.meetings || [])].sort((p, q) => p.start - q.start), tasks: saved.tasks || [], twin: { ...initialState.twin, ...(saved.twin || {}), jobs: (saved.twin?.jobs || []).map((j) => (j.status === 'working' ? { ...j, status: 'queued' } : j)) }, aiComponents: saved.aiComponents || [], mcpServers: saved.mcpServers || [], cloud: saved.cloud || null, nextZ: (saved.windows || []).reduce((z, w) => Math.max(z, w.z + 1), 1) };
   }
 }
+
+/** What local storage (or the vault) keeps: the rules document plus settings and the cloud link. */
+export const savedText = (state) => JSON.stringify({ ...workspaceDoc(state), settings: state.settings, cloud: state.cloud });
 
 /** The whole workspace as a rules-only document (what local storage and the API keep). */
 export function workspaceDoc(s) {
@@ -363,7 +371,11 @@ export function StoreProvider({ children }) {
   if (!storeRef.current) {
     const fresh = new URLSearchParams(location.search).has('fresh');
     const saved = fresh ? null : load();
-    storeRef.current = createStore(saved ? { ...initialState, ...saved } : initialState);
+    let init = saved ? { ...initialState, ...saved } : initialState;
+    // ?packs=all | none | office,ai picks the packs that start switched on
+    const q = packsFromQuery(new URLSearchParams(location.search).get('packs'));
+    if (q) init = { ...init, settings: { ...init.settings, packs: { ...q, ...packsFor(init.windows) } } };
+    storeRef.current = createStore(init);
   }
   const { getState, dispatch, subscribe } = storeRef.current;
   const state = useSyncExternalStore(subscribe, getState);
@@ -372,7 +384,8 @@ export function StoreProvider({ children }) {
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       try {
-        localStorage.setItem(KEY, JSON.stringify({ ...workspaceDoc(state), settings: state.settings, cloud: state.cloud }));
+        if (!vaultSetUp()) localStorage.setItem(KEY, savedText(state));
+        else if (!appLocked()) loadVault().then((v) => v.isUnlocked() && v.sealWorkspace(savedText(state)).catch((e) => console.warn('seal failed', e)));
       } catch (e) {
         console.warn('save failed', e);
       }

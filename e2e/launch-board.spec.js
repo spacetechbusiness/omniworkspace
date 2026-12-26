@@ -3,7 +3,7 @@ import { open, run, say, state, settled } from './helpers.js';
 
 test('PUNCH IT launches the bridge; voice "punch it" plays the warp too', async ({ page }) => {
   await open(page, { launch: false });
-  await expect(page.locator('canvas.starfield')).toBeVisible();
+  await expect(page.locator('canvas.starfield:not(.still)')).toBeVisible();
   await expect(page.getByText('An original starship-bridge design')).toBeVisible();
   await say(page, 'punch it');
   await expect(page.locator('.launch.warping')).toBeVisible();

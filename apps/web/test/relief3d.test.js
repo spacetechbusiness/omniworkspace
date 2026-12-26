@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foregroundMask, distanceField, reliefHeights, depthToRules, rulesToDepth, buildMesh, toGLB, photoTo3D, fromRules, otsu } from '../src/lib/relief3d.js';
+import { foregroundMask, distanceField, reliefHeights, depthToRules, rulesToDepth, buildMesh, toGLB, photoTo3D, fromRules, otsu } from '../src/packs/omni_ar_pack/lib/relief3d.js';
 
 /** A w x h image: plain background, a filled disc of another colour in the middle. */
 function discImage(w, h, r, { bg = [235, 238, 240], fg = [200, 40, 60], alpha = false } = {}) {

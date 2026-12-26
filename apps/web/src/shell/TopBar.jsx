@@ -5,7 +5,7 @@ import { apiBase } from '../lib/api.js';
 import { InputSwitches } from './InputSwitches.jsx';
 import { recognizer } from '../input/speech.js';
 
-const THEME_LABEL = { universe: 'Universe', galaxy: 'Galaxy', multiverse: 'Multiverse', omniverse: 'Omniverse', light: 'Daylight' };
+const THEME_LABEL = { universe: 'Universe', galaxy: 'Galaxy', multiverse: 'Multiverse', omniverse: 'Omniverse', nebula: 'Nebula', aurora: 'Aurora', blackhole: 'Black hole', pulsar: 'Pulsar', deepfield: 'Deep field', solar: 'Solar', cosmicweb: 'Cosmic web', comet: 'Comet', light: 'Daylight' };
 
 /** Bridge console: comms line, talk button (press and hold) and the always-on voice switch (∞), inputs, theme, file. */
 export function TopBar({ executor, onPalette }) {
@@ -57,6 +57,14 @@ export function TopBar({ executor, onPalette }) {
         {FEATURES.hands && (
           <button className={`tb-btn${s.hands ? ' on' : ''}`} onClick={() => set({ hands: !s.hands })} aria-pressed={!!s.hands} data-testid="toggle-hands" title={s.hands ? 'Camera on (hand gestures). Click to turn off.' : 'Camera off. Click to use hand gestures.'}>
             ✋
+          </button>
+        )}
+        <button className={`tb-btn${s.voiceAction ? ' on' : ''}`} onClick={() => executor.run({ intent: 'actionmode', on: !s.voiceAction })} aria-pressed={!!s.voiceAction} data-testid="toggle-action" title={s.voiceAction ? 'Voice to action on: whole sentences become actions. Click to turn off.' : 'Voice to action: say whole sentences and the app does each part (also: clap, or "action mode on").'}>
+          ⚡
+        </button>
+        {s.ownerOnly && (
+          <button className="tb-btn on owner" onClick={() => executor.run({ intent: 'owneronly', on: false })} data-testid="owner-badge" title="Owner only: your hand and voice, near the microphone. Click to allow anyone.">
+            ⛨
           </button>
         )}
         {!lean && (

@@ -187,7 +187,7 @@ test('bundle sizes per edition (gzip)', async ({ browserName, page }) => {
 
 test('launch: first paint, launch bay, PUNCH IT to interactive board', async ({ page, browserName }) => {
   const t0 = Date.now();
-  await page.goto('/?fresh&nosw&fakehands');
+  await page.goto('/?fresh&nosw&fakehands&packs=all');
   await expect(page.getByTestId('punch-it')).toBeVisible();
   const bay = Date.now() - t0;
   const nav = await page.evaluate(async () => {

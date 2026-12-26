@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadCatalogue, searchTemplates, materialize, normalizeDiagram, layoutDiagram, DIAGRAM_TOOL } from '../src/lib/templates.js';
-import { kaggleCall, kaggleClient, authHeader, toIpynb, fromIpynb, toPy, fromPy, STARTERS, parseRef, slugify } from '../src/lib/kaggle.js';
+import { loadCatalogue, searchTemplates, materialize, normalizeDiagram, layoutDiagram, DIAGRAM_TOOL } from '../src/packs/omni_office_pack/lib/templates.js';
+import { kaggleCall, kaggleClient, authHeader, toIpynb, fromIpynb, toPy, fromPy, STARTERS, parseRef, slugify } from '../src/packs/omni_ai_pack/lib/kaggle.js';
 import { validate } from '../src/ai/agent.js';
 
 test('templates: the whole ootw library loads and every template opens as a real window', async () => {

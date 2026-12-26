@@ -121,6 +121,8 @@ const STAT_WORDS = [
 ];
 
 const KINDS = [
+  [/\b(life ?pass|digital id|identity)\b/, 'lifepass'],
+  [/\b(virtual lattice|live lattice|virtual omni)\b/, 'vlattice'],
   [/\b(templates?|business templates?|product templates?)\b/, 'templates'],
   [/\b(kaggle|jupyter|ipynb)\b/, 'kaggle'],
   [/\b(doc|docs|document|word|letter|report|writer)\b/, 'doc'],
@@ -175,6 +177,78 @@ export function parseCommand(text, ctx = {}) {
 
   // ---- launch ("punch it", "engage")
   if (/^(punch it|engage|launch|warp|go to warp|start( the)? (engines?|app))$/.test(t)) return out('launch');
+
+  // ---- feature packs ("add office pack", "remove the ai pack", "show packs", "minimal mode")
+  if (/^(?:show|list|manage|open|see)(?: me)?(?: the| my| all)? (?:feature )?packs?$|^packs$|^what packs\b/.test(t)) return out('pack', { list: true });
+  if (/^(?:enable|add|turn on|switch on|install|activate|load|give me)(?: me)? (?:all|every|the full set of|all the) (?:feature )?packs$|^(?:full|everything|all features?) mode$/.test(t)) return out('pack', { all: true, on: true });
+  if (/^(?:minimal|minimum|core|basic|simple)(?: only)?(?: mode| setup| workspace)?$|^(?:disable|remove|turn off|switch off) (?:all|every)(?: the)? (?:feature )?packs$|^core only$/.test(t)) return out('pack', { none: true, on: false });
+  const pk = /^(?:(enable|add|turn on|switch on|install|activate|load|use|get|give me)|(disable|remove|turn off|switch off|uninstall|hide|drop))\s+(?:the |my )?(.+?)\s+pack$/.exec(t);
+  if (pk) return out('pack', { name: pk[3], on: !!pk[1] });
+
+  // ---- voice to action mode: whole sentences become a batch of actions
+  if (/^(?:voice[ -]?to[ -]?action|action|voice action|auto(?:matic)? action|do it for me)(?: mode)? (on|off|start|stop|enable|disable)$|^(?:turn |switch )?(on|off) (?:voice[ -]?to[ -]?)?action mode$|^(enable|disable|start|stop) (?:the )?(?:voice[ -]?to[ -]?)?action mode$/.test(t)) {
+    const w = /\b(on|start|enable)\b/.test(t) && !/\b(off|stop|disable)\b/.test(t);
+    return out('actionmode', { on: w });
+  }
+
+  // ---- one-person security: owner only input, enrolment, the lock
+  if (/\b(?:owner|only me|one person|registered person|my hands? and voice)(?: only)?\b.*\b(on|off|enable|disable)\b|^(enable|disable|turn on|turn off) (?:owner[ -]only|only me|one[ -]person)(?: mode| security)?$/.test(t)) return out('owneronly', { on: /\b(on|enable)\b/.test(t) && !/\b(off|disable)\b/.test(t) });
+  const enr = /^(?:register|enrol+|learn|teach (?:it|the app)|record|save)\s+(?:my |the owner'?s? )?(hand|hands|voice|face|photo)(?:print)?$/.exec(t);
+  if (enr) return out('enroll', { what: /^hand/.test(enr[1]) ? 'hand' : enr[1] === 'voice' ? 'voice' : 'face' });
+  if (/^(?:lock|seal|secure)(?: the)? (?:app|workspace|omni|everything|board|screen|my workspace)$|^lock (?:it|up)$/.test(t)) return out('lockapp');
+  if (/^(?:open |show |my )*(?:life ?pass|digital id(?:entity)?|digital footprint|identity(?: card| qr)?|qr identity)(?: qr| code| card)?$/.test(t)) return out('open', { kind: 'lifepass' });
+
+  // ---- virtual omni lattice on live data
+  if (/^(?:open |show |start )?(?:the )?(?:virtual (?:omni )?(?:lattice|layer)|virtual omni|live lattice|omni lattice live)$/.test(t)) return out('open', { kind: 'vlattice' });
+  const feed = /^(?:show|stream|watch|feed|track|load|open)(?: me)?(?: the)? (iss|space station|earthquakes?|quakes?|weather|bitcoin|crypto|coins?|wikipedia edits|wiki edits|electricity|simulated|demo feed)(?: live| feed| data| position| prices?)*$/.exec(t);
+  if (feed) {
+    const f = feed[1];
+    return out('vfeed', { feed: /iss|space/.test(f) ? 'iss' : /quake/.test(f) ? 'quakes' : /weather/.test(f) ? 'weather' : /bitcoin|crypto|coin/.test(f) ? 'coins' : /wiki/.test(f) ? 'wiki' : /electric/.test(f) ? 'power' : 'sim' });
+  }
+
+  // ---- the holo companion (your AR element on the board)
+  const comp = /^(?:(?:my |the )?(?:companion|hologram|holo|avatar|ar element|ar buddy|3d me))(?:,)?\s*(come here|come|follow(?: me)?|stay|stop|wait|go away|hide|show|appear|dance|spin|work|help)?$|^(summon|call|show|hide|dismiss) (?:my |the )?(?:companion|hologram|holo|ar element|ar buddy)$/.exec(t);
+  if (comp) {
+    const w = comp[1] || comp[2] || 'show';
+    const action = /^(come|summon|call)/.test(w) ? 'summon' : /^follow/.test(w) ? 'follow' : /^(stay|stop|wait)/.test(w) ? 'stay' : /^(go away|hide|dismiss)/.test(w) ? 'hide' : /^(dance|spin)/.test(w) ? 'spin' : /^(work|help)/.test(w) ? 'work' : 'show';
+    return out('companion', { action });
+  }
+
+  // ---- learning: the tour, how-to topics, the mind gym
+  if (/^(?:start |show |take |begin |replay )?(?:the |an |a )?(?:app )?tour$|^(?:show me around|how does this (?:app )?work|getting started|onboarding)$/.test(t)) return out('tour');
+  const learn = /^(?:learn|teach me|how do i use|how to use|explain|show me how to use|tutorial(?: for| on)?)\s+(?:about )?(?:the )?(.+?)(?: feature| app)?$/.exec(t);
+  if (learn) return out('learn', { topic: learn[1] });
+  if (/^(?:start |open |begin |play )?(?:the |a )?(?:mind gym|brain (?:exercise|training|game|gym)s?|memory (?:game|exercise)|gesture (?:exercise|game|training)s?|focus exercise)$/.test(t)) return out('mindgym');
+  if (/^(?:show |open )?(?:the )?(?:gesture guide|hand gestures?|gestures list|list (?:of )?gestures)$/.test(t)) return out('learn', { topic: 'gestures' });
+
+  // ---- meetings waiting for review ("approve the meeting", "book it")
+  if (/^(?:approve|confirm|accept|ok|okay|yes)(?: the| that| this| all)?(?: pending)? (?:meetings?|bookings?|appointments?|events?|calls?|schedule)$|^(?:yes,? )?book it$/.test(t)) return out('meetapprove', { all: /\ball\b/.test(t) });
+  if (/^(?:reject|decline|discard|drop|don'?t book|do not book)(?: the| that| this| all)?(?: pending)? (?:meetings?|bookings?|appointments?|events?|calls?)$|^don'?t book (?:it|that)$/.test(t)) return out('meetreject', { all: /\ball\b/.test(t) });
+
+  // ---- notes with words, sticky notes with words
+  const nt = /^(?:take a note|note down|note that|note|make a note(?: that)?|write (?:down |this )?(?:in|into|to|on) (?:my |the )?(?:notes?|notepad)(?: that)?|add (?:a |this )?(?:to (?:my )?notes|note)|jot down|write down)[:,]?\s+(.+)$/.exec(t);
+  if (nt) return out('note', { kind: 'note', content: original.trim().slice(original.trim().length - nt[1].length) });
+  const st = /^(?:(?:add |new |make |put up )?(?:a )?sticky(?: note)?|(?:add |new )?(?:a )?post-?it)(?: saying| that says| with| reading)?[:,]?\s+(.+)$/.exec(t);
+  if (st && !/^(?:notes?|note app|app|window)$/.test(st[1])) return out('note', { kind: 'sticky', content: original.trim().slice(original.trim().length - st[1].length) });
+
+  // ---- time, timers, reminders after a while
+  if (/^(?:what(?:s| is) the time|what time is it|(?:tell me )?the time|time now|current time)$/.test(t)) return out('time');
+  if (/^(?:what(?:s| is) (?:the )?(?:date|day)(?: today)?|what day is it|today'?s date)$/.test(t)) return out('time', { date: true });
+  const tm = /^(?:set |start )?(?:a |an )?timer (?:for )?(\d+(?:\.\d+)?|an?|half an?) ?(hours?|minutes?|mins?|seconds?|secs?)(?: (?:for|to|called) (.+))?$|^remind me in (\d+(?:\.\d+)?|an?|half an?) ?(hours?|minutes?|mins?|seconds?|secs?)(?: to| about)? (.+)$/.exec(t);
+  if (tm) {
+    const n0 = tm[1] || tm[4];
+    const unit = tm[2] || tm[5];
+    const n = /^an?$/.test(n0) ? 1 : /^half/.test(n0) ? 0.5 : Number(n0);
+    const minutes = /^h/.test(unit) ? n * 60 : /^s/.test(unit) ? n / 60 : n;
+    return out('timer', { minutes, label: (tm[3] || tm[6] || '').trim() || 'Timer' });
+  }
+
+  // ---- delete a task
+  const tdel = /^(?:delete|remove|drop|erase)\s+(?:the\s+)?task\s+(?:number\s+)?(.+)$/.exec(t);
+  if (tdel) {
+    const n = /^#?(\d+)$/.exec(tdel[1].trim());
+    return out('taskdelete', n ? { index: Number(n[1]) - 1 } : { match: tdel[1].trim() });
+  }
 
   // ---- whole-app file (.omniws)
   if (/\b(export|save|download|backup|back up)\b.*\b(workspace|everything|whole app|all|omniws)\b(?!.*\b(word|excel|powerpoint|csv|json|calendar)\b)/.test(t) && !/\bcloud\b/.test(t)) return out('exportws');
@@ -242,8 +316,12 @@ export function parseCommand(text, ctx = {}) {
   if (/^(?:new|create|make|add) (?:a )?lattice(?: box)?(?: (?:called|named) (.+))?$/.test(t)) return out('lattice', { name: (/(?:called|named) (.+)$/.exec(t) || [])[1] || null });
 
   // ---- cosmic themes
-  const th = /\b(universe|galaxy|galactic|multiverse|omniverse)\b(?: (?:mode|theme|view))?$/.exec(t);
-  if (th && /\b(theme|mode|view|travel|warp|go|switch|set)\b|^(universe|galaxy|multiverse|omniverse)$/.test(t)) return out('theme', { theme: th[1] === 'galactic' ? 'galaxy' : th[1] });
+  const th = /\b(universe|galaxy|galactic|multiverse|omniverse|nebula|aurora|northern lights|black ?hole|pulsar|neutron star|deep ?field|hubble|solar|sun|cosmic ?web|comet)\b(?: (?:mode|theme|view|background))?$/.exec(t);
+  if (th && /\b(theme|mode|view|background|travel|warp|go|switch|set)\b|^(universe|galaxy|multiverse|omniverse|nebula|aurora|black ?hole|pulsar|deep ?field|solar|cosmic ?web|comet)$/.test(t)) {
+    const w = th[1].replace(/\s+/g, '');
+    const theme = { galactic: 'galaxy', northernlights: 'aurora', neutronstar: 'pulsar', hubble: 'deepfield', sun: 'solar' }[w] || w;
+    return out('theme', { theme });
+  }
 
   // ---- export to an office format
   const ex = /\b(?:export|download|save)\b.*?\b(word|docx|excel|xlsx|spreadsheet|powerpoint|pptx|slides|csv|json|ics|ical|calendar)\b/.exec(t);
@@ -370,29 +448,117 @@ export function parseCommand(text, ctx = {}) {
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MEETING = /\b(meeting|meet|call|sync|review|standup|stand-up|1:1|one on one|appointment|interview|demo|session|catch ?up|event)\b/;
 
-/** "tomorrow", "today", "friday", "next monday", "on 2026-12-24", "in 3 days" -> day spec. */
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const MON = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+const monthOf = (w) => MONTHS.findIndex((m) => m.startsWith(w.slice(0, 3)));
+
+/**
+ * The day in a sentence: "today", "tonight", "tomorrow", "day after tomorrow", "in 3 days",
+ * "in 2 weeks", "next week", "friday", "next monday", "monday next week", "2026-12-24",
+ * "on the 28th", "december 30", "30th of december", "30/12" (day/month) -> day spec.
+ * One pass of fixed regexes over the sentence: O(n).
+ */
 export function parseDay(t) {
   let m;
-  if (/\btoday\b|\btonight\b/.test(t)) return { offset: 0 };
+  if (/\bday after tomorrow\b/.test(t)) return { offset: 2 };
+  if (/\btoday\b|\btonight\b|\bthis (?:morning|afternoon|evening)\b/.test(t)) return { offset: 0 };
   if (/\btomorrow\b/.test(t)) return { offset: 1 };
   if ((m = /\bin (\d+) days?\b/.exec(t))) return { offset: Number(m[1]) };
+  if ((m = /\bin (\d+) weeks?\b/.exec(t))) return { offset: 7 * Number(m[1]) };
   if ((m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(t))) return { date: `${m[1]}-${m[2]}-${m[3]}` };
-  if ((m = /\b(next )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.exec(t))) return { weekday: WEEKDAYS.indexOf(m[2]), next: !!m[1] };
+  if ((m = new RegExp(`\\b${MON}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`).exec(t))) return { month: monthOf(m[1]), dom: Number(m[2]) };
+  if ((m = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MON}\\b`).exec(t))) return { month: monthOf(m[2]), dom: Number(m[1]) };
+  if ((m = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/.exec(t)) && Number(m[2]) <= 12 && Number(m[1]) <= 31) return { month: Number(m[2]) - 1, dom: Number(m[1]), ...(m[3] ? { year: Number(m[3].length === 2 ? `20${m[3]}` : m[3]) } : {}) };
+  if ((m = /\b(?:on )?the (\d{1,2})(?:st|nd|rd|th)\b/.exec(t))) return { dom: Number(m[1]) };
+  if ((m = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday) next week\b/.exec(t))) return { weekday: WEEKDAYS.indexOf(m[1]), next: true };
+  if ((m = /\b(next |this |coming )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.exec(t))) return { weekday: WEEKDAYS.indexOf(m[2]), next: m[1] === 'next ' };
+  if (/\bnext week\b/.test(t)) return { offset: 7 };
   return null;
 }
 
-/** "at 3pm", "at 15:30", "at 9 am", "at noon" -> {h, m}. A bare "at 3" means 3 pm (office hours). */
+const HOUR_WORDS = { noon: 12, midday: 12, midnight: 0 };
+
+/** Zone words -> IANA zone (or a fixed offset for UTC/GMT). Abbreviations count only right after a time. */
+const ZONE_ABBR = {
+  utc: 'UTC', gmt: 'UTC', ist: 'Asia/Kolkata', pst: 'America/Los_Angeles', pdt: 'America/Los_Angeles', pt: 'America/Los_Angeles',
+  est: 'America/New_York', edt: 'America/New_York', et: 'America/New_York', cst: 'America/Chicago', cdt: 'America/Chicago', ct: 'America/Chicago',
+  mst: 'America/Denver', mdt: 'America/Denver', mt: 'America/Denver', bst: 'Europe/London', cet: 'Europe/Paris', cest: 'Europe/Paris',
+  jst: 'Asia/Tokyo', kst: 'Asia/Seoul', sgt: 'Asia/Singapore', hkt: 'Asia/Hong_Kong', aest: 'Australia/Sydney', aedt: 'Australia/Sydney',
+  gst: 'Asia/Dubai', sast: 'Africa/Johannesburg', nzst: 'Pacific/Auckland', nzdt: 'Pacific/Auckland', pkt: 'Asia/Karachi', wib: 'Asia/Jakarta',
+};
+const ZONE_NAMES = {
+  pacific: 'America/Los_Angeles', eastern: 'America/New_York', central: 'America/Chicago', mountain: 'America/Denver', india: 'Asia/Kolkata', indian: 'Asia/Kolkata',
+  london: 'Europe/London', uk: 'Europe/London', paris: 'Europe/Paris', berlin: 'Europe/Berlin', amsterdam: 'Europe/Amsterdam', madrid: 'Europe/Madrid', rome: 'Europe/Rome', zurich: 'Europe/Zurich',
+  'new york': 'America/New_York', boston: 'America/New_York', toronto: 'America/Toronto', chicago: 'America/Chicago', denver: 'America/Denver', 'los angeles': 'America/Los_Angeles', 'san francisco': 'America/Los_Angeles', seattle: 'America/Los_Angeles', 'silicon valley': 'America/Los_Angeles',
+  'sao paulo': 'America/Sao_Paulo', mexico: 'America/Mexico_City', tokyo: 'Asia/Tokyo', japan: 'Asia/Tokyo', seoul: 'Asia/Seoul', singapore: 'Asia/Singapore', 'hong kong': 'Asia/Hong_Kong', shanghai: 'Asia/Shanghai', beijing: 'Asia/Shanghai', china: 'Asia/Shanghai',
+  sydney: 'Australia/Sydney', melbourne: 'Australia/Melbourne', auckland: 'Pacific/Auckland', dubai: 'Asia/Dubai', riyadh: 'Asia/Riyadh', karachi: 'Asia/Karachi', jakarta: 'Asia/Jakarta', nairobi: 'Africa/Nairobi', johannesburg: 'Africa/Johannesburg', lagos: 'Africa/Lagos', cairo: 'Africa/Cairo',
+  mumbai: 'Asia/Kolkata', delhi: 'Asia/Kolkata', 'new delhi': 'Asia/Kolkata', bangalore: 'Asia/Kolkata', bengaluru: 'Asia/Kolkata', chennai: 'Asia/Kolkata', hyderabad: 'Asia/Kolkata', kolkata: 'Asia/Kolkata', pune: 'Asia/Kolkata', utc: 'UTC', gmt: 'UTC',
+};
+const NAME_RE = Object.keys(ZONE_NAMES).sort((a, b) => b.length - a.length).join('|');
+const ABBR_RE = Object.keys(ZONE_ABBR).join('|');
+const AFTER_TIME = '(?:\\d|am|pm|a\\.m\\.|p\\.m\\.|o ?clock|noon|midday|midnight)';
+const title = (w) => w.replace(/\b\w/g, (c) => c.toUpperCase());
+
+/**
+ * Time zone in a sentence: "3 pm IST", "9am PST", "at 10 London time", "4 pm New York time",
+ * "at 3 in Tokyo time", "noon Pacific", "UTC+5:30", "GMT-8" -> {zone, label} or {offset, label}
+ * (offset in minutes east of UTC). null when the time is local. O(n) over the sentence.
+ */
+export function parseZone(t) {
+  let m;
+  if ((m = /\b(?:utc|gmt)\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?\b/.exec(t))) {
+    const off = (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] || 0));
+    return { offset: off, label: 'UTC' + m[1] + m[2] + (m[3] ? ':' + m[3] : '') };
+  }
+  if ((m = new RegExp('\\b(?:in\\s+)?(?:the\\s+)?(' + NAME_RE + ')(?:\\s+(?:standard|daylight))?\\s+time\\b').exec(t))) return { zone: ZONE_NAMES[m[1]], label: title(m[1]) + ' time' };
+  if ((m = new RegExp(AFTER_TIME + '\\s*(' + ABBR_RE + ')\\b').exec(t))) return { zone: ZONE_ABBR[m[1]], label: m[1].toUpperCase() };
+  if ((m = new RegExp(AFTER_TIME + '\\s+(?:in\\s+)?(' + NAME_RE + ')\\b').exec(t))) return { zone: ZONE_NAMES[m[1]], label: title(m[1]) + ' time' };
+  return null;
+}
+
+/** Drop a zone phrase from a title ("Review IST" -> "Review"). */
+export function stripZone(s) {
+  return s
+    .replace(new RegExp('\\s+(?:in\\s+)?(?:' + NAME_RE + ')(?:\\s+time)?\\b', 'gi'), '')
+    .replace(new RegExp('\\s+(?:' + ABBR_RE + ')$', 'i'), '')
+    .replace(/\s+(?:utc|gmt)\s*[+-]\s*\d{1,2}(?::?\d{2})?/gi, '')
+    .trim();
+}
+
+
+/**
+ * The time in a sentence: "at 3pm", "3:30 pm", "at 15:30", "at 9 am", "noon", "midnight",
+ * "half past 3", "quarter past 4", "quarter to 5", "at 9 in the evening", "this afternoon" ->
+ * {h, m}; "in 2 hours" / "in 45 minutes" -> {in: minutes}. A bare "at 3" means 3 pm (office hours).
+ */
 export function parseTime(t) {
-  if (/\bat noon\b|\bmidday\b/.test(t)) return { h: 12, m: 0 };
-  const m = /\bat (\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?!\s*(?:rows?|minutes?|hours?|mins?))\b/.exec(t);
-  if (!m) return null;
+  let m;
+  if ((m = /\bin (\d+(?:\.\d+)?|an?|half an?) (hours?|minutes?|mins?)\b/.exec(t)) && !/\bfor (\d+|an?) (hours?|minutes?)/.test(m[0])) {
+    const n = /^an?$/.test(m[1]) ? 1 : /^half/.test(m[1]) ? 0.5 : Number(m[1]);
+    return { in: Math.round(/^h/.test(m[2]) ? n * 60 : n) };
+  }
+  if ((m = /\b(?:at )?(noon|midday|midnight)\b/.exec(t))) return { h: HOUR_WORDS[m[1]], m: 0 };
+  const pmCue = /\b(?:in the (?:afternoon|evening)|at night|tonight|this (?:afternoon|evening)|pm|p\.m\.)\b/.test(t);
+  const amCue = /\b(?:in the morning|this morning|am|a\.m\.)\b/.test(t);
+  const fix = (h) => (pmCue && h < 12 ? h + 12 : amCue && h === 12 ? 0 : !pmCue && !amCue && h >= 1 && h <= 7 ? h + 12 : h);
+  if ((m = /\bhalf past (\d{1,2})\b/.exec(t))) return { h: fix(Number(m[1])), m: 30 };
+  if ((m = /\bquarter past (\d{1,2})\b/.exec(t))) return { h: fix(Number(m[1])), m: 15 };
+  if ((m = /\bquarter to (\d{1,2})\b/.exec(t))) return { h: fix((Number(m[1]) + 23) % 24 || 12), m: 45 };
+  m = /\bat (\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|o ?clock)?(?!\s*(?:rows?|minutes?|hours?|mins?|days?|weeks?))\b/.exec(t) || /\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)(?=\s|$)/.exec(t) || /\b(\d{1,2}):(\d{2})\b()/.exec(t);
+  if (!m) {
+    if (/\bthis morning\b|\bin the morning\b/.test(t)) return { h: 9, m: 0 };
+    if (/\bthis afternoon\b|\bin the afternoon\b/.test(t)) return { h: 14, m: 0 };
+    if (/\bthis evening\b|\bin the evening\b/.test(t)) return { h: 18, m: 0 };
+    if (/\btonight\b/.test(t)) return { h: 19, m: 0 };
+    return null;
+  }
   let h = Number(m[1]);
   const min = Number(m[2] || 0);
-  const ap = m[3] ? m[3][0] : null;
+  const ap = m[3] && /^[ap]/.test(m[3]) ? m[3][0] : null;
   if (h > 23 || min > 59) return null;
   if (ap === 'p' && h < 12) h += 12;
   else if (ap === 'a' && h === 12) h = 0;
-  else if (!ap && h >= 1 && h <= 7) h += 12;
+  else if (!ap) h = fix(h);
   return { h, m: min };
 }
 
@@ -426,12 +592,14 @@ function parseSchedule(t, original) {
   const cancel = /^(?:cancel|delete|remove)\s+(?:the\s+)?(?:meeting|call|event)\s*(.*)$/.exec(t);
   if (cancel) return { intent: 'unschedule', text: original, confidence: 0.85, title: cancel[1].replace(/^(with|the|about|called)\s+/, '').trim() || null };
   if (!/^(?:schedule|book|set up|setup|plan|put|add|create|new)\b/.test(t) || !MEETING.test(t)) return null;
-  const withM = /\bwith ([a-z][a-z .'-]*?)(?=\s+(?:about|on|at|for|tomorrow|today|next|every|daily|weekly|in \d)\b|$)/.exec(t);
-  const about = /\b(?:about|on the topic of|called|titled|named|re)\s+(.+?)(?=\s+(?:with|on|at|for|tomorrow|today|next|every|daily|weekly|in \d)\b|$)/.exec(t);
+  const withM = /\bwith ([a-z][a-z .'-]*?)(?=\s+(?:about|on|at|for|tomorrow|today|tonight|this|day after|next|every|daily|weekly|half|quarter|noon|midday|midnight|in \d|in an?|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d)\b|$)/.exec(t);
+  const about = /\b(?:about|on the topic of|called|titled|named|re)\s+(.+?)(?=\s+(?:with|on|at|for|tomorrow|today|tonight|this|day after|next|every|daily|weekly|half|quarter|noon|midday|midnight|in \d|in an?|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|$)/.exec(t);
   const kind = (MEETING.exec(t) || [])[1] || 'meeting';
   const people = withM ? withM[1].split(/\s*(?:,|\band\b)\s*/).map((p) => p.trim()).filter(Boolean).map((p) => p.replace(/\b\w/g, (c) => c.toUpperCase())) : [];
   const title = about ? about[1].replace(/\b\w/, (c) => c.toUpperCase()) : people.length ? `${kind[0].toUpperCase()}${kind.slice(1)} with ${people.join(', ')}` : `${kind[0].toUpperCase()}${kind.slice(1)}`;
-  return { intent: 'schedule', text: original, confidence: 0.9, title, with: people, day: parseDay(t), time: parseTime(t), minutes: parseDuration(t) || 30, repeat: parseRepeat(t) };
+  const time = parseTime(t);
+  const zone = time && time.in === undefined ? parseZone(t) : null;
+  return { intent: 'schedule', text: original, confidence: 0.9, title: zone ? stripZone(title) : title, with: people.map(stripZone).filter(Boolean), day: parseDay(t), time: zone ? { ...time, ...zone } : time, minutes: parseDuration(t) || 30, repeat: parseRepeat(t) };
 }
 
 function parseTask(t, original) {
@@ -475,7 +643,7 @@ export function intentChannel(intent) {
 
 /** May this source run this intent? source: 'voice' | 'hands' | 'keyboard'. */
 /** Shell controls every channel may use (the user asked for hand, voice and finger-snap). */
-export const SHARED_INTENTS = new Set(['dock', 'dockside', 'launch', 'handsens']);
+export const SHARED_INTENTS = new Set(['dock', 'dockside', 'launch', 'handsens', 'actionmode', 'meetapprove', 'meetreject', 'tour', 'mindgym', 'companion']);
 
 export function allowedFor(intent, source) {
   if (source === 'keyboard' || SHARED_INTENTS.has(intent)) return true;

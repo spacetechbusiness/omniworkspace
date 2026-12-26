@@ -174,7 +174,7 @@ export function indexReach(lm, aspect = 1) {
   return distance2d(lm[LM.WRIST], lm[LM.INDEX_TIP], aspect) / handSpan(lm, aspect);
 }
 
-/** 'pinch' | 'fist' | 'point' | 'peace' | 'open' | 'thumbs-up' | 'thumbs-down' | 'horns' | 'unknown' | 'none' */
+/** 'pinch' | 'fist' | 'point' | 'peace' | 'three' | 'open' | 'thumbs-up' | 'thumbs-down' | 'horns' | 'pinky' | 'call' | 'unknown' | 'none'. O(21) per frame. */
 export function classifyPose(lm, aspect = 1) {
   if (!lm || lm.length < 21) return 'none';
   if (pinchRatio(lm, aspect) <= DEFAULT_PINCH.onThreshold && indexReach(lm, aspect) > 1.3) return 'pinch';
@@ -187,14 +187,82 @@ export function classifyPose(lm, aspect = 1) {
   if (f.index && !f.middle && !f.ring && !f.pinky) return 'point';
   if (f.index && f.middle && !f.ring && !f.pinky) return 'peace';
   if (f.index && !f.middle && !f.ring && f.pinky) return 'horns';
+  if (f.index && f.middle && f.ring && !f.pinky) return 'three';
+  if (!f.index && !f.middle && !f.ring && f.pinky) return f.thumb ? 'call' : 'pinky';
   if (f.index && f.middle && f.ring && f.pinky) return 'open';
   return 'unknown';
+}
+
+/**
+ * Held signs (each held ~12 frames, hand still, not pinching). The app maps them to actions:
+ * thumbs up/down are approve/undo; the others open the core apps or listen once.
+ */
+export const SIGNS = ['thumbs-up', 'thumbs-down', 'peace', 'three', 'horns', 'pinky', 'call'];
+
+/**
+ * Swipe: an open hand that travels fast across the camera (a quarter of the frame inside
+ * 280 ms, mostly in one direction). Ring buffer of recent palm points: O(1) per frame,
+ * O(k) memory for the k frames inside the window.
+ */
+export class SwipeDetector {
+  constructor({ minTravel = 0.24, windowMs = 280, straightness = 2, cooldownMs = 700 } = {}) {
+    Object.assign(this, { minTravel, windowMs, straightness, cooldownMs });
+    this.pts = [];
+    this.last = -Infinity;
+  }
+  update(p, t, pose) {
+    if (pose !== 'open') {
+      this.pts.length = 0;
+      return null;
+    }
+    this.pts.push({ x: p.x, y: p.y, t });
+    while (this.pts.length && t - this.pts[0].t > this.windowMs) this.pts.shift();
+    if (t - this.last < this.cooldownMs || this.pts.length < 3) return null;
+    const a = this.pts[0];
+    const dx = p.x - a.x;
+    const dy = p.y - a.y;
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
+    let dir = null;
+    if (ax >= this.minTravel && ax > ay * this.straightness) dir = dx > 0 ? 'right' : 'left';
+    else if (ay >= this.minTravel && ay > ax * this.straightness) dir = dy > 0 ? 'down' : 'up';
+    if (!dir) return null;
+    this.last = t;
+    this.pts.length = 0;
+    return dir;
+  }
+  reset() {
+    this.pts.length = 0;
+  }
+}
+
+/**
+ * Clap: two open hands far apart that meet (palms within a small gap) inside 500 ms.
+ * O(1) per frame.
+ */
+export class ClapDetector {
+  constructor({ apart = 0.3, together = 0.1, windowMs = 500, cooldownMs = 900 } = {}) {
+    Object.assign(this, { apart, together, windowMs, cooldownMs });
+    this.apartAt = -Infinity;
+    this.last = -Infinity;
+  }
+  update(a, b, t) {
+    if (!a || !b) return false;
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (d >= this.apart) this.apartAt = t;
+    if (d <= this.together && t - this.apartAt <= this.windowMs && t - this.last >= this.cooldownMs) {
+      this.last = t;
+      this.apartAt = -Infinity;
+      return true;
+    }
+    return false;
+  }
 }
 
 export const POSE_LABELS = {
   none: 'No hand', pinch: 'Pinch — act', fist: 'Fist', point: 'Point — aim', peace: 'Two fingers',
   open: 'Open hand — release', 'thumbs-up': 'Thumbs up — full board', 'thumbs-down': 'Thumbs down — camera back',
-  horns: 'Horns', unknown: 'Hand tracked',
+  horns: 'Horns', three: 'Three fingers', pinky: 'Little finger', call: 'Call sign', unknown: 'Hand tracked',
 };
 
 /** Pinch state with hysteresis and frame debounce. Losing the hand lifts the pinch at once. */
@@ -564,7 +632,9 @@ export const HAND_MODES = ['select', 'move', 'zoom', 'scroll', 'draw'];
  *   scrollStart/scrollMove/scrollEnd {x, y, dy} scroll mode: rows / chart range under the cursor
  *   strokeStart/strokeMove/strokeEnd {x, y, t} draw mode: ink
  *   stretchStart/stretch/stretchEnd {a, b}     two pinching hands (any mode but draw)
- *   sign {name: 'thumbs-up' | 'thumbs-down'}
+ *   sign {name}                          a held sign (SIGNS): thumbs-up, thumbs-down, peace, three, horns, pinky, call
+ *   swipe {dir}                          an open hand swiped left / right / up / down
+ *   clap {}                              two hands clapped
  *   snap {hand, x, y}                    a finger snap seen by the camera (no microphone)
  *   lost {}
  */
@@ -579,6 +649,7 @@ export class HandEngine {
     this.stretching = false;
     this.lastSeen = 0;
     this.lastPress = -Infinity;
+    this.clap = new ClapDetector();
     this.setSensitivity(sensitivity);
     if (holdMs) this.holdMs = holdMs;
   }
@@ -627,7 +698,7 @@ export class HandEngine {
   _hand(key) {
     let h = this.hands.get(key);
     if (!h) {
-      h = { key, up: new PoseLatch(this.signFrames), down: new PoseLatch(this.signFrames), depth: new DepthSensor(), dwell: new DwellTracker(), snap: new SnapGesture(), x: 0, y: 0, d: 1, active: null, onTarget: null };
+      h = { key, signs: Object.fromEntries(SIGNS.map((n) => [n, new PoseLatch(this.signFrames)])), swipe: new SwipeDetector(), depth: new DepthSensor(), dwell: new DwellTracker(), snap: new SnapGesture(), x: 0, y: 0, d: 1, active: null, onTarget: null };
       this._tune(h);
       this.hands.set(key, h);
     }
@@ -709,8 +780,14 @@ export class HandEngine {
       h.poseName = ps.pose;
       h.still = h.cursor.still;
       h.push = dep.push && (ps.pose === 'point' || ps.pose === 'open');
-      if (h.up.fired(ps, 'thumbs-up')) this._emit('sign', { name: 'thumbs-up', hand: key });
-      if (h.down.fired(ps, 'thumbs-down')) this._emit('sign', { name: 'thumbs-down', hand: key });
+      // held signs: only the latch of the current pose can fire, O(1)
+      const latch = ps.pose !== 'pinch' && h.signs[ps.pose];
+      for (const n of SIGNS) if (n !== ps.pose) h.signs[n].armed = true;
+      if (latch && latch.fired(ps, ps.pose)) this._emit('sign', { name: ps.pose, hand: key });
+      if (!h.active) {
+        const dir = h.swipe.update(palmPoint(lm, this.mirrored), t, ps.pose);
+        if (dir) this._emit('swipe', { dir, hand: key });
+      }
       if (h.snap.update(lm, t, aspect)) this._emit('snap', { hand: key, x: h.x, y: h.y });
       this._emit('cursor', { x: h.x, y: h.y, pose: ps.pose, depth: h.d, hand: key, pinching: h.pinching, still: h.still });
     });
@@ -721,6 +798,7 @@ export class HandEngine {
       }
     }
     const hs = [...this.hands.values()];
+    if (hs.length === 2 && hs.every((h) => h.poseName === 'open') && this.clap.update(hs[0].raw, hs[1].raw, t)) this._emit('clap', {});
     if (this.comfort) {
       // the working hand: the one carrying something, else the most recently seen
       const work = hs.find((h) => h.active) || hs[hs.length - 1];
@@ -802,7 +880,7 @@ export class HandEngine {
  * pose: 'open' | 'fist' | 'point' | 'pinch' | 'peace' | 'thumbs-up' | 'thumbs-down'.
  * size scales the hand: bigger = closer to the camera (3D depth).
  */
-export function syntheticHand(pose = 'open', { x = 0.5, y = 0.5, size = 0.18 } = {}) {
+export function syntheticHand(pose = 'open', { x = 0.5, y = 0.5, size = 0.18, shape = null } = {}) {
   const s = size;
   const P = (dx, dy) => ({ x: x + dx * s, y: y + dy * s, z: 0 });
   const lm = new Array(21);
@@ -815,6 +893,10 @@ export function syntheticHand(pose = 'open', { x = 0.5, y = 0.5, size = 0.18 } =
     fist: [0, 0, 0, 0],
     'thumbs-up': [0, 0, 0, 0],
     'thumbs-down': [0, 0, 0, 0],
+    three: [1, 1, 1, 0],
+    horns: [1, 0, 0, 1],
+    pinky: [0, 0, 0, 1],
+    call: [0, 0, 0, 1],
     'snap-set': [1, 1, 0, 0], // the middle finger is placed below
     'snap-release': [1, 1, 0, 0],
   }[pose];
@@ -844,7 +926,7 @@ export function syntheticHand(pose = 'open', { x = 0.5, y = 0.5, size = 0.18 } =
     lm[2] = P(-0.6, 0.2);
     lm[3] = P(-0.62, 0.8);
     lm[4] = P(-0.64, 1.3);
-  } else if (pose === 'fist') {
+  } else if (pose === 'fist' || pose === 'pinky' || pose === 'three') {
     lm[3] = P(-0.35, 0.45);
     lm[4] = P(-0.15, 0.35);
   } else {
@@ -879,5 +961,22 @@ export function syntheticHand(pose = 'open', { x = 0.5, y = 0.5, size = 0.18 } =
       lm[4] = P(-0.4, -0.5);
     }
   }
-  return lm;
+  return shape ? reshape(lm, shape) : lm;
+}
+
+/**
+ * Another person's hand for tests: finger length, palm width and thumb length factors
+ * ({finger: 1.1, palm: 0.9, thumb: 1}). Joints scale about their knuckle, knuckles about the palm.
+ */
+function reshape(lm, { finger = 1, palm = 1, thumb = 1 } = {}) {
+  const out = lm.map((p) => ({ ...p }));
+  const cx = lm[9].x;
+  for (let f = 0; f < 4; f++) {
+    const mcp = 5 + f * 4;
+    const nx = cx + (lm[mcp].x - cx) * palm;
+    out[mcp] = { ...lm[mcp], x: nx };
+    for (let j = 1; j <= 3; j++) out[mcp + j] = { x: nx + (lm[mcp + j].x - lm[mcp].x) * finger, y: lm[mcp].y + (lm[mcp + j].y - lm[mcp].y) * finger, z: 0 };
+  }
+  for (let j = 2; j <= 4; j++) out[j] = { x: lm[1].x + (lm[j].x - lm[1].x) * thumb, y: lm[1].y + (lm[j].y - lm[1].y) * thumb, z: 0 };
+  return out;
 }

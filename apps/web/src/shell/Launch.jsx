@@ -3,6 +3,7 @@ import { BreathPacer, handOpenness } from '@omni/hands-voice';
 import { useStore } from '../state/store.jsx';
 import { EDITION, FEATURES } from '../features.js';
 import { InputSwitches } from './InputSwitches.jsx';
+import { OPTIONAL_PACKS, PACK_BY_ID } from '../packs/index.js';
 
 /**
  * Launch bay. "PUNCH IT" (button, air-touch push, or the words) jumps to warp and opens the board.
@@ -89,6 +90,19 @@ export function Launch({ executor }) {
               : 'Click, tap, or hold Space and say “punch it”.'}
         </p>
         <InputSwitches where="launch" />
+        <div className="launch-packs" role="group" aria-label="Feature packs">
+          <span className="chip on" title="Notepad, sticky notes, tasks and calendar">Core ✓</span>
+          {OPTIONAL_PACKS.map((id) => {
+            const p = PACK_BY_ID[id];
+            const on = !!state.settings.packs?.[id];
+            return (
+              <button key={id} className={`chip${on ? ' on' : ''}`} data-testid={`pack-chip-${id}`} aria-pressed={on} title={p.blurb} onClick={() => dispatch({ type: 'settings', settings: { packs: { ...state.settings.packs, [id]: !on } } })}>
+                {on ? '✓ ' : '+ '}
+                {p.label.replace(/ pack$/, '')}
+              </button>
+            );
+          })}
+        </div>
         <div className="launch-opts">
           <label>
             <input type="checkbox" checked={!!state.settings.snap} onChange={(e) => dispatch({ type: 'settings', settings: { snap: e.target.checked } })} /> Hear finger snaps too (mic) · the camera always sees them

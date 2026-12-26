@@ -8,21 +8,9 @@ import { groupBy } from '@omni/multiomni';
 import { getDataset, displayWindow, getColumn, columnMeta } from '../state/datasets.js';
 
 /** Last exported file, for tests and the comms log: { name, bytes, mime }. */
-export const lastExport = { current: null };
+import { download, lastExport } from './download.js';
 
-export function download(name, data, mime = 'application/octet-stream') {
-  const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
-  lastExport.current = { name, bytes: blob.size, mime, blob };
-  if (typeof document === 'undefined') return;
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
+export { download, lastExport };
 
 const safe = (s) => String(s || 'omni').replace(/[^\w\- .]+/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'omni';
 

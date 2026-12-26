@@ -1,4 +1,4 @@
-/* Omni Workspace: an original starship-bridge look. Five places to travel (themes), one layout
+/* Omni Workspace: an original starship-bridge look. Thirteen places to travel (themes), one layout
    that adapts from a phone to an iPad to a wall display. */
 
 :root,
@@ -58,6 +58,110 @@
   --glow: rgba(255, 209, 102, 0.45);
   --grid: rgba(255, 209, 102, 0.09);
   --grid-major: rgba(127, 231, 255, 0.2);
+}
+.theme-nebula {
+  --bg: #06030c;
+  --panel: rgba(30, 10, 40, 0.86);
+  --panel-2: rgba(46, 16, 60, 0.9);
+  --line: rgba(255, 120, 210, 0.24);
+  --text: #fff0fa;
+  --muted: #c9a3c0;
+  --accent: #ff7ad1;
+  --accent-2: #6fe3ff;
+  --glow: rgba(255, 122, 209, 0.42);
+  --grid: rgba(255, 122, 209, 0.08);
+  --grid-major: rgba(111, 227, 255, 0.2);
+}
+.theme-aurora {
+  --bg: #010608;
+  --panel: rgba(4, 26, 26, 0.86);
+  --panel-2: rgba(8, 40, 40, 0.9);
+  --line: rgba(90, 255, 180, 0.22);
+  --text: #eafff6;
+  --muted: #93c4b3;
+  --accent: #5dffb0;
+  --accent-2: #b48cff;
+  --glow: rgba(93, 255, 176, 0.4);
+  --grid: rgba(93, 255, 176, 0.08);
+  --grid-major: rgba(180, 140, 255, 0.2);
+}
+.theme-blackhole {
+  --bg: #000000;
+  --panel: rgba(18, 12, 8, 0.88);
+  --panel-2: rgba(30, 20, 12, 0.92);
+  --line: rgba(255, 170, 90, 0.24);
+  --text: #fff3e6;
+  --muted: #c4a88a;
+  --accent: #ffaa55;
+  --accent-2: #ffd9a8;
+  --glow: rgba(255, 170, 85, 0.42);
+  --grid: rgba(255, 170, 85, 0.07);
+  --grid-major: rgba(255, 217, 168, 0.18);
+}
+.theme-pulsar {
+  --bg: #02030a;
+  --panel: rgba(10, 16, 40, 0.86);
+  --panel-2: rgba(16, 26, 60, 0.9);
+  --line: rgba(160, 230, 255, 0.24);
+  --text: #eef8ff;
+  --muted: #9cb4cf;
+  --accent: #9fe8ff;
+  --accent-2: #c8b0ff;
+  --glow: rgba(159, 232, 255, 0.45);
+  --grid: rgba(159, 232, 255, 0.08);
+  --grid-major: rgba(200, 176, 255, 0.2);
+}
+.theme-deepfield {
+  --bg: #010104;
+  --panel: rgba(10, 10, 22, 0.88);
+  --panel-2: rgba(16, 16, 34, 0.92);
+  --line: rgba(200, 210, 255, 0.2);
+  --text: #f4f4ff;
+  --muted: #a2a6c2;
+  --accent: #c8d4ff;
+  --accent-2: #ffd8a8;
+  --glow: rgba(200, 212, 255, 0.35);
+  --grid: rgba(200, 212, 255, 0.06);
+  --grid-major: rgba(255, 216, 168, 0.16);
+}
+.theme-solar {
+  --bg: #0a0300;
+  --panel: rgba(40, 16, 4, 0.86);
+  --panel-2: rgba(58, 24, 6, 0.9);
+  --line: rgba(255, 160, 70, 0.26);
+  --text: #fff4e6;
+  --muted: #d6ad86;
+  --accent: #ffa44d;
+  --accent-2: #ffe27a;
+  --glow: rgba(255, 164, 77, 0.45);
+  --grid: rgba(255, 164, 77, 0.08);
+  --grid-major: rgba(255, 226, 122, 0.2);
+}
+.theme-cosmicweb {
+  --bg: #02030a;
+  --panel: rgba(14, 16, 40, 0.86);
+  --panel-2: rgba(22, 24, 60, 0.9);
+  --line: rgba(170, 150, 255, 0.24);
+  --text: #f0eeff;
+  --muted: #a8a4cf;
+  --accent: #a99bff;
+  --accent-2: #7fd3ff;
+  --glow: rgba(169, 155, 255, 0.42);
+  --grid: rgba(169, 155, 255, 0.08);
+  --grid-major: rgba(127, 211, 255, 0.2);
+}
+.theme-comet {
+  --bg: #020509;
+  --panel: rgba(8, 22, 38, 0.86);
+  --panel-2: rgba(12, 32, 54, 0.9);
+  --line: rgba(140, 200, 255, 0.24);
+  --text: #eef6ff;
+  --muted: #97b2cc;
+  --accent: #8ccaff;
+  --accent-2: #ffe08a;
+  --glow: rgba(140, 202, 255, 0.42);
+  --grid: rgba(140, 202, 255, 0.08);
+  --grid-major: rgba(255, 224, 138, 0.2);
 }
 .theme-light {
   --bg: #eef2f8;
@@ -210,6 +314,10 @@ kbd {
 .starfield {
   position: fixed;
   inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.starfield.still {
   z-index: 0;
 }
 
@@ -3042,3 +3150,438 @@ ol.kg-list > li {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ---------------------------------------------------------------- packs, tour, learn, gym, review
+   Minimal surfaces: one panel colour, one accent, generous spacing. Every effect below animates
+   only opacity and transform (composited on the GPU, no layout), and stops for reduced motion. */
+.modal-back {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+}
+.modal {
+  width: min(620px, calc(100vw - 24px));
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px 4px 16px 4px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 30px var(--glow);
+}
+.packs-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pack-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  transition: border-color 0.2s;
+}
+.pack-row.on {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.pack-row p {
+  margin: 2px 0 0;
+}
+.pack-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--accent);
+  font-size: 18px;
+  flex: none;
+}
+.pack-text {
+  flex: 1;
+  min-width: 0;
+}
+.pk-switch {
+  flex: none;
+  width: 46px;
+  height: 26px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  position: relative;
+  cursor: pointer;
+  padding: 0;
+}
+.pk-switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.2s, background 0.2s;
+}
+.pk-switch.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 10px var(--glow);
+}
+.pk-switch.on span {
+  transform: translateX(20px);
+  background: var(--accent);
+}
+.pk-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.dock-add {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}
+.dock-add p {
+  margin: 4px 8px;
+}
+.dock-app.add {
+  opacity: 0.8;
+}
+.dock-app.add:hover {
+  opacity: 1;
+}
+.launch-packs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 10px 0;
+}
+.launch-packs .chip {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.launch-packs .chip.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.tb-btn.owner {
+  color: var(--ok);
+}
+
+/* tour */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+.tour-spot {
+  position: fixed;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5), 0 0 24px var(--glow);
+  transition: all 0.35s ease;
+}
+.tour-card {
+  position: fixed;
+  width: 320px;
+  padding: 14px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 14px 4px 14px 4px;
+  background: var(--panel);
+  color: var(--text);
+  pointer-events: auto;
+  box-shadow: 0 0 30px var(--glow);
+}
+.tour-card h3 {
+  margin: 2px 0 6px;
+}
+.tour-card p {
+  margin: 0 0 10px;
+}
+
+/* calendar review */
+.cal-review {
+  margin: 6px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+.cal-review-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.cal-review-item p {
+  margin: 2px 0;
+}
+.cal-review .col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cal-ev.pending {
+  border-style: dashed;
+  opacity: 0.75;
+}
+.warn {
+  color: var(--accent-2);
+}
+
+/* learn + gym */
+.learn {
+  display: grid;
+  grid-template-columns: minmax(130px, 34%) 1fr;
+  gap: 10px;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.learn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+}
+.learn-list .tool {
+  text-align: left;
+}
+.learn-body {
+  overflow: auto;
+  padding-right: 6px;
+}
+.learn-body h3 {
+  margin: 4px 0 6px;
+}
+.learn-body h4 {
+  margin: 10px 0 4px;
+  color: var(--accent);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.say-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.say-chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.say-chip:hover {
+  border-color: var(--accent);
+}
+@media (max-width: 560px) {
+  .learn {
+    grid-template-columns: 1fr;
+  }
+  .learn-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+.gym {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px;
+}
+.gym-seq {
+  display: flex;
+  gap: 12px;
+  font-size: 34px;
+  min-height: 52px;
+  align-items: center;
+}
+.gym-seq .gym-sign {
+  opacity: 0;
+  animation: gym-flash 0.9s ease both;
+}
+.gym-sign {
+  display: inline-grid;
+  place-items: center;
+  min-width: 48px;
+  min-height: 48px;
+}
+.btn-sign {
+  font-size: 26px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+  cursor: pointer;
+}
+.btn-sign:hover {
+  border-color: var(--accent);
+}
+.gym-breath {
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  min-height: 170px;
+}
+.gym-breath .ring {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 24px var(--glow), inset 0 0 24px var(--glow);
+  transition: transform 0.1s linear;
+}
+.row.wrap {
+  flex-wrap: wrap;
+}
+@keyframes gym-flash {
+  0% { opacity: 0; transform: scale(0.6); }
+  25%, 70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0.15; transform: scale(0.9); }
+}
+
+/* ---------------------------------------------------------------- sci-fi, simple
+   holo-in: panels materialise with a short scan; windows get corner brackets when focused;
+   the dock list staggers in; toasts sweep; the talk button shows a listening wave. */
+.holo-in {
+  animation: holo-in 0.32s ease-out both;
+}
+/* translate/scale (not transform): they compose with an element's own transform, e.g. a
+   translateX(-50%) centring, which a 'both'-filled transform would replace for good */
+@keyframes holo-in {
+  from { opacity: 0; translate: 0 6px; scale: 0.985; }
+  to { opacity: 1; translate: none; scale: none; }
+}
+.win {
+  animation: win-materialise 0.36s ease-out both;
+}
+@keyframes win-materialise {
+  from { opacity: 0; scale: 0.97; }
+  to { opacity: 1; scale: none; }
+}
+.win::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--accent) 22%, transparent) 50%, transparent 100%);
+  background-size: 100% 40%;
+  background-repeat: no-repeat;
+  opacity: 0;
+  animation: win-scan 0.7s ease-out 1;
+}
+@keyframes win-scan {
+  0% { opacity: 0.9; background-position: 0 -40%; }
+  100% { opacity: 0; background-position: 0 140%; }
+}
+.win.focused::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  z-index: 3;
+  --b: color-mix(in srgb, var(--accent) 90%, transparent);
+  background:
+    linear-gradient(var(--b), var(--b)) top left / 14px 2px,
+    linear-gradient(var(--b), var(--b)) top left / 2px 14px,
+    linear-gradient(var(--b), var(--b)) top right / 14px 2px,
+    linear-gradient(var(--b), var(--b)) top right / 2px 14px,
+    linear-gradient(var(--b), var(--b)) bottom left / 14px 2px,
+    linear-gradient(var(--b), var(--b)) bottom left / 2px 14px,
+    linear-gradient(var(--b), var(--b)) bottom right / 14px 2px,
+    linear-gradient(var(--b), var(--b)) bottom right / 2px 14px;
+  background-repeat: no-repeat;
+  animation: holo-in 0.25s ease-out both;
+}
+.board.lod .win::before,
+.board.lod .win.focused::after,
+.board.lod .win {
+  animation: none;
+  background-image: none;
+}
+.dock.open .dock-list li {
+  animation: holo-in 0.28s ease-out both;
+  animation-delay: calc(var(--i, 0) * 22ms);
+}
+.toast {
+  position: relative;
+  overflow: hidden;
+}
+.toast::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 25%, transparent), transparent);
+  transform: translateX(-100%);
+  animation: toast-sweep 0.9s ease-out 1;
+}
+@keyframes toast-sweep {
+  to { transform: translateX(100%); }
+}
+.tb-btn.talk.on,
+.tb-btn.always.on {
+  position: relative;
+}
+.tb-btn.talk.on::after,
+.tb-btn.always.on::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 1px solid var(--accent);
+  opacity: 0;
+  animation: listen-wave 1.6s ease-out infinite;
+}
+@keyframes listen-wave {
+  0% { opacity: 0.8; transform: scale(0.9); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .holo-in,
+  .win,
+  .win::before,
+  .win.focused::after,
+  .dock.open .dock-list li,
+  .toast::after,
+  .tb-btn.talk.on::after,
+  .tb-btn.always.on::after,
+  .gym-seq .gym-sign {
+    animation: none !important;
+  }
+  .gym-seq .gym-sign {
+    opacity: 1;
+  }
+}
+
+/* NAHM suggestions: the 3 likeliest readings of a sentence Omni was not sure about */
+.suggest { position: fixed; left: 0; right: 0; margin: 0 auto; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 76px); z-index: 75; width: min(560px, calc(100vw - 24px)); padding: 10px 12px; border-radius: 14px; background: var(--panel, rgba(10, 16, 32, 0.92)); border: 1px solid var(--line, rgba(120, 200, 255, 0.3)); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); backdrop-filter: blur(10px); }
+.suggest-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.suggest-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.suggest-chip { flex: 1 1 150px; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line, rgba(120, 200, 255, 0.3)); background: transparent; color: inherit; cursor: pointer; }
+.suggest-chip:hover, .suggest-chip:focus-visible { border-color: var(--accent, #6cf); background: rgba(108, 204, 255, 0.08); }
+.suggest-chip b { display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; margin-right: 4px; border-radius: 50%; background: var(--accent, #6cf); color: #001; font-size: 0.8em; }
+.suggest-chip .sounds { display: block; margin-top: 2px; letter-spacing: 0.02em; }
+.suggest.simple { border-color: var(--accent, #6cf); }

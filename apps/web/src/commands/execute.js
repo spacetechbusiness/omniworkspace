@@ -2,14 +2,19 @@
  * One executor for every input: voice transcripts, the command palette, gesture shortcuts and the
  * assistant window all become intents (from @omni/hands-voice parseCommand) and land here.
  */
-import { parseCommand, allowedFor, intentChannel, HAND_MODES } from '@omni/hands-voice';
+import { parseCommand, allowedFor, intentChannel, HAND_MODES, parseActions, describeAction } from '@omni/hands-voice';
+import { PACK_BY_ID, OPTIONAL_PACKS, intentPack, packOf, packOn, packFromWords, availablePacks } from '../packs/index.js';
+import { getOwner } from '../security/owner.js';
+import { appLocked } from '../security/lockstate.js';
 import { trend, forecast, correlation, groupBy, histogram } from '@omni/multiomni';
 import { addCSVAsync, addVirtual, getColumn, columnMeta, getDataset, formatNumber, exportCSV, serializeDatasets, formatBytes } from '../state/datasets.js';
 import { salesCSV } from '../data/demo.js';
 import { api, apiBase } from '../lib/api.js';
 import { viewCenter, workspaceDoc } from '../state/store.jsx';
 import { meetingFromIntent, findFreeSlot, resolveDay, agenda, addDays, formatTime, formatDay, startOfDay } from '../lib/calendar.js';
-import { exportDoc, exportSheet, exportSlides, exportCalendar, exportTasks, download as saveFile } from '../lib/exporters.js';
+import { download as saveFile } from '../lib/download.js';
+// the Office writers (docx, xlsx, pptx, ics) load on the first export, not with the app
+const exporters = () => import('../lib/exporters.js');
 import { omniwsText, OMNIWS_MIME } from '../lib/omniws.js';
 import { lifetimeLink, shareBase, takeShareBackup, LINK_MAX } from '../lib/sharelink.js';
 import { EDITION, FEATURES, gate } from '../features.js';
@@ -17,6 +22,50 @@ import { planJob, newJob } from '../lib/twin.js';
 import { getKey } from '../ai/keys.js';
 
 const TEXT_APPS = new Set(['note', 'doc', 'sticky']);
+
+/**
+ * NAHM / NAHAI (docs/NAHM-NAHAI.md): the neural intent model and the context engine load lazily,
+ * off the first paint, and only read sentences the exact rule parser could not.
+ */
+let nahmLoad = null;
+export const loadNahm = () =>
+  (nahmLoad ||= import('@omni/hands-voice/nahm').then((m) => ({ m, engine: new m.ContextEngine({ parse: parseCommand }) })));
+/** Train the model when the browser is idle, so the first unusual sentence has no pause. */
+export function warmNahm() {
+  if (typeof navigator !== 'undefined' && navigator.webdriver) return; // automated tests train on demand
+  const go = () => loadNahm().then(({ m }) => m.getModel()).catch(() => {});
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 4000 });
+  else setTimeout(go, 1500);
+}
+/** What the context engine needs from the app's state. O(meetings + jobs). */
+export const appContext = (state, extra = {}) => ({
+  focusKind: state.windows.find((w) => w.id === state.focusId)?.kind || null,
+  pendingMeetings: state.meetings.filter((m) => m.status === 'pending').length,
+  twinAwaiting: (state.twin?.jobs || []).some((j) => j.status === 'awaiting'),
+  actionMode: !!state.settings.voiceAction,
+  ...extra,
+});
+/** Misunderstood sentences in a row before Omni stops guessing and asks for simple phrases. */
+export const MAX_TRIES = 3;
+const MISS_WINDOW = 3 * 60000;
+const PICK = /^(?:(?:pick|choose|select|option|number|go with|do)\s+)?(?:the\s+)?(1|2|3|one|two|three|first|second|third)(?:\s+one)?$/i;
+const PICK_N = { 1: 0, 2: 1, 3: 2, one: 0, two: 1, three: 2, first: 0, second: 1, third: 2 };
+const emit = (name, detail) => typeof window !== 'undefined' && window.dispatchEvent(new CustomEvent(name, { detail }));
+/**
+ * Short, plain-English commands with a say-it-like spelling, shown when Omni has missed a
+ * sentence MAX_TRIES times in a row: speech recognisers hear short common words best.
+ */
+export const SIMPLE_PHRASES = [
+  { say: 'new note', sounds: 'nyoo · noht' },
+  { say: 'new task', sounds: 'nyoo · task' },
+  { say: 'open calendar', sounds: 'OH-pun · KAL-un-der' },
+  { say: 'schedule meeting tomorrow at 3 pm', sounds: 'SKEJ-ool · MEE-ting · tuh-MOR-oh · at three · pee-em' },
+  { say: 'sticky note', sounds: 'STIK-ee · noht' },
+  { say: 'help', sounds: 'help' },
+];
+/** Actions that remove or reject something: a guess by the model never runs them, it asks first. */
+const RISKY = new Set(['unschedule', 'meetreject', 'taskdelete', 'close', 'closeall', 'clear', 'reset', 'twinreject', 'undo']);
+const concrete = (i) => i && !['dictate', 'none'].includes(i.intent) && !(i.intent === 'ask' && (i.confidence ?? 1) < 0.7);
 let seq = 0;
 const uid = (p) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
@@ -37,6 +86,17 @@ const download = (name, text, type = 'text/plain') => saveFile(name, text, type)
 export function createExecutor(getState, dispatch) {
   const say = (text, kind = 'info') => dispatch({ type: 'toast', text, kind });
   let resetAsked = 0; // "reset" arms a confirmation for 30 s; "confirm reset" then erases
+
+  // the last voice-to-action batch, so "undo that" or a thumbs down takes the whole batch back
+  let lastBatch = null;
+  const packsInUse = (st) => {
+    const need = {};
+    for (const w of st.windows) {
+      const p = packOf(w.kind);
+      if (p && p !== 'core') need[p] = true;
+    }
+    return need;
+  };
 
   const findWindow = (kind, datasetId) => getState().windows.find((w) => w.kind === kind && (!datasetId || w.props.datasetId === datasetId));
 
@@ -188,6 +248,8 @@ export function createExecutor(getState, dispatch) {
         return msg;
       }
       case 'twinapprove':
+        // a bare "approve" settles meetings waiting for review first
+        if (!/\b(twin|avatar|double|digital|android)\b/i.test(intent.text || '') && state.meetings.some((m) => m.status === 'pending')) return run({ ...intent, intent: 'meetapprove' });
         window.dispatchEvent(new CustomEvent('omni:twin-approve', { detail: { all: !!intent.all } }));
         return intent.all ? 'approved all' : 'approved';
       case 'twinmode':
@@ -221,6 +283,8 @@ export function createExecutor(getState, dispatch) {
         dispatch({ type: 'settings', settings: { launched: true } });
         return 'engaged';
       case 'open': {
+        const pk = packOf(intent.kind);
+        if (pk && !packOn(state.settings, pk)) say(`${PACK_BY_ID[pk].label} switched on for ${intent.kind}. Say "remove ${pk} pack" to hide it again.`, 'info');
         let props = ['sheet', 'chart', 'analysis'].includes(intent.kind) && ctx.datasetId ? { datasetId: ctx.datasetId, column: ctx.column } : {};
         if (intent.kind === 'sticky') props = { color: ['amber', 'cyan', 'violet', 'lime', 'rose'][state.windows.filter((w) => w.kind === 'sticky').length % 5], text: '' };
         if (intent.kind === 'slides') props = { title: 'Untitled deck', slides: [{ title: 'Untitled deck', subtitle: 'Made in Omni Workspace', body: '' }] };
@@ -249,12 +313,43 @@ export function createExecutor(getState, dispatch) {
         dispatch({ type: 'settings', settings: { handMode: intent.mode } });
         return `hand mode ${intent.mode}`;
       case 'schedule': {
-        const { meeting, clash } = meetingFromIntent(intent, state.meetings, Date.now(), uid('m'));
+        const made = meetingFromIntent(intent, state.meetings, Date.now(), uid('m'));
+        const { clash } = made;
+        // spoken meetings wait for the person to review them (exact day and time, the words heard)
+        const review = intent.source === 'voice' || intent.review;
+        const meeting = review ? { ...made.meeting, status: 'pending', heard: intent.text } : made.meeting;
         dispatch({ type: 'meeting', meeting });
-        openOrFocus('calendar', { focusDay: startOfDay(meeting.start) }, 'Calendar');
+        openOrFocus('calendar', { focusDay: startOfDay(meeting.start), review: review ? meeting.id : null }, 'Calendar');
+        if (review) {
+          const msg = `Review: "${meeting.title}" ${formatDay(meeting.start)} ${formatTime(meeting.start)} for ${meeting.minutes} min${clash.length ? ` — overlaps "${clash[0].title}"` : ''}. Say "approve meeting" or show a thumbs up.`;
+          say(msg, 'info');
+          return msg;
+        }
         const rep = meeting.every ? `, every ${meeting.every} × ${meeting.count} (one rule)` : '';
         const msg = `Scheduled "${meeting.title}" ${formatDay(meeting.start)} ${formatTime(meeting.start)} for ${meeting.minutes} min${rep}${clash.length ? ` — overlaps "${clash[0].title}"` : ''}`;
         say(msg, clash.length ? 'info' : 'success');
+        return msg;
+      }
+      case 'reschedule': {
+        // "make it 4 pm" / "move it to friday" after a meeting was set (NAHM working memory)
+        const q = (intent.title || '').toLowerCase();
+        const pool = [...state.meetings].reverse().filter((x) => !q || x.title.toLowerCase() === q);
+        const m = pool.find((x) => x.status === 'pending') || pool[0];
+        if (!m) {
+          say('No meeting to move yet.', 'info');
+          return 'not found';
+        }
+        const d = new Date(m.start);
+        const pad = (n) => String(n).padStart(2, '0');
+        const day = intent.day || { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` };
+        const time = intent.time || { h: d.getHours(), m: d.getMinutes() };
+        const made = meetingFromIntent({ intent: 'schedule', title: m.title, day, time, minutes: intent.minutes || m.minutes }, state.meetings.filter((x) => x.id !== m.id), Date.now(), m.id);
+        const moved = { ...m, start: made.meeting.start, minutes: made.meeting.minutes, ...(made.meeting.tz ? { tz: made.meeting.tz } : {}) };
+        if (intent.source === 'voice' && m.status === 'pending') moved.heard = `${m.heard || ''} → ${intent.text}`.trim();
+        dispatch({ type: 'meeting', meeting: moved });
+        openOrFocus('calendar', { focusDay: startOfDay(moved.start), review: moved.status === 'pending' ? moved.id : null }, 'Calendar');
+        const msg = `Moved "${m.title}" to ${formatDay(moved.start)} ${formatTime(moved.start)}${moved.status === 'pending' ? ' (still waiting for your approval)' : ''}`;
+        say(msg, 'success');
         return msg;
       }
       case 'unschedule': {
@@ -340,6 +435,7 @@ export function createExecutor(getState, dispatch) {
         return `pan ${intent.dir}`;
       }
       case 'undo':
+        if (lastBatch && Date.now() - lastBatch.at < 120000) return undoBatch();
         dispatch({ type: 'undo' });
         return 'undo';
       case 'redo':
@@ -406,8 +502,160 @@ export function createExecutor(getState, dispatch) {
         dispatch({ type: 'settings', settings: { handSens: intent.level } });
         return `hand sensitivity ${intent.level}`;
       case 'help':
-        openOrFocus('assistant', {}, 'Assistant');
+        openOrFocus('assistant', { tab: 'help' }, 'Assistant');
         return 'help';
+      case 'pack': {
+        const packs = { ...(state.settings.packs || {}) };
+        const offered = availablePacks().filter((p) => !p.always).map((p) => p.id);
+        if (intent.list) {
+          window.dispatchEvent(new CustomEvent('omni:packs'));
+          const on = offered.filter((id) => packs[id]).map((id) => PACK_BY_ID[id].label);
+          const msg = `Core is always on. ${on.length ? `On: ${on.join(', ')}.` : 'No packs on yet.'} Say "add office pack", "add ai pack", "add ar pack", "add assist pack", "add virtual pack" or "add identity pack".`;
+          say(msg, 'result');
+          return msg;
+        }
+        if (intent.all) {
+          for (const id of offered) packs[id] = true;
+          dispatch({ type: 'settings', settings: { packs } });
+          say('Every pack is on.', 'success');
+          return 'all packs on';
+        }
+        if (intent.none) {
+          const kept = packsInUse(state);
+          const next = Object.fromEntries(Object.keys(kept).map((k) => [k, true]));
+          dispatch({ type: 'settings', settings: { packs: next } });
+          const msg = Object.keys(kept).length ? `Minimal: core only, plus ${Object.keys(kept).map((k) => PACK_BY_ID[k].label).join(', ')} while their windows are open.` : 'Minimal: notepad, sticky notes, tasks and calendar.';
+          say(msg, 'success');
+          return msg;
+        }
+        const id = OPTIONAL_PACKS.includes(intent.id) ? intent.id : packFromWords(`${intent.name || ''} pack`) || packFromWords(intent.name);
+        if (!id) {
+          say(`No pack called "${intent.name}". Packs: ${OPTIONAL_PACKS.map((k) => PACK_BY_ID[k].label).join(', ')}.`, 'error');
+          return 'unknown pack';
+        }
+        if (intent.on) {
+          packs[id] = true;
+          dispatch({ type: 'settings', settings: { packs } });
+          const msg = `${PACK_BY_ID[id].label} on: ${Object.values(PACK_BY_ID[id].apps).map((a) => a.label).join(', ')}.`;
+          say(msg, 'success');
+          return msg;
+        }
+        if (packsInUse(state)[id]) {
+          const msg = `Close the ${PACK_BY_ID[id].label} windows first, then remove it.`;
+          say(msg, 'info');
+          return msg;
+        }
+        delete packs[id];
+        dispatch({ type: 'settings', settings: { packs } });
+        say(`${PACK_BY_ID[id].label} removed. Say "add ${id} pack" to bring it back.`, 'success');
+        return `${id} pack off`;
+      }
+      case 'actionmode':
+        dispatch({ type: 'settings', settings: { voiceAction: !!intent.on, ...(intent.on ? { voice: true } : {}) } });
+        say(intent.on ? 'Voice to action on: say whole sentences, I will do each part and write it in "Voice actions".' : 'Voice to action off.', 'success');
+        return intent.on ? 'action mode on' : 'action mode off';
+      case 'owneronly': {
+        const o = getOwner();
+        if (intent.on && !o.hand && !o.voice) {
+          openOrFocus('lifepass', { tab: 'owner' }, 'LifePass');
+          say('Register your hand and voice first (LifePass → Owner only).', 'info');
+          return 'enrol first';
+        }
+        dispatch({ type: 'settings', settings: { ownerOnly: !!intent.on } });
+        const msg = intent.on ? `Owner only: ${[o.hand && 'your hand', o.voice && 'your voice'].filter(Boolean).join(' and ')} drive the app; other hands and far voices are ignored.` : 'Owner only off: any hand and voice work.';
+        say(msg, 'success');
+        return msg;
+      }
+      case 'enroll':
+        openOrFocus('lifepass', { tab: intent.what === 'face' ? 'profile' : 'owner', enroll: intent.what, nonce: Math.random() }, 'LifePass');
+        return `enrol ${intent.what}`;
+      case 'lockapp':
+        window.dispatchEvent(new CustomEvent('omni:lock'));
+        return 'locking';
+      case 'vfeed':
+        openOrFocus('vlattice', { feed: intent.feed, nonce: Math.random() }, 'Virtual lattice');
+        return `feed ${intent.feed}`;
+      case 'companion': {
+        const c = state.settings.companion || {};
+        const next = intent.action === 'hide' ? { ...c, on: false } : { ...c, on: true, mode: intent.action === 'follow' ? 'follow' : intent.action === 'stay' ? 'stay' : c.mode || 'auto' };
+        dispatch({ type: 'settings', settings: { companion: next } });
+        window.dispatchEvent(new CustomEvent('omni:companion', { detail: { action: intent.action } }));
+        return `companion ${intent.action}`;
+      }
+      case 'tour':
+        window.dispatchEvent(new CustomEvent('omni:tour', { detail: { start: true } }));
+        return 'tour';
+      case 'learn':
+        openOrFocus('assistant', { tab: 'learn', topic: intent.topic || null, nonce: Math.random() }, 'Assistant');
+        return `learn ${intent.topic || ''}`.trim();
+      case 'mindgym':
+        openOrFocus('assistant', { tab: 'gym', nonce: Math.random() }, 'Assistant');
+        return 'mind gym';
+      case 'meetapprove':
+      case 'meetreject': {
+        const pending = state.meetings.filter((m) => m.status === 'pending');
+        if (!pending.length) {
+          say('No meeting is waiting for review.', 'info');
+          return 'nothing pending';
+        }
+        const pick = intent.all ? pending : intent.id ? pending.filter((m) => m.id === intent.id) : [pending[pending.length - 1]];
+        for (const m of pick) {
+          if (intent.intent === 'meetapprove') {
+            const { status, heard, ...rest } = m;
+            dispatch({ type: 'meeting', meeting: { ...rest, ...(intent.patch || {}), approved: Date.now() } });
+          } else dispatch({ type: 'unmeeting', id: m.id });
+        }
+        const msg = intent.intent === 'meetapprove' ? `Booked ${pick.map((m) => `"${m.title}" ${formatDay((intent.patch?.start ?? m.start))} ${formatTime(intent.patch?.start ?? m.start)}`).join(', ')}` : `Discarded ${pick.map((m) => `"${m.title}"`).join(', ')}`;
+        say(msg, 'success');
+        return msg;
+      }
+      case 'note': {
+        if (intent.kind === 'sticky') {
+          const n = state.windows.filter((w) => w.kind === 'sticky').length;
+          dispatch({ type: 'open', kind: 'sticky', props: { color: ['amber', 'cyan', 'violet', 'lime', 'rose'][n % 5], text: intent.content } });
+          say(`Sticky: ${intent.content}`, 'success');
+          return 'sticky added';
+        }
+        // write it in the notepad: the focused one, else the latest (not the voice log), else a new one
+        const focusNote = ctx.focus?.kind === 'note' && !ctx.focus.props.voiceLog ? ctx.focus : null;
+        const w = focusNote || [...state.windows].reverse().find((x) => x.kind === 'note' && !x.props.voiceLog && !x.boxed);
+        const line = `• ${intent.content}`;
+        if (w) {
+          dispatch({ type: 'props', id: w.id, props: { text: `${w.props.text || ''}${w.props.text ? '\n' : ''}${line}` } });
+          if (w.min) dispatch({ type: 'restore', id: w.id });
+          dispatch({ type: 'focus', id: w.id });
+        } else dispatch({ type: 'open', kind: 'note', props: { text: line }, title: 'Notepad' });
+        say(`Noted: ${intent.content}`, 'success');
+        return 'noted';
+      }
+      case 'time': {
+        const d = new Date();
+        const msg = intent.date ? d.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : `It is ${formatTime(d.getTime())}`;
+        say(msg, 'result');
+        return msg;
+      }
+      case 'timer': {
+        const ms = Math.max(1000, Math.round(intent.minutes * 60000));
+        const label = intent.label || 'Timer';
+        setTimeout(() => {
+          say(`⏰ ${label}: time is up`, 'success');
+          window.dispatchEvent(new CustomEvent('omni:speak', { detail: { text: `${label}. Time is up.` } }));
+          dispatch({ type: 'log', entry: { source: 'timer', text: label, intent: 'timer', result: 'done' } });
+        }, ms);
+        const msg = `Timer set: ${label}, ${ms >= 60000 ? `${+(ms / 60000).toFixed(1)} min` : `${Math.round(ms / 1000)} s`} (at ${formatTime(Date.now() + ms)})`;
+        say(msg, 'success');
+        return msg;
+      }
+      case 'taskdelete': {
+        const t = intent.index !== undefined ? state.tasks[intent.index] : state.tasks.find((x) => x.title.toLowerCase().includes(String(intent.match).toLowerCase()));
+        if (!t) {
+          say(`No task matches "${intent.match ?? intent.index + 1}".`, 'error');
+          return 'not found';
+        }
+        dispatch({ type: 'untask', id: t.id });
+        say(`Deleted task: ${t.title}`, 'success');
+        return `deleted ${t.title}`;
+      }
       case 'demo':
         return loadDemo();
       case 'virtual': {
@@ -474,21 +722,21 @@ export function createExecutor(getState, dispatch) {
       case 'export': {
         const f = intent.format;
         const focusKind = ctx.focus?.kind;
-        if (f === 'ics' || (!f && focusKind === 'calendar')) return say(`Exported ${exportCalendar(state.meetings)}`, 'success') || 'exported ics';
+        if (f === 'ics' || (!f && focusKind === 'calendar')) return say(`Exported ${(await exporters()).exportCalendar(state.meetings.filter((m) => m.status !== 'pending'))}`, 'success') || 'exported ics';
         if (f === 'docx' || (!f && TEXT_APPS.has(focusKind))) {
           const w = TEXT_APPS.has(focusKind) ? ctx.focus : state.windows.find((x) => TEXT_APPS.has(x.kind));
           if (!w) return say('Open Docs or Notepad first.', 'error') || 'nothing to export';
-          return say(`Exported ${exportDoc(w)}`, 'success') || 'exported docx';
+          return say(`Exported ${(await exporters()).exportDoc(w)}`, 'success') || 'exported docx';
         }
         if (f === 'pptx' || (!f && focusKind === 'slides')) {
           const w = focusKind === 'slides' ? ctx.focus : state.windows.find((x) => x.kind === 'slides');
           if (!w) return say('Open Slides first.', 'error') || 'nothing to export';
-          return say(`Exported ${exportSlides(w)}`, 'success') || 'exported pptx';
+          return say(`Exported ${(await exporters()).exportSlides(w)}`, 'success') || 'exported pptx';
         }
-        if (focusKind === 'tasks' && (!f || f === 'xlsx')) return say(`Exported ${exportTasks(state.tasks)}`, 'success') || 'exported tasks';
+        if (focusKind === 'tasks' && (!f || f === 'xlsx')) return say(`Exported ${(await exporters()).exportTasks(state.tasks)}`, 'success') || 'exported tasks';
         if (f === 'xlsx' || (!f && focusKind === 'sheet')) {
           const w = focusKind === 'sheet' ? ctx.focus : state.windows.find((x) => x.kind === 'sheet') || { title: ctx.ds?.name || 'Sheet', props: { datasetId: ctx.datasetId } };
-          return say(`Exported ${exportSheet(w, state)}`, 'success') || 'exported xlsx';
+          return say(`Exported ${(await exporters()).exportSheet(w, state)}`, 'success') || 'exported xlsx';
         }
         if (!ctx.datasetId) return 'nothing to export';
         if (f === 'csv') {
@@ -664,17 +912,80 @@ export function createExecutor(getState, dispatch) {
    * Parse and run. source: 'voice' | 'hands' | 'keyboard' | 'typed'. Voice may not move space
    * and hands may not ask questions: a crossed intent is refused with a hint (no overlap).
    */
-  async function runText(text, source = 'keyboard') {
+  // the suggestions on screen after a sentence Omni could not settle (NAHM), and how many in a row
+  let miss = { n: 0, at: 0, text: '', options: [] };
+  const clearMiss = () => {
+    if (!miss.options.length && !miss.n) return;
+    miss = { n: 0, at: 0, text: '', options: [] };
+    emit('omni:suggest', null);
+  };
+
+  /** Run suggestion i (0-2) of the last misunderstood sentence: by a click, or by "the second one". */
+  async function pickSuggestion(i, source = 'keyboard') {
+    const o = miss.options[i];
+    if (!o) return { result: 'no suggestion', refused: true };
+    if (!o.run) {
+      const msg = `Say it with the details, like "${o.example}".`;
+      say(msg, 'info');
+      return { result: msg, refused: true };
+    }
+    return runText(o.run.text || o.example, source, o.run);
+  }
+
+  async function runText(text, source = 'keyboard', forced = null) {
+    if (appLocked()) return { intent: { intent: 'none' }, result: 'locked', refused: true };
     const ctx = activeContext(getState());
-    const intent = parseCommand(text, { columns: ctx.columns });
+    const picked = !forced && miss.options.length && PICK.exec(String(text).trim().replace(/[.!?]+$/, ''));
+    if (picked) return pickSuggestion(PICK_N[picked[1].toLowerCase()], source);
+    let intent = forced || parseCommand(text, { columns: ctx.columns });
     const channel = source === 'typed' ? 'keyboard' : source;
     let result;
     try {
+      // the exact rules read most sentences; the rest go to the NAHM context engine (neural intent
+      // model + app context + working memory), which either reads them or asks which was meant
+      if (!concrete(intent)) {
+        const { m, engine } = await loadNahm();
+        const d = engine.decide(text, appContext(getState(), { columns: ctx.columns }));
+        if (d.source === 'clarify' || (d.source === 'model' && RISKY.has(d.intent.intent))) {
+          // not sure: show the 3 likeliest readings to pick from, or the person says it another
+          // way; after MAX_TRIES misses in a row, stop guessing and ask for simple phrases
+          engine.noteOutcome({ refused: true });
+          const n = Date.now() - miss.at < MISS_WINDOW ? miss.n + 1 : 1;
+          if (n > MAX_TRIES) {
+            // stop guessing: ask for short, plain-English phrases (with how they sound)
+            const near = engine.suggest(text, appContext(getState(), { columns: ctx.columns }), 2).map((o) => ({ say: o.example }));
+            result = "Sorry, I still didn't get that. Please use short, simple English phrases, like \"new note\" or \"open calendar\".";
+            miss = { n: 0, at: 0, text: '', options: [] };
+            emit('omni:suggest', null);
+            emit('omni:simple', { text, tries: n - 1, phrases: [...near, ...SIMPLE_PHRASES.filter((p) => !near.some((q) => q.say === p.say))].slice(0, 6) });
+            say(result, 'info');
+            emit('omni:speak', { text: result });
+            dispatch({ type: 'log', entry: { source, text, intent: 'simple', result, refused: true } });
+            return { intent: d.intent, result, refused: true, simple: true };
+          }
+          const options = engine.suggest(text, appContext(getState(), { columns: ctx.columns }), 3);
+          miss = { n, at: Date.now(), text, options, tries: [...(n > 1 ? miss.tries || [] : []), text] };
+          emit('omni:suggest', { text, options, attempt: n, max: MAX_TRIES });
+          const list = options.map((o, i) => `${i + 1}) "${o.label}"`).join(' ');
+          result = options.length ? `Did you mean ${list}? Pick one, or say it another way (try ${n} of ${MAX_TRIES}).` : `Didn't catch a command in "${text}".`;
+          say(result, 'info');
+          dispatch({ type: 'log', entry: { source, text, intent: 'clarify', result, refused: true } });
+          return { intent: d.intent, result, refused: true, clarify: options, attempt: n };
+        }
+        if (d.source !== 'rules' && concrete(d.intent)) intent = { ...d.intent, nahm: d.source };
+      }
       const locked = gate(intent, FEATURES);
       if (locked) {
         say(locked, 'info');
         dispatch({ type: 'log', entry: { source, text, intent: intent.intent, result: locked, refused: true } });
         return { intent, result: locked, refused: true };
+      }
+      const pk = intentPack(intent.intent);
+      if (pk && !packOn(getState().settings, pk)) {
+        result = `"${text}" is in the ${PACK_BY_ID[pk].label}. Say "add ${pk} pack" (or open it from the apps menu).`;
+        say(result, 'info');
+        dispatch({ type: 'log', entry: { source, text, intent: intent.intent, result, refused: true } });
+        return { intent, result, refused: true };
       }
       if (!allowedFor(intent.intent, channel) && !(channel === 'voice' && intent.intent === 'dictate')) {
         result = intentChannel(intent.intent) === 'hands' ? `"${text}" is a space action: use your hands (rail, pinch) or Ctrl+K.` : `"${text}" needs voice or Ctrl+K: hands move space, voice gives meaning.`;
@@ -682,7 +993,10 @@ export function createExecutor(getState, dispatch) {
         dispatch({ type: 'log', entry: { source, text, intent: intent.intent, result, refused: true } });
         return { intent, result, refused: true };
       }
-      result = await run(intent);
+      result = await run({ ...intent, source: channel });
+      if (concrete(intent)) clearMiss();
+      // working memory for follow-ups ("make it 4 pm", "do that again"); loads the small engine module, not the model
+      if (!intent.nahm && concrete(intent)) loadNahm().then(({ engine }) => engine.remember(intent), () => {});
     } catch (e) {
       console.error(e);
       result = `error: ${e.message}`;
@@ -692,11 +1006,79 @@ export function createExecutor(getState, dispatch) {
     return { intent, result };
   }
 
+  /**
+   * Voice to action: one spoken sentence becomes a batch of actions (parseActions), each gated
+   * like runText, all written to the "Voice actions" notepad. Returns {actions, results}.
+   * Cost: O(n) to parse the sentence, then one action each; the batch diff is O(w + m + t).
+   */
+  async function runActions(text, source = 'voice') {
+    const s0 = getState();
+    const ctx = activeContext(s0);
+    const actions = parseActions(text, { columns: ctx.columns });
+    if (actions.length <= 1 && (!actions.length || actions[0].intent.intent === 'dictate')) return runText(text, source);
+    const before = { w: new Set(s0.windows.map((w) => w.id)), m: new Set(s0.meetings.map((m) => m.id)), t: new Set(s0.tasks.map((t) => t.id)) };
+    const lines = [];
+    const results = [];
+    window.dispatchEvent(new CustomEvent('omni:work', { detail: { on: true, text } }));
+    for (const a of actions) {
+      const intent = { ...a.intent, text: a.clause };
+      const locked = gate(intent, FEATURES) || (intentPack(intent.intent) && !packOn(getState().settings, intentPack(intent.intent)) ? `needs the ${PACK_BY_ID[intentPack(intent.intent)].label}` : null) || (!allowedFor(intent.intent, 'voice') ? 'a hands action' : null);
+      let r;
+      if (locked) r = `skipped (${locked})`;
+      else {
+        try {
+          r = await run({ ...intent, source: 'voice' });
+        } catch (e) {
+          r = `error: ${e.message}`;
+        }
+      }
+      results.push(r);
+      lines.push(`${describeAction(a)}  →  ${String(r ?? '').slice(0, 140)}`);
+      dispatch({ type: 'log', entry: { source, text: a.clause, intent: intent.intent, result: String(r ?? ''), batch: true } });
+    }
+    const s1 = getState();
+    lastBatch = {
+      at: Date.now(),
+      windows: s1.windows.filter((w) => !before.w.has(w.id)).map((w) => w.id),
+      meetings: s1.meetings.filter((m) => !before.m.has(m.id)).map((m) => m.id),
+      tasks: s1.tasks.filter((t) => !before.t.has(t.id)).map((t) => t.id),
+    };
+    // the log notepad: one entry per sentence
+    const stamp = formatTime(Date.now());
+    const entry = `[${stamp}] "${text.trim()}"\n${lines.map((l) => `   ${l}`).join('\n')}`;
+    const log = s1.windows.find((w) => w.kind === 'note' && w.props.voiceLog);
+    if (log) dispatch({ type: 'props', id: log.id, props: { text: `${log.props.text || ''}${log.props.text ? '\n\n' : ''}${entry}` } });
+    else {
+      const id = uid('w');
+      dispatch({ type: 'open', id, kind: 'note', props: { voiceLog: true, text: entry }, title: 'Voice actions' });
+      lastBatch.windows.push(id);
+    }
+    window.dispatchEvent(new CustomEvent('omni:work', { detail: { on: false } }));
+    const msg = `Did ${actions.length} things: ${actions.map((a) => a.intent.intent).join(', ')}. Say "undo that" to take them back.`;
+    say(msg, 'success');
+    return { actions, results, result: msg };
+  }
+
+  function undoBatch() {
+    const b = lastBatch;
+    lastBatch = null;
+    if (!b) return 'nothing to undo';
+    for (const id of b.meetings) dispatch({ type: 'unmeeting', id });
+    for (const id of b.tasks) dispatch({ type: 'untask', id });
+    for (const id of b.windows) dispatch({ type: 'close', id });
+    const msg = `Took back the last batch (${b.meetings.length} meetings, ${b.tasks.length} tasks, ${b.windows.length} windows).`;
+    say(msg, 'success');
+    return msg;
+  }
+
+  /** What the microphone heard: a batch in voice-to-action mode, else one command. */
+  const runVoice = (text) => (getState().settings.voiceAction ? runActions(text, 'voice') : runText(text, 'voice'));
+
   /** Space actions from the hands rail (already hands-owned, no parsing). */
   const hand = (intent) => run(intent).then((result) => {
     dispatch({ type: 'log', entry: { source: 'hands', text: intent.label || intent.intent, intent: intent.intent, result: String(result ?? '') } });
     return result;
   });
 
-  return { run, runText, hand, loadDemo, centerWorld: () => viewCenter(getState()) };
+  return { run, runText, pickSuggestion, suggestions: () => miss, runActions, runVoice, undoBatch, hasBatch: () => !!lastBatch && Date.now() - lastBatch.at < 120000, hand, loadDemo, centerWorld: () => viewCenter(getState()) };
 }

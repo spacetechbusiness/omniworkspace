@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { open, run, say, state, settled } from './helpers.js';
 
-// The apps menu: one vertical list grouped by category (each group opens on its own), on the
+// The apps menu: one vertical list grouped by pack (each group opens on its own), on the
 // left, right, top or bottom, and never on top of the top bar, the hand rail or the orb.
 
 const box = (page, id) => page.getByTestId(id).boundingBox();
@@ -30,10 +30,10 @@ test('apps menu: a vertical list, groups open and close on their own', async ({ 
     expect(b[i].y).toBeGreaterThanOrEqual(b[i - 1].y + b[i - 1].height - 1);
     expect(Math.abs(b[i].x - b[0].x)).toBeLessThan(2);
   }
-  // close Office alone: Create stays open; the choice is remembered
+  // close the Office pack's group alone: Core stays open; the choice is remembered
   await page.getByTestId('dock-toggle-office').click();
   await expect(page.getByTestId('dock-doc')).toHaveCount(0);
-  await expect(page.getByTestId('dock-whiteboard')).toBeVisible();
+  await expect(page.getByTestId('dock-note')).toBeVisible();
   expect((await state(page)).settings.dockGroups.office).toBe(false);
   await page.getByTestId('dock-toggle-office').click();
   await page.getByTestId('dock-doc').click();
@@ -41,6 +41,7 @@ test('apps menu: a vertical list, groups open and close on their own', async ({ 
 });
 
 test('apps menu: left, right, top or bottom; nothing overlaps the top bar, hand rail or orb', async ({ page, isMobile }) => {
+  test.setTimeout(150_000); // four sides, each measured after its slide-in
   await open(page);
   await run(page, 'hands on');
   await expect(page.getByTestId('hand-rail')).toBeVisible();

@@ -2,15 +2,7 @@ import { useEffect, useState } from 'react';
 import { breakDue } from '@omni/hands-voice';
 import { useStore, APP_META } from '../state/store.jsx';
 import { EDITIONS, FEATURES, hasApp, unlockedIn } from '../features.js';
-
-const GROUPS = [
-  ['office', 'Office'],
-  ['create', 'Create'],
-  ['data', 'Data'],
-  ['ai', 'AI'],
-  ['help', 'Help'],
-];
-const ORDER = Object.keys(APP_META);
+import { PACKS, packOn } from '../packs/index.js';
 export const DOCK_SIDES = ['left', 'right', 'top', 'bottom'];
 const SIDES = [
   ['left', '◧', 'left'],
@@ -81,23 +73,24 @@ export function Orb({ executor }) {
           </span>
         </div>
         <div className="dock-body">
-          {GROUPS.map(([g, label]) => {
-            const kinds = ORDER.filter((k) => APP_META[k].group === g);
+          {PACKS.filter((p) => packOn(state.settings, p.id)).map((p, gi) => {
+            const g = p.id;
+            const kinds = Object.keys(p.apps);
             const shown = groupOpen(g);
             return (
-              <section key={g} className={`dock-group${shown ? ' open' : ''}`} data-testid={`dock-group-${g}`}>
-                <button className="dock-group-head" data-testid={`dock-toggle-${g}`} data-air aria-expanded={shown} onClick={() => toggleGroup(g)} tabIndex={open ? 0 : -1}>
+              <section key={g} className={`dock-group${shown ? ' open' : ''}`} data-testid={`dock-group-${g}`} style={{ '--i': gi }}>
+                <button className="dock-group-head" data-testid={`dock-toggle-${g}`} data-air aria-expanded={shown} onClick={() => toggleGroup(g)} tabIndex={open ? 0 : -1} title={p.blurb}>
                   <span className="chev" aria-hidden>{shown ? '▾' : '▸'}</span>
-                  <span>{label}</span>
+                  <span>{p.always ? 'Core' : p.label.replace(/ pack$/, '')}</span>
                   <span className="muted small">{kinds.length}</span>
                 </button>
                 {shown && (
                   <ul className="dock-list">
-                    {kinds.map((k) =>
+                    {kinds.map((k, i) =>
                       hasApp(k) ? (
-                        <li key={k}>
+                        <li key={k} style={{ '--i': i }}>
                           <button className="dock-app" data-testid={`dock-${k}`} data-air onClick={() => launch(k)} tabIndex={open ? 0 : -1}>
-                            <span className={`win-icon g-${g}`}>{APP_META[k].icon}</span>
+                            <span className={`win-icon g-${APP_META[k].group}`}>{APP_META[k].icon}</span>
                             <span>{APP_META[k].label}</span>
                           </button>
                         </li>
@@ -116,8 +109,20 @@ export function Orb({ executor }) {
               </section>
             );
           })}
+          {PACKS.some((p) => !packOn(state.settings, p.id)) && (
+            <section className="dock-add" data-testid="dock-add">
+              <p className="muted small">Add a pack when you need it:</p>
+              {PACKS.filter((p) => !packOn(state.settings, p.id)).map((p) => (
+                <button key={p.id} className="dock-app add" data-testid={`pack-add-${p.id}`} data-air title={p.blurb} tabIndex={open ? 0 : -1} onClick={() => executor.run({ intent: 'pack', id: p.id, on: true })}>
+                  <span className="win-icon">＋</span>
+                  <span>{p.label}</span>
+                </button>
+              ))}
+            </section>
+          )}
         </div>
         <div className="dock-foot">
+          <button className="tool" onClick={() => window.dispatchEvent(new CustomEvent('omni:packs'))} data-testid="dock-packs">Packs…</button>
           <button className="tool" onClick={() => dispatch({ type: 'minimize', all: true })} data-testid="dock-min-all">Fold all windows</button>
           <button className="tool" disabled={!minimized} onClick={() => dispatch({ type: 'restore', all: true })} data-testid="dock-restore-all">Restore {minimized || ''}</button>
           {FEATURES !== EDITIONS.server && <p className="muted small">⬢ locked apps open in a bigger edition.</p>}

@@ -53,6 +53,9 @@ test('calendar: schedule by voice, recurring rule, free slot, .ics export', asyn
   await say(page, 'schedule standup every weekday at 9 for 15 minutes');
   const s = await state(page);
   expect(s.meetings.length).toBe(2);
+  // spoken meetings wait for review; only approved ones are exported
+  expect(s.meetings.every((m) => m.status === 'pending')).toBe(true);
+  await say(page, 'approve all meetings');
   const { bytes } = await download(page, () => say(page, 'export calendar'));
   const ics = bytes.toString();
   expect(ics).toMatch(/^BEGIN:VCALENDAR\r\n/);

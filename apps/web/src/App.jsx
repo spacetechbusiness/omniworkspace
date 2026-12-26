@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useStore } from './state/store.jsx';
-import { createExecutor } from './commands/execute.js';
+import { useStore, restoreSaved, savedText } from './state/store.jsx';
+import { appLocked, setAppLocked, onLockChange, vaultSetUp, loadVault } from './security/lockstate.js';
+import { createExecutor, warmNahm } from './commands/execute.js';
 import { Board } from './board/Board.jsx';
 import { FullscreenView } from './board/Window.jsx';
 import { StackView } from './board/StackView.jsx';
@@ -11,9 +12,13 @@ import { Orb } from './shell/Orb.jsx';
 import { HandRail } from './shell/HandRail.jsx';
 import { Toasts } from './shell/Toasts.jsx';
 import { CommandPalette } from './shell/CommandPalette.jsx';
-import { VoiceController } from './input/VoiceController.jsx';
+import { VoiceController, ear, hearSentence } from './input/VoiceController.jsx';
 import { SnapController } from './input/SnapController.jsx';
-import { TwinRunner, presence } from './twin/TwinRunner.jsx';
+import { packOn } from './packs/index.js';
+import { PacksDialog } from './shell/PacksDialog.jsx';
+import { Suggest } from './shell/Suggest.jsx';
+import { getOwner, loadSealedOwner } from './security/owner.js'; // already in the main chunk (executor, hands)
+import { Tour } from './shell/Tour.jsx';
 import { parseOmniws } from './lib/omniws.js';
 import { hydrateDatasets } from './state/datasets.js';
 import { api, apiBase, warmApi } from './lib/api.js';
@@ -22,6 +27,11 @@ import { isShareFragment, decodeFragment, saveShareBackup } from './lib/sharelin
 
 const HandsController = lazy(() => import('./input/HandsController.jsx').then((m) => ({ default: m.HandsController })));
 const ShareDialog = lazy(() => import('./shell/ShareDialog.jsx').then((m) => ({ default: m.ShareDialog })));
+// pack parts that run outside a window load only when their pack is on
+const loadTwin = () => import('./packs/omni_assist_pack/TwinRunner.jsx');
+const TwinRunner = lazy(() => loadTwin().then((m) => ({ default: m.TwinRunner })));
+const LockScreen = lazy(() => import('./packs/omni_identity_pack/LockScreen.jsx').then((m) => ({ default: m.LockScreen })));
+const Companion = lazy(() => import('./packs/omni_ar_pack/Companion.jsx').then((m) => ({ default: m.Companion })));
 
 export function App() {
   const { state, dispatch, getState } = useStore();
@@ -31,6 +41,73 @@ export function App() {
   const [palette, setPalette] = useState(false);
   const fileRef = useRef(null);
   const { theme, launched, hands, snap } = state.settings;
+  const [locked, setLocked] = useState(appLocked);
+
+  // the one-person lock: locked at start when set up; "lock the app" seals and locks again
+  useEffect(() => onLockChange(setLocked), []);
+  useEffect(() => {
+    const onLock = async () => {
+      if (!vaultSetUp()) {
+        executor.run({ intent: 'open', kind: 'lifepass' }).then(() => {
+          const w = ref.current.windows.find((x) => x.kind === 'lifepass');
+          if (w) dispatch({ type: 'props', id: w.id, props: { tab: 'lock' } });
+        });
+        dispatch({ type: 'toast', kind: 'info', text: 'Set up the one-person lock first (LifePass → Lock).' });
+        return;
+      }
+      const v = await loadVault();
+      if (v.isUnlocked()) await v.sealWorkspace(savedText(ref.current)).catch(() => {});
+      v.lock();
+      setAppLocked(true);
+    };
+    const onSetup = async () => {
+      const v = await loadVault();
+      await v.sealWorkspace(savedText(ref.current)).catch(() => {});
+      await v.sealOwner(getOwner()).catch(() => {});
+      loadSealedOwner(getOwner()); // profiles now live only in the vault
+      setAppLocked(false);
+    };
+    const onDisabled = (e) => {
+      try {
+        if (e.detail?.workspace) localStorage.setItem('omni.workspace.v1', e.detail.workspace);
+      } catch {}
+      setAppLocked(false);
+    };
+    window.addEventListener('omni:lock', onLock);
+    window.addEventListener('omni:vault-setup', onSetup);
+    window.addEventListener('omni:vault-disabled', onDisabled);
+    return () => {
+      window.removeEventListener('omni:lock', onLock);
+      window.removeEventListener('omni:vault-setup', onSetup);
+      window.removeEventListener('omni:vault-disabled', onDisabled);
+    };
+  }, [executor, dispatch]);
+  const unlocked = ({ workspace }) => {
+    if (workspace) {
+      try {
+        dispatch({ type: 'hydrate', state: restoreSaved(JSON.parse(workspace)) });
+      } catch (e) {
+        console.warn('could not open the sealed workspace', e);
+      }
+    }
+    setAppLocked(false);
+  };
+
+  // a LifePass link (#lp=…): open it in LifePass, which asks for its passphrase
+  useEffect(() => {
+    if (!launched || !location.hash.startsWith('#lp=')) return;
+    const open = location.hash;
+    history.replaceState(null, '', location.pathname + location.search);
+    executor.run({ intent: 'open', kind: 'lifepass' }).then(() => {
+      const w = ref.current.windows.find((x) => x.kind === 'lifepass');
+      if (w) dispatch({ type: 'props', id: w.id, props: { tab: 'profile', open } });
+    });
+  }, [launched, executor, dispatch]);
+
+  // NAHM: train the intent model when the browser is idle after launch (no pause on the first unusual sentence)
+  useEffect(() => {
+    if (launched) warmNahm();
+  }, [launched]);
 
   // theme + edition + device classes on <html>
   useEffect(() => {
@@ -129,17 +206,23 @@ export function App() {
   useEffect(() => {
     window.__omni = {
       run: (text, source = 'keyboard') => executor.runText(text, source),
-      say: (text) => executor.runText(text, 'voice'),
+      // voice as the microphone would hear it; opts.voice = 'owner' | 'other' | 'far' (with ?fakevoice)
+      say: (text, opts = {}) => {
+        if (opts.voice) ear.speak(opts.voice);
+        return hearSentence(executor, getState, dispatch, text);
+      },
+      ear,
       snap: () => executor.run({ intent: 'dock', toggle: true }),
       state: () => ref.current,
       dispatch,
-      presence: (v) => {
-        presence.force = v; // 'here' | 'away' | null
-      },
+      presence: (v) =>
+        loadTwin().then((m) => {
+          m.presence.force = v; // 'here' | 'away' | null
+        }),
       edition: EDITION,
       executor,
     };
-  }, [executor, dispatch]);
+  }, [executor, dispatch, getState]);
 
   const stacked = state.settings.layout === 'stack';
   return (
@@ -152,6 +235,7 @@ export function App() {
           {stacked ? <StackView executor={executor} /> : <Board executor={executor} />}
           {hands && FEATURES.hands && <HandRail executor={executor} />}
           <Orb executor={executor} />
+          <Suggest executor={executor} />
           <FullscreenView executor={executor} />
         </div>
       )}
@@ -162,11 +246,27 @@ export function App() {
       )}
       <VoiceController executor={executor} />
       {snap && <SnapController executor={executor} />}
-      <TwinRunner executor={executor} />
+      {packOn(state.settings, 'assist') && (
+        <Suspense fallback={null}>
+          <TwinRunner executor={executor} />
+        </Suspense>
+      )}
+      {launched && packOn(state.settings, 'ar') && state.settings.companion?.on && (
+        <Suspense fallback={null}>
+          <Companion />
+        </Suspense>
+      )}
+      <PacksDialog executor={executor} />
+      <Tour />
       {palette && <CommandPalette executor={executor} onClose={() => setPalette(false)} />}
       {share && (
         <Suspense fallback={null}>
           <ShareDialog {...share} onClose={() => setShare(null)} />
+        </Suspense>
+      )}
+      {locked && (
+        <Suspense fallback={<div className="lockscreen-wait" />}>
+          <LockScreen onUnlock={unlocked} />
         </Suspense>
       )}
       <Toasts />

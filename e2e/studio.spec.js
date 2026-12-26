@@ -64,8 +64,8 @@ test('stack view: apps in one vertical, full-width column by category; fewer ico
   await expect(page.getByTestId('stack-section-create')).toBeVisible();
   // full width: the stacked window spans the screen
   const vw = page.viewportSize().width;
-  const box = await page.getByTestId('window-doc').boundingBox();
-  expect(box.width).toBeGreaterThan(vw - 40);
+  // (measured once the window has finished materialising in)
+  await expect.poll(async () => (await page.getByTestId('window-doc').boundingBox()).width).toBeGreaterThan(vw - 40);
   // the lean top bar: snap and palette move into the menu
   await expect(page.getByTestId('toggle-snap')).toHaveCount(0);
   await expect(page.getByTestId('open-palette')).toHaveCount(0);

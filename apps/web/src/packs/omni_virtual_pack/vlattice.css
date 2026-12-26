@@ -1,0 +1,137 @@
+/* omni_virtual_pack: the virtual omni lattice */
+.vlattice {
+  --vl-bg: #070b16;
+  --vl-gold: #c98500;
+  --vl-teal: #6fe3d3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  overflow: auto;
+  background: linear-gradient(180deg, rgba(7, 11, 22, 0.55), rgba(7, 11, 22, 0.25));
+}
+.vl-steps {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex-wrap: wrap;
+}
+.vl-steps li {
+  flex: 1 1 180px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+  opacity: 0.55;
+  transition: opacity 0.4s, border-color 0.4s;
+}
+.vl-steps li.on {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--vl-gold) 60%, transparent);
+}
+.vl-steps b {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: var(--vl-gold);
+  color: var(--vl-bg);
+  font-size: 11px;
+}
+.vl-steps span {
+  display: block;
+}
+.vl-feeds,
+.vl-ctl,
+.vl-slices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.vl-feeds .chip.on,
+.vl-slices .chip.on {
+  border-color: var(--vl-teal);
+  color: var(--vl-teal);
+}
+.vl-note {
+  min-width: 120px;
+}
+.vl-grid {
+  width: 100%;
+  height: 210px;
+  min-height: 160px;
+  border-radius: 8px;
+  background: var(--vl-bg);
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+.vl-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+.vl-panels section {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+}
+.vl-panels h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--vl-gold);
+}
+.vl-panels dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+.vl-panels dt {
+  color: var(--muted);
+}
+.vl-panels dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.vl-check {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.vl-check.ok {
+  color: var(--vl-teal);
+}
+.vl-bar {
+  display: grid;
+  grid-template-columns: 96px 1fr auto;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+}
+.vl-fill {
+  height: 8px;
+  border-radius: 4px;
+  transition: width 0.3s;
+}
+.vl-fill.gold {
+  background: var(--vl-gold);
+}
+.vl-fill.teal {
+  background: var(--vl-teal);
+}
+.vl-fill.muted {
+  background: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-steps li,
+  .vl-fill {
+    transition: none;
+  }
+}

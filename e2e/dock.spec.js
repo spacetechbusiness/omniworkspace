@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { open, run, say, state } from './helpers.js';
+import { open, run, say, state, settled } from './helpers.js';
 
 // The apps menu: one vertical list grouped by category (each group opens on its own), on the
 // left, right, top or bottom, and never on top of the top bar, the hand rail or the orb.
@@ -8,6 +8,7 @@ const box = (page, id) => page.getByTestId(id).boundingBox();
 const overlap = (a, b) => a && b && a.x < b.x + b.width - 1 && b.x < a.x + a.width - 1 && a.y < b.y + b.height - 1 && b.y < a.y + a.height - 1;
 
 async function expectApart(page, ids) {
+  await settled(page);
   const boxes = await Promise.all(ids.map((id) => box(page, id)));
   for (let i = 0; i < ids.length; i++) {
     expect(boxes[i], `${ids[i]} on screen`).toBeTruthy();
@@ -20,6 +21,7 @@ test('apps menu: a vertical list, groups open and close on their own', async ({ 
   await page.getByTestId('orb').click();
   const dock = page.getByTestId('dock');
   await expect(dock).toHaveClass(/open/);
+  await settled(page); // measure after the menu has slid in
   // one app per row: every Office app sits below the previous one, same left edge
   const rows = await page.getByTestId('dock-group-office').locator('.dock-app').all();
   expect(rows.length).toBeGreaterThan(3);

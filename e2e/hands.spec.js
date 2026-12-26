@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { open, run, say, state, hands, hold } from './helpers.js';
+import { open, run, say, state, hands, hold, settled } from './helpers.js';
 
 test.beforeEach(async ({ page }) => {
   await open(page);
@@ -103,6 +103,7 @@ test('select mode: pinch a notepad or a document anywhere on its page and drag-d
 test('sensitivity: travelling over the dock opens nothing; resting on one app opens it exactly once', async ({ page }) => {
   await run(page, 'show apps');
   await expect(page.getByTestId('dock')).toHaveClass(/open/);
+  await settled(page);
   // only tiles fully on screen: on a phone the dock scrolls, and a sweep past the screen edge
   // would pin the cursor there (a hand parked at the edge is a hand at rest)
   const vp = page.viewportSize();

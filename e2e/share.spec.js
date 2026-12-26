@@ -20,7 +20,7 @@ test('share: lifetime link with a QR code opens the same board in another browse
   await say(page, 'new sticky note');
   await page.getByTestId('window-sticky').locator('textarea').fill('Rendezvous at the north dock');
   await say(page, 'add task pack the gear');
-  await page.waitForTimeout(300);
+  await expect.poll(async () => (await state(page)).windows.map((w) => `${w.kind}:${w.props?.text || ''}`).sort()).toEqual(['sticky:Rendezvous at the north dock', 'tasks:']);
   const hash = await shareLink(page);
   // a real, scannable QR code (version 1–40)
   const version = Number(await page.getByTestId('share-qr').getAttribute('data-version'));
@@ -30,10 +30,14 @@ test('share: lifetime link with a QR code opens the same board in another browse
   await page.getByTestId('share-close').click();
   await expect(page.getByTestId('share-dialog')).toHaveCount(0);
 
-  const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  // the other browser is the same kind of device (phone, iPad or desktop)
+  const { defaultBrowserType, ...device } = test.info().project.use;
+  const ctx = await browser.newContext(device);
   const p2 = await ctx.newPage();
   await p2.goto(`/?nosw&fakehands${hash}`);
   await p2.getByTestId('punch-it').click();
+  // first the board itself (what the link carried), then what is on screen
+  await expect.poll(async () => (await state(p2)).windows.map((w) => `${w.kind}:${w.props?.text || ''}`).sort(), { timeout: 10000 }).toEqual(['sticky:Rendezvous at the north dock', 'tasks:']);
   await expect(p2.getByTestId('window-sticky').locator('textarea')).toHaveValue('Rendezvous at the north dock');
   expect((await state(p2)).tasks.map((t) => t.title)).toContain('pack the gear');
   // the board now lives in that browser: the link is gone from the address bar

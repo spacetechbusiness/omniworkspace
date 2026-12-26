@@ -57,3 +57,8 @@ export async function hands(page, frames) {
 }
 
 export const hold = (pose, x, y, n) => Array.from({ length: n }, () => ({ pose, x, y }));
+
+/** Wait until no CSS transition or animation is still moving (e.g. the apps menu sliding in). */
+export async function settled(page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming?.().iterations === Infinity), null, { timeout: 5000 });
+}

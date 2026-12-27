@@ -69,7 +69,7 @@ export function AssistantApp({ win, executor }) {
               ))}
             </tbody>
           </table>
-          <p className="muted small">Hands own space ({[...HAND_INTENTS].join(', ')}); voice owns meaning. Held signs are shortcuts; with owner only on, only your registered hand is seen.</p>
+          <p className="muted small">Hands own space ({[...HAND_INTENTS].join(', ')}); voice owns meaning. Held signs are shortcuts.</p>
         </>
       )}
       {tab === 'gym' && <MindGym />}

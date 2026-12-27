@@ -61,6 +61,7 @@ Inside `apps/web/src/packs/`: `core` (notepad, sticky, tasks, calendar), `omni_o
 
 | Document | What it covers |
 |---|---|
+| [docs/features.md](docs/features.md) | every feature, down to the small details: phrases, gestures, buttons, limits, per edition and pack (kept up to date with each change) |
 | [docs/purpose.md](docs/purpose.md) | why the product, each app and each feature exist, and their context |
 | [docs/architecture.md](docs/architecture.md) | block, component, class, sequence and deployment diagrams |
 | [docs/design-hld.md](docs/design-hld.md) / [docs/design-lld.md](docs/design-lld.md) | high-level and low-level design |

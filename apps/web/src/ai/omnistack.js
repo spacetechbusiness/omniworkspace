@@ -34,12 +34,15 @@ export function omnistackReady(settings) {
 }
 
 export function connection(settings) {
-  return { base: apiBase(settings), url: getKey('omnistackUrl'), key: getKey('omnistack') };
+  return { base: apiBase(settings), url: getKey('omnistackUrl'), key: getKey('omnistack'), token: getKey('omniToken') };
 }
 
 function headers(c, json = true) {
   const h = {};
   if (json) h['content-type'] = 'application/json';
+  // the sealed Omni token (Key setup) carries the Kaggle key + Omnistack connection; a URL or key
+  // typed here as well wins over the one inside it
+  if (c.token) h.authorization = `Bearer ${c.token}`;
   if (c.url) h['x-omnistack-url'] = c.url;
   if (c.key) h['x-omnistack-key'] = c.key;
   return h;

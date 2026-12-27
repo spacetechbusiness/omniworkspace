@@ -13,6 +13,10 @@ import { webSearch, webRead, discover, discoverQuery, candidateKey, connectorFro
 
 export { connectorFrom };
 import { readManual, callUtcp } from './utcp.js';
+import { capabilitySummary, appGuide, needsPerson, DESTRUCTIVE, AUTONOMY_NOTE } from './manual.js';
+
+export { needsPerson, DESTRUCTIVE };
+
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const str = (description) => ({ type: 'string', description });
@@ -91,6 +95,13 @@ export function webTools({ getState, dispatch }) {
 export function workspaceTools({ getState, dispatch, executor }) {
   const say = (text) => text;
   return [
+    {
+      group: 'workspace',
+      name: 'app_guide',
+      description: 'How to do anything in this app: give a feature id or a word ("calendar", "sign talk", "omnistack", "gestures", "voice") and get its steps, the exact phrases to say and the hand gestures. Call it with "" for the list of features. Built from the app itself, so it is always current.',
+      schema: obj({ topic: str('A feature id or word; "" for the index') }, ['topic']),
+      run: async ({ topic }) => appGuide(topic),
+    },
     {
       group: 'workspace',
       name: 'get_workspace',
@@ -240,8 +251,12 @@ Use the tools to look before you act (get_workspace), then act with the fewest s
  * wants from it each time (intent) and what a finished job looks like (outcome). The model is told
  * to check its answer against the outcome before it stops.
  */
-export function componentSystem(comp = {}) {
+export function componentSystem(comp = {}, { tools = [], autonomous = false } = {}) {
   const parts = [comp.system || DEFAULT_SYSTEM];
+  // the app's own manual, built from the lessons and command list each time: every agent knows
+  // every feature, voice phrase and gesture without being told
+  parts.push(capabilitySummary({ tools }));
+  if (autonomous) parts.push(AUTONOMY_NOTE);
   const brief = [
     comp.purpose && `Purpose (why you exist): ${comp.purpose.trim()}`,
     comp.intent && `Intent (what the user wants from you): ${comp.intent.trim()}`,

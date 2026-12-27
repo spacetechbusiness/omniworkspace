@@ -745,7 +745,9 @@ Every AI answer comes from **Omnistack**, your own model on Kaggle, through the 
 
 ### Omnistack connection
 
-- **AI Studio → Omnistack**: the tunnel URL that notebook `omnistack-2-rest-api` prints, and an `omni_…` API key. "Save", "Test" (shows the model's health and queue), a tier picker (auto, light, medium, high, best).
+- **AI Studio → Omnistack → Key setup** (in this order): **1 · Kaggle key** (username + API token, or a whole kaggle.json; "Check & save" lists your Omnistack notebooks), **2 · Omnistack keys** ("Find URL on Kaggle" reads the notebook's latest output; or paste the URL; an `omni_…` key, or "Generate key" with the admin key, which is used once and never kept), **3 · Save as a secret token** (name, valid 1 / 7 / 30 / 90 / 365 days, "Generate & save token": an `omt1.…` token, shown once with Copy, then "Holds: …" masked and **Revoke**).
+- **Auto setup: generate & save all keys**: one click does steps 1 to 3 (`POST /api/keys/auto`) and shows each step ✓ / ✗. Everything is saved in this browser, and every Omnistack and Kaggle call then sends the token. When Kaggle restarts the notebook and the tunnel URL changes, the server finds the new one through the Kaggle key and retries by itself.
+- Below it, the connection in this browser: the tunnel URL and an `omni_…` key typed by hand. "Save", "Test" (shows the model's health and queue), a tier picker (auto, light, medium, high, best).
 - Leave both empty when the API server has its own `OMNISTACK_URL` / `OMNISTACK_KEY`.
 - The URL and key stay in this browser ("remember on this device", or this tab only), shown masked, and are never in workspaces, .omniws files, cloud saves or share links.
 - Credits per answer: text 1, audio 2, image 5, video 20. A busy model returns a job; the app shows "thinking" and checks again until it is done (up to 10 minutes).
@@ -813,6 +815,10 @@ Every AI answer comes from **Omnistack**, your own model on Kaggle, through the 
 **"AI components"**
 
 - Build your own AI window: icon, name, **Purpose**, **Intent**, **Outcome** (it checks itself against the outcome), instructions, tool groups (workspace, data, office, planner, mcp, web), "ask before changes".
+- **Fully autonomous agents** checkbox (also "Autonomous" in AI chat; voice: "autonomous mode on" / "autonomous mode off" / "agents ask first"): agents carry whole jobs through without asking, up to 16 steps; deleting, removing, resetting, rejecting, revoking and new connectors still ask.
+- Every agent knows every feature, voice phrase and hand gesture: its instructions are built from the app's own lessons each run, and the read-only tool `app_guide` gives any feature's full steps. See [agents-connectors.md](agents-connectors.md#what-the-agents-know).
+
+**"REST API"**: every Omni API route (Omnistack and key setup), ready to send, with the answer (status, time, JSON, media players) and the same request as curl, PowerShell or fetch; copied snippets hold `$OMNI_TOKEN`, `$OMNISTACK_KEY` and the like, never your keys. Voice: "omnistack api". Reference: [omnistack-api.md](omnistack-api.md).
 - Start from "New component" or a template:
 
   | Template | Icon | Tool groups | Asks before changes |

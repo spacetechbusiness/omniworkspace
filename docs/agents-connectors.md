@@ -31,9 +31,48 @@ Components (AI Studio → Components) choose the tool groups an agent may use: `
 `office`, `planner`, `mcp`, `web`. Templates include **Ship computer** (everything, web included)
 and **Researcher** (web tools, no board changes).
 
+### What the agents know
+
+Every agent knows the whole app without being taught. Its instructions are built each time from
+the app's own guide (`apps/web/src/ai/manual.js`):
+
+- one line per feature (the Assistant's lessons): what it is, what to say, what to show with the hands;
+- every hand gesture and what it does;
+- the agent's own tools.
+
+The read-only tool **`app_guide`** gives the full steps of one feature ("calendar", "sign talk",
+"omnistack"), every voice command ("voice") or every gesture ("gestures"). A feature added to the
+lessons, or a phrase added to the command list, is known to every agent on its next run. And because
+an agent acts through `run_command`, it can do anything a person can say or type.
+
+### Fully autonomous agents
+
+| | Asks before | Turn it on |
+|---|---|---|
+| **Ask** (default) | every change | |
+| **Autonomous** | only deleting, removing, resetting, rejecting or revoking, and connecting a new MCP / UTCP server | say **"autonomous mode on"** (or "fully autonomous", "autopilot", "let the agents work on their own"); or tick **Autonomous** in AI chat, or in AI Studio → AI components |
+
+In autonomous mode an agent plans the whole job, carries it out step by step (up to 16 steps instead
+of 8), checks the board after each change, and stops when the outcome is met. Say **"autonomous mode
+off"** or "agents ask first" to go back; **Stop** in AI chat stops it at once. A component with "ask
+before changes" turned off is autonomous too, and it now also asks before deleting. The digital twin's
+**auto** mode uses the same instructions.
+
+### Voice and hands drive the AI
+
+| You | The AI |
+|---|---|
+| Say "ask ai …", "computer, …", "hey omni …" | AI chat opens with your request; the agents run it |
+| Say "voice mode" | a spoken conversation; answers in text, speech, pictures, video |
+| Say "what am I looking at", "read this" | Live view: Omnistack looks through the camera |
+| Hold 🤙 (thumb + little finger) | listen once, then speak your request |
+| Sign talk: hand signs | become messages, and create / update / delete actions |
+| Clap two open hands | voice to action on / off (sentences the rules can't read go to Omnistack) |
+
 Code: `apps/web/src/ai/agent.js` (the loop, parallel calls, consent), `apps/web/src/ai/team.js`
-(planning and the team), `apps/web/src/ai/tools.js` (the tools), `AIChatApp.jsx` (fast path,
-consent card).
+(planning and the team), `apps/web/src/ai/tools.js` (the tools), `apps/web/src/ai/manual.js`
+(what the agents know, which calls wait for the person), `AIChatApp.jsx` (fast path, consent
+card, autonomy).
 
 ---
 

@@ -156,3 +156,18 @@ test('live view, looking and glasses mode by voice', () => {
   assert.deepEqual([parseCommand('exit glasses mode').intent, parseCommand('exit glasses mode').on], ['hud', false]);
   assert.ok(allowedFor('hud', 'voice') && allowedFor('hud', 'hands'));
 });
+
+test('the Omnistack REST API console opens by voice', () => {
+  for (const t of ['omnistack api', 'open the api console', 'test the omnistack api', 'rest api', 'open api tester']) {
+    const r = parseCommand(t);
+    assert.equal(r.intent, 'open', t);
+    assert.equal(r.kind, 'aistudio', t);
+    assert.equal(r.tab, 'api', t);
+  }
+  assert.equal(parseCommand('open ai studio').tab, undefined);
+});
+
+test('voice: autonomous agents on and off', () => {
+  for (const s of ['autonomous mode on', 'turn on autonomous mode', 'fully autonomous', 'autopilot', 'let the agents work on their own']) assert.deepEqual([parseCommand(s).intent, parseCommand(s).on], ['aiautonomy', true], s);
+  for (const s of ['autonomous mode off', 'turn off autopilot', 'stop autonomous mode', 'agents ask first']) assert.deepEqual([parseCommand(s).intent, parseCommand(s).on], ['aiautonomy', false], s);
+});

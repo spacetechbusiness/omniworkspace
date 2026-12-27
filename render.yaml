@@ -44,6 +44,22 @@ services:
         value: "true"
       - key: DATA_DIR
         value: ./data
+      # Omni tokens (omt1.…, made in AI Studio → Omnistack → Key setup) are sealed with this secret:
+      # Render makes a random one, so tokens keep working across restarts and deploys. Changing it
+      # revokes every token at once.
+      - key: OMNI_TOKEN_SECRET
+        generateValue: true
+      # The server admin's own token: mints "server" tokens (to use this server's OMNISTACK_URL/KEY)
+      # and revokes any token by id. Read it in the Render dashboard → Environment; never share it.
+      - key: OMNI_ADMIN_TOKEN
+        generateValue: true
+      # Optional: this server's own Omnistack (the tunnel URL from notebook omnistack-2-rest-api and
+      # an omni_… key). Set them in the dashboard; with OMNI_ADMIN_TOKEN set, only "server" tokens
+      # can use them, so visitors can't spend your GPU credits.
+      - key: OMNISTACK_URL
+        sync: false
+      - key: OMNISTACK_KEY
+        sync: false
     # disk:
     #   name: omni-data
     #   mountPath: /var/data

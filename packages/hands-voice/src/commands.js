@@ -260,6 +260,11 @@ export function parseCommand(text, ctx = {}) {
   // Sign talk: hand signs as messages and actions
   if (/^(?:open |show |start |begin |launch |enter |new )?(?:the )?(?:sign talk|sign language|sign mode|signing|sign chat|hand talk|gesture talk|talk with (?:my )?hands)$/.test(t)) return out('open', { kind: 'signtalk' });
   // Voice mode: a spoken conversation with Omnistack (before "start voice" = always listen)
+  // the REST API console (AI Studio → REST API)
+  // ---- autonomous agents: the AI carries whole jobs through without asking (removing still asks)
+  if (/^(?:turn |switch )off (?:the )?(?:fully )?(?:autonomous|autonomy|autopilot)(?: mode| agents?| ai)?$|^(?:the )?(?:fully )?(?:autonomous|autonomy|autopilot)(?: mode| agents?| ai)? off$|^(?:stop|end|exit) (?:the )?(?:autonomous|autonomy|autopilot)(?: mode)?$|^(?:the )?(?:ai|agents?) (?:should )?ask (?:me )?first$/.test(t)) return out('aiautonomy', { on: false });
+  if (/^(?:turn |switch )on (?:the )?(?:fully )?(?:autonomous|autonomy|autopilot)(?: mode| agents?| ai)?$|^(?:the )?(?:fully )?(?:autonomous|autonomy|autopilot)(?: mode| agents?| ai)?(?: on)?$|^(?:go |be )?fully autonomous$|^(?:let )?(?:the )?(?:ai|agents?) work (?:on (?:its|their) own|autonomously|alone)$/.test(t)) return out('aiautonomy', { on: true });
+  if (/^(?:open |show |start )?(?:the )?(?:omnistack )?(?:rest )?api (?:console|tester|explorer|playground)$|^(?:open |show )?(?:the )?omnistack (?:rest )?api$|^test (?:the )?(?:omnistack )?(?:rest )?api$|^(?:open |show )?(?:the )?rest api$/.test(t)) return out('open', { kind: 'aistudio', tab: 'api' });
   if (/^(?:open |show |start |begin |launch |enter |new )?(?:the )?(?:voice mode|voice chat|voice conversation|talk mode|conversation mode)$|^(?:let'?s )?(?:talk|chat) (?:to|with) (?:omnistack|the ai|ai|the computer)$/.test(t)) return out('open', { kind: 'voicemode' });
 
   // ---- digital twin (AR avatar that works on tasks while you are away)
@@ -665,6 +670,8 @@ export const COMMAND_HELP = [
   ['add task send the report tomorrow  ·  complete task 2  ·  clear completed tasks', 'to-do tasks'],
   ['ask ai summarise this week  ·  computer, plan my tomorrow', 'agentic AI powered by Omnistack, your model on Kaggle'],
   ['voice mode  ·  stop voice mode', 'talk with Omnistack: it answers with text, speech, pictures and video'],
+  ['autonomous mode on  ·  autonomous mode off  ·  agents ask first', 'fully autonomous AI agents: they carry whole jobs through on their own (deleting, resetting and new connectors still ask)'],
+  ['omnistack api  ·  test the omnistack api', 'the REST API console: send any Omnistack route and copy it as curl, PowerShell or fetch'],
   ['what am I looking at  ·  read this  ·  translate this  ·  live view', 'the camera (glasses, phone or laptop) and Omnistack\'s eyes'],
   ['glasses mode  ·  exit glasses mode', 'a small, high-contrast, voice-first screen for smart glasses'],
   ['sign talk', 'hand signs become messages, and create / update / delete actions'],

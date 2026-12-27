@@ -92,7 +92,7 @@ export function TwinRunner({ executor }) {
     }
     // AI plan (the AI code loads only when a twin actually needs it)
     if (!FEATURES.ai || !apiBase(s.settings)) return update(job, { status: 'manual' }, 'Omnistack is not reachable here (no Omni API), so I left this one for you.');
-    const [{ runAgent }, { workspaceTools, pickTools, DEFAULT_SYSTEM }] = await Promise.all([import('../../ai/agent.js'), import('../../ai/tools.js')]);
+    const [{ runAgent }, { workspaceTools, pickTools, DEFAULT_SYSTEM, componentSystem }] = await Promise.all([import('../../ai/agent.js'), import('../../ai/tools.js')]);
     update(job, { status: 'working' }, 'Working with Omnistack');
     try {
       const tools = pickTools(workspaceTools({ getState: () => ref.current, dispatch, executor }), ['workspace', 'data', 'office', 'planner']);
@@ -100,7 +100,7 @@ export function TwinRunner({ executor }) {
       await runAgent({
         settings: s.settings,
         model: s.settings.ai?.models?.omnistack || 'auto',
-        system: `${DEFAULT_SYSTEM}\nYou act as the user's digital twin while they are away.`,
+        system: componentSystem({ system: `${DEFAULT_SYSTEM}\nYou act as the user's digital twin while they are away.` }, { tools, autonomous: mode === 'auto' }),
         prompt: job.plan.prompt,
         tools,
         approve:

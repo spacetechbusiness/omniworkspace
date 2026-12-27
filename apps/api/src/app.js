@@ -24,7 +24,12 @@
  *   POST /api/omnistack                    text + images, audio, video in -> text, image, audio, video out
  *   GET  /api/omnistack/jobs/:id           an answer still in the Kaggle GPU queue
  *   POST|GET|DELETE /api/omnistack/vault   short-lived encrypted vault for the Omnistack URL + key
- *   GET  /api/web/search?q=                web search for the app's agents (cached, rate-limited)
+ *   GET  /api/keys                         key setup: Kaggle key -> Omnistack URL + key -> one Omni token
+ *   POST /api/keys/kaggle/check            check a Kaggle key, list its Omnistack notebooks
+ *   POST /api/keys/omnistack/find          the Omnistack tunnel URL from the notebook's output on Kaggle
+ *   POST /api/keys/omnistack/mint          a new omni_… key, made with the Omnistack server's admin key
+ *   POST|GET|DELETE /api/keys/token        sealed secret token omt1.… (create, inspect, revoke)
+ *   GET  /api/web/search?q=              web search for the app's agents (cached, rate-limited)
  *   GET  /api/web/read?url=                a public page as plain text
  *   GET  /api/discover?url=|q=             MCP / UTCP endpoints at a link, or in the MCP registry
  */
@@ -58,6 +63,9 @@ import { rateLimit } from './ratelimit.js';
 import { relayRouters } from './relay.js';
 import { omnistackRouter } from './omnistack/index.js';
 import { webRouter } from './web.js';
+import { keysRouter } from './keys.js';
+import { TokenSealer, isSealedToken } from './tokens.js';
+import { kaggleAuth } from './kaggle.js';
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -216,7 +224,7 @@ function serveWeb(app, webDir) {
   });
 }
 
-export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrigins = process.env.CORS_ORIGIN || '*', webDir = null, store, relayFetch, relayResolve, relay = process.env.RELAY_ENABLED !== 'false', omnistack = {}, web = {} } = {}) {
+export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrigins = process.env.CORS_ORIGIN || '*', webDir = null, store, relayFetch, relayResolve, relay = process.env.RELAY_ENABLED !== 'false', omnistack = {}, web = {}, keys = {}, tokens } = {}) {
   const app = express();
   const ws = store || new WorkspaceStore(dataDir);
   const started = Date.now();
@@ -234,11 +242,33 @@ export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrig
   const origins = parseOrigins(corsOrigins);
   app.use('/api', rateLimit({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT || 240) }));
   // MCP + Kaggle pass-through relays (own CORS + raw bodies), before the JSON API middleware
-  const relays = relayRouters({ origins, enabled: relay, ...(relayFetch ? { fetchImpl: relayFetch } : {}), ...(relayResolve ? { resolve: relayResolve } : {}) });
+  // sealed Omni tokens (omt1.…): the caller's Kaggle key + Omnistack connection, sealed by this server
+  const sealer = tokens || new TokenSealer({ dataDir });
+  if (!sealer.persistent && process.env.NODE_ENV === 'production') console.warn('OMNI_TOKEN_SECRET is not set: Omni tokens stop working when this server restarts');
+  const kaggleAuthFor = (req) => {
+    const t = /^bearer\s+(\S+)$/i.exec(req.get('authorization') || '')?.[1];
+    if (!isSealedToken(t)) return null;
+    const o = sealer.open(t);
+    return o?.sec?.kaggle && o.scopes.includes('kaggle') ? kaggleAuth(o.sec.kaggle) : false;
+  };
+  const relays = relayRouters({ origins, enabled: relay, kaggleAuthFor, ...(relayFetch ? { fetchImpl: relayFetch } : {}), ...(relayResolve ? { resolve: relayResolve } : {}) });
   app.use('/api/mcp/relay', relays.mcp);
   app.use('/api/kaggle/relay', relays.kaggle);
   // multimodal endpoint: own CORS (key headers) and body parsing (multipart uploads)
-  app.use('/api/omnistack', omnistackRouter({ origins, ...omnistack }));
+  app.use('/api/omnistack', omnistackRouter({ origins, tokens: sealer, ...(relayFetch ? { kaggleFetch: relayFetch } : {}), ...omnistack }));
+  // key setup: Kaggle key -> Omnistack URL + key -> one sealed Omni token
+  app.use(
+    '/api/keys',
+    keysRouter({
+      origins,
+      tokens: sealer,
+      ...(relayFetch ? { kaggleFetch: relayFetch } : {}),
+      ...(omnistack.fetchImpl ? { omnistackFetch: omnistack.fetchImpl } : {}),
+      ...(omnistack.resolve || relayResolve ? { resolve: omnistack.resolve || relayResolve } : {}),
+      ...(omnistack.env ? { env: omnistack.env } : {}),
+      ...keys,
+    }),
+  );
   // the web for agents: search, read, discover MCP / UTCP endpoints (SSRF-guarded, never connects)
   app.use('/api', webRouter({ origins, ...(relayFetch ? { fetchImpl: relayFetch } : {}), ...(relayResolve ? { resolve: relayResolve } : {}), ...web }));
   app.use(cors({ origin: origins, methods: ['GET', 'POST', 'PUT', 'DELETE'], allowedHeaders: ['Content-Type', 'x-omni-token', 'If-Match'], maxAge: 600 }));

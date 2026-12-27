@@ -32,9 +32,16 @@ export class UpstreamError extends Error {
 
 const clean = (u) => String(u || '').trim().replace(/\/+$/, '');
 
-/** {url, key, trusted}: the caller's settings win over the server's environment. */
-export function upstreamConfig(sec = {}, env = process.env) {
+/**
+ * {url, key, trusted}: the caller's settings win over the server's environment. allowServer=false
+ * (OMNI_ADMIN_TOKEN is set and the caller has no 'server' token) hides the server's own settings.
+ */
+export function upstreamConfig(sec = {}, env = process.env, { allowServer = true } = {}) {
   const own = sec.omnistack || {};
+  if (!allowServer) {
+    const url = clean(own.url);
+    return { url, key: own.key || '', trusted: false, locked: Boolean(env.OMNISTACK_URL) && !url };
+  }
   if (own.url || own.key) {
     // a caller may send only a key for the server's configured URL
     const url = clean(own.url || env.OMNISTACK_URL);
@@ -45,6 +52,7 @@ export function upstreamConfig(sec = {}, env = process.env) {
 
 /** Throws a 400/401/503 with a message a person can act on. */
 export async function checkConfig(cfg, { resolve } = {}) {
+  if (cfg.locked) throw new UpstreamError(401, 'this server\'s own Omnistack needs an Omni token with the "server" scope (Authorization: Bearer omt1.…, minted by the server admin), or send your own Omnistack URL and key', 'server_token_required');
   if (!cfg.url) throw new UpstreamError(503, 'Omnistack is not connected: set its URL (the tunnel URL notebook omnistack-2-rest-api prints) in AI Studio → Keys, or OMNISTACK_URL on the server', 'not_configured');
   if (!cfg.key) throw new UpstreamError(401, 'send your Omnistack API key (omni_…): header x-omnistack-key, the vault, or OMNISTACK_KEY on the server', 'no_key');
   if (!cfg.trusted) {

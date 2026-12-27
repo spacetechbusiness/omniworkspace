@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { parseCommand } from '@omni/hands-voice';
 import { runTeam } from '../../ai/team.js';
-import { workspaceTools, webTools, mcpTools, pickTools, COMPONENT_TEMPLATES, componentSystem } from '../../ai/tools.js';
+import { workspaceTools, webTools, mcpTools, pickTools, COMPONENT_TEMPLATES, componentSystem, needsPerson } from '../../ai/tools.js';
 import { candidateKey } from '../../ai/web.js';
 import { PROVIDERS } from '../../ai/providers.js';
 import { apiBase } from '../../lib/api.js';
@@ -20,6 +20,9 @@ export function AIChatApp({ win, executor }) {
   const comp = state.aiComponents.find((c) => c.id === win.props.componentId) || DEFAULT_COMPONENT;
   const ai = state.settings.ai || {};
   const model = PROVIDERS.omnistack.models.includes(comp.model) ? comp.model : ai.models?.omnistack || PROVIDERS.omnistack.model;
+  // fully autonomous: the setting (AI Studio, or "autonomous mode on") or this component's own
+  // "ask before changes" turned off; removing things and new connectors still ask
+  const autonomous = ai.autonomy === 'auto' || comp.ask === false;
   const [input, setInput] = useState('');
   const [log, setLog] = useState(win.props.log || []);
   const [busy, setBusy] = useState(false);
@@ -52,8 +55,9 @@ export function AIChatApp({ win, executor }) {
         request: prompt,
         model,
         settings: stateRef.current.settings,
-        system: componentSystem(comp),
+        system: componentSystem(comp, { tools, autonomous }),
         tools,
+        maxSteps: autonomous ? 16 : 8,
         signal: ctrl.signal,
         // the rules first: a plain command runs at once, with no model call
         fast: win.props.team === false ? null : async (text) => {
@@ -64,8 +68,8 @@ export function AIChatApp({ win, executor }) {
           const out = await executor.run({ ...i, source: 'typed' });
           return `Done by the rules (no model needed): ${String(out ?? i.intent)}`;
         },
-        // connecting a server always asks; other changes ask when the component says so
-        approve: (call, tool) => (tool?.consent || comp.ask !== false ? ask(call, tool) : Promise.resolve(true)),
+        // connecting a server and removing things always ask; other changes ask unless autonomous
+        approve: (call, tool) => (!autonomous || needsPerson(call, tool) ? ask(call, tool) : Promise.resolve(true)),
         onEvent: (e) => {
           const who = e.agent && e.agent !== 'agent' ? `[${e.agent}] ` : '';
           if (e.type === 'text') push({ role: 'ai', text: `${who}${e.text}`, model: e.model });
@@ -111,6 +115,9 @@ export function AIChatApp({ win, executor }) {
           {state.aiComponents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <span className="pill" data-testid="ai-engine">Omnistack · {model}</span>
+        <label className="small" title="Autonomous: the agents carry the whole job through without asking; deleting, resetting and new connectors still ask">
+          <input type="checkbox" checked={ai.autonomy === 'auto'} onChange={(e) => dispatch({ type: 'settings', settings: { ai: { ...ai, autonomy: e.target.checked ? 'auto' : 'ask' } } })} data-testid="ai-autonomy" /> Autonomous
+        </label>
         <label className="small" title="Rules first, then a team of agents: research in parallel, then the board work">
           <input type="checkbox" checked={win.props.team !== false} onChange={(e) => dispatch({ type: 'props', id: win.id, props: { team: e.target.checked } })} data-testid="ai-team" /> Team
         </label>
@@ -119,7 +126,7 @@ export function AIChatApp({ win, executor }) {
         <button className="tool" onClick={() => executor.run({ intent: 'open', kind: 'aistudio' })}>Studio</button>
       </div>
       <ol className="chat" data-own-wheel data-testid="ai-chat">
-        {!log.length && <li className="muted">Ask anything about the board: “summarise revenue by region and write a one-page doc”. The AI acts through the same commands you use{comp.ask === false ? '' : ', and asks before changing anything'}.</li>}
+        {!log.length && <li className="muted">Ask anything about the board: “summarise revenue by region and write a one-page doc”. The AI knows every feature of the app and acts through the same commands you use{autonomous ? ', on its own (it still asks before deleting or connecting anything)' : ', and asks before changing anything'}.</li>}
         {log.map((m, i) => (
           <li key={i} className={`msg ${m.role}${m.error ? ' err' : ''}`}>{m.text}</li>
         ))}

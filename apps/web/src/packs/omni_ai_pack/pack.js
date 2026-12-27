@@ -13,5 +13,5 @@ export default {
     aistudio: { label: 'AI Studio', icon: '⚙', group: 'ai', load: () => import('./AIStudioApp.jsx').then((m) => m.AIStudioApp) },
     kaggle: { label: 'Kaggle', icon: 'K', group: 'data', load: () => import('./KaggleApp.jsx').then((m) => m.KaggleApp) },
   },
-  intents: ['ask', 'aidiagram', 'kaggle', 'look'],
+  intents: ['ask', 'aidiagram', 'kaggle', 'look', 'aiautonomy'],
 };

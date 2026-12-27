@@ -102,6 +102,7 @@ export function mockReply(text) {
 
 export function createMockOmnistack({ key = 'omni_test', admin = 'admin_test_key_123456' } = {}) {
   const jobs = new Map();
+  const minted = new Map(); // keys made through POST /v1/admin/keys
   const calls = [];
   const usage = { minute: 0, today: 0, credits: 0 };
   const PRICE = { text: 1, audio: 2, image: 5, video: 20 };
@@ -133,8 +134,20 @@ export function createMockOmnistack({ key = 'omni_test', admin = 'admin_test_key
     const auth = String(headers.authorization || '');
     if (!/^bearer\s+\S/i.test(auth)) return bad(401, 'unauthorized', "Send 'Authorization: Bearer <api key>'");
     const tok = auth.replace(/^bearer\s+/i, '').trim();
-    if (path.startsWith('/v1/admin/')) return tok === admin ? json(200, { keys: [] }) : bad(403, 'forbidden', 'Admin key required');
-    if (tok !== key) return bad(401, 'unauthorized', 'API key is unknown, expired or revoked');
+    if (path.startsWith('/v1/admin/')) {
+      if (tok !== admin) return bad(403, 'forbidden', 'Admin key required');
+      if (method === 'POST' && path === '/v1/admin/keys') {
+        let name = 'key';
+        try {
+          name = JSON.parse(raw || '{}').name || name;
+        } catch {}
+        const k = `omni_${randomUUID().replace(/-/g, '')}`;
+        minted.set(k, name);
+        return json(201, { key: k, id: k.slice(5, 13), name, created_at: new Date().toISOString() });
+      }
+      return json(200, { keys: [...minted].map(([k, n]) => ({ id: k.slice(5, 13), name: n })) });
+    }
+    if (tok !== key && !minted.has(tok)) return bad(401, 'unauthorized', 'API key is unknown, expired or revoked');
     if (method === 'GET' && path === '/v1/usage') return json(200, { key: 'mock', requests_this_minute: { used: usage.minute, limit: 5 }, requests_today: { used: usage.today, limit: 100 }, credits_today: { used: usage.credits, limit: 200 }, tiers: ['light', 'medium'] });
     const jm = /^\/v1\/jobs\/([a-f0-9]+)$/.exec(path);
     if (method === 'GET' && jm) {
@@ -202,6 +215,6 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}` || impo
     return i > 0 ? process.argv[i + 1] : d;
   };
   const port = Number(arg('port', process.env.PORT || 8790));
-  const m = createMockOmnistack({ key: arg('key', 'omni_test') });
-  m.listen(port).then(() => console.log(`mock Omnistack on http://localhost:${port} (key ${m.key})`));
+  const m = createMockOmnistack({ key: arg('key', 'omni_test'), admin: arg('admin', 'admin_test_key_123456') });
+  m.listen(port).then(() => console.log(`mock Omnistack on http://localhost:${port} (key ${m.key}, admin key ${m.admin})`));
 }

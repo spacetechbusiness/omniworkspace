@@ -183,6 +183,13 @@ export function createExecutor(getState, dispatch) {
         } else dispatch({ type: 'open', kind: 'ai', props: { componentId: state.aiComponents[0]?.id || null, ...props } });
         return `asked the AI: ${intent.prompt}`;
       }
+      case 'aiautonomy': {
+        const ai = state.settings.ai || {};
+        dispatch({ type: 'settings', settings: { ai: { ...ai, autonomy: intent.on ? 'auto' : 'ask' } } });
+        const msg = intent.on ? 'Autonomous agents on: the AI carries whole jobs through on its own. It still asks before deleting, resetting or connecting anything. Say "autonomous mode off" to stop.' : 'Autonomous agents off: the AI asks before every change.';
+        say(msg, 'success');
+        return intent.on ? 'autonomous on' : 'autonomous off';
+      }
       case 'exportws': {
         const name = `omni-workspace-${new Date().toISOString().slice(0, 10)}.omniws`;
         download(name, omniwsText(state, { edition: EDITION }), OMNIWS_MIME);
@@ -299,6 +306,10 @@ export function createExecutor(getState, dispatch) {
           // opened by voice: the conversation starts at once (a nonce, so asking again restarts it)
           openOrFocus('voicemode', intent.source === 'voice' ? { autostart: Date.now() } : {}, undefined);
           return 'opened voice mode';
+        }
+        if (intent.kind === 'aistudio' && intent.tab) {
+          openOrFocus('aistudio', { tab: intent.tab, nonce: Date.now() }, undefined);
+          return `opened AI Studio (${intent.tab === 'api' ? 'REST API' : intent.tab})`;
         }
         if (['calendar', 'tasks', 'assistant', 'import', 'aistudio', 'signtalk', 'twin', 'ar3d', 'templates', 'kaggle'].includes(intent.kind)) {
           openOrFocus(intent.kind, {}, undefined);

@@ -44,11 +44,24 @@ In the app, you can open this guide's short version three ways: say or type **"o
    - an **API key**, which starts with `omni_`.
 
    Keep the notebook running: the URL lives only while it does. A new run gives a new URL.
-3. **Omni Workspace:** open **AI Studio → Omnistack**:
-   - paste the URL into *Omnistack URL* and the key into *Omnistack key*;
-   - press **Save**, then **Test**. Test should say *connected* and list the tiers the notebook loaded.
+3. **Omni Workspace:** open **AI Studio → Omnistack → Key setup** and go in order:
+   - **1 · Kaggle key**: your Kaggle username and API token (kaggle.com → Settings → API → Create new
+     token), or paste the whole `kaggle.json`. **Check & save** lists your Omnistack notebooks.
+   - **2 · Omnistack keys**: **Find URL on Kaggle**, or paste the URL. Paste the `omni_…` key, or open
+     *No omni_… key yet?* and **Generate key** with the admin key the notebook prints (used once, never kept).
+   - **3 · Save as a secret token**: **Generate & save token**. One `omt1.…` token now holds all of it;
+     every Omnistack call from the app sends it.
 
-   ![AI Studio, the Omnistack tab: URL, key, Save, Test and the tier](screenshots/10-omnistack-keys-desktop.jpg)
+   Or press **Auto setup: generate & save all keys** after step 1 (with the admin key or an `omni_…` key in
+   step 2): it does all three. When Kaggle gives the notebook a new tunnel URL, the server finds it through
+   your Kaggle key by itself. The routes behind it: [omnistack-api.md §2.7](omnistack-api.md#27-keys-and-secret-tokens-apikeys-kaggle-key-first-then-omnistack-keys).
+
+   ![AI Studio, Key setup: 1 Kaggle key, 2 Omnistack keys (a key just generated), 3 the secret token](screenshots/14-key-setup-desktop.jpg)
+
+   The simplest way still works too: paste the URL and the key into the connection below the key setup,
+   press **Save**, then **Test**. Test should say *connected* and list the tiers the notebook loaded.
+
+   ![AI Studio, the Omnistack tab: Auto setup and the three key setup steps](screenshots/10-omnistack-keys-desktop.jpg)
 
    Not sure of a step? Say **"omnistack help"**; the Assistant shows the same steps:
 
@@ -72,6 +85,7 @@ Credits per answer: text 1, speech 2, picture 5, video 20, times the tier's mult
 | This browser (AI Studio) | URL and key (`omnistackUrl` / `omnistack`) | only you, in this browser |
 | Server env (owner) | `OMNISTACK_URL`, `OMNISTACK_KEY` | the server; every visitor uses it without seeing it |
 | Vault (`POST /api/omnistack/vault`) | URL and key for a set time | whoever holds the vault token |
+| Omni token (`omt1.…`, Key setup / `POST /api/keys/token`) | Kaggle key, URL and key, sealed by the server | whoever holds the token, through this server only; revocable |
 
 **Never in:** share links, `.omniws` exports, the cloud board, logs, or error messages.
 
@@ -136,7 +150,8 @@ Signs turn into words. Omnistack writes the sentence the signs mean (rules are u
 
 ## 4. The REST API (for other programs)
 
-Every route is under the Omni API. You can authenticate in two ways:
+Every route is under the Omni API. You can authenticate in three ways:
+- send an Omni token: `Authorization: Bearer omt1.…` (it holds your keys; see [omnistack-api.md](omnistack-api.md));
 - send `x-omnistack-url` and `x-omnistack-key` headers;
 - or send a vault token in `x-omni-vault`.
 

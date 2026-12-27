@@ -79,7 +79,7 @@ async function forward(res, fetchImpl, url, init) {
 }
 
 /** Mount with app.use('/api/mcp/relay', mcp) and app.use('/api/kaggle/relay', kaggle). */
-export function relayRouters({ origins = '*', fetchImpl = (...a) => fetch(...a), enabled = process.env.RELAY_ENABLED !== 'false', allowHttp = process.env.RELAY_ALLOW_HTTP === 'true', resolve } = {}) {
+export function relayRouters({ origins = '*', fetchImpl = (...a) => fetch(...a), enabled = process.env.RELAY_ENABLED !== 'false', allowHttp = process.env.RELAY_ALLOW_HTTP === 'true', resolve, kaggleAuthFor = () => null } = {}) {
   const base = () => {
     const r = express.Router();
     // preflights here must allow the MCP headers (mcp-*): reflect them
@@ -105,7 +105,12 @@ export function relayRouters({ origins = '*', fetchImpl = (...a) => fetch(...a),
     const { service, method } = req.params;
     if (!/^[a-z]+\.[A-Za-z]+Service$/.test(service) || !/^[A-Z][A-Za-z]+$/.test(method)) return res.status(400).json({ error: 'not a Kaggle API method' });
     const body = Buffer.isBuffer(req.body) && req.body.length ? req.body : Buffer.from('{}');
-    return forward(res, fetchImpl, `${KAGGLE_API}/${service}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'omni-workspace', ...pick(req.headers, KAGGLE_HEADERS) }, body });
+    const headers = { 'content-type': 'application/json', 'user-agent': 'omni-workspace', ...pick(req.headers, KAGGLE_HEADERS) };
+    // a sealed Omni token (Bearer omt1.…) stands in for the Kaggle key it holds
+    const swapped = kaggleAuthFor(req);
+    if (swapped === false) return res.status(401).json({ error: 'the Omni token is unknown, expired, revoked, or holds no Kaggle key' });
+    if (swapped) headers.authorization = swapped;
+    return forward(res, fetchImpl, `${KAGGLE_API}/${service}/${method}`, { method: 'POST', headers, body });
   });
 
   mcp.all('/', async (req, res) => {

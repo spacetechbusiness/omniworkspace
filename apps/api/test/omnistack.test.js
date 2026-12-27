@@ -46,7 +46,7 @@ test('vault: holds only the Omnistack URL and key, sealed, opened only with the 
   const sec = v.open(token);
   assert.deepEqual(sec.omnistack, { url: UP, key: 'omni_SECRET_1234567890' }, 'other providers are not kept');
   assert.equal(sec.keys, undefined);
-  assert.deepEqual(describeSecrets(sec), { omnistack: { url: UP, key: 'omni_S…7890' } });
+  assert.deepEqual(describeSecrets(sec), { kaggle: null, omnistack: { url: UP, key: 'omni_S…7890', notebook: null } });
   assert.equal(v.open(`ov1.${id}.${'A'.repeat(43)}`), null, 'a wrong key opens nothing');
   t += 121_000;
   assert.equal(v.open(token), null, 'expired');
@@ -77,7 +77,7 @@ test('request body: loose fields become the upstream contract; media inline, lim
 test('GET describes the route; not connected -> 503 with how to connect', async () => {
   const d = await (await fetch(base)).json();
   assert.deepEqual(d.outputs, ['text', 'image', 'audio', 'video']);
-  assert.deepEqual(d.connected, { url: false, key: false, from: null });
+  assert.deepEqual(d.connected, { url: false, key: false, kaggle: false, token: null, from: null });
   const r = await post({ text: 'hello' }, {});
   assert.equal(r.status, 503);
   assert.match((await r.json()).error, /not connected.*tunnel URL/);
@@ -123,7 +123,7 @@ test('a queued job (202) is polled until it is done; usage and health pass throu
   assert.equal(r.status, 200, 'polled to completion inside the deadline');
   assert.match((await r.json()).output.text, /long video/);
   const v = await (await fetch(`${base}/vault`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ omnistack: { url: UP, key: 'omni_test' } }) })).json();
-  assert.deepEqual(v.holds, { omnistack: { url: UP, key: '••••' } }, 'a short key is fully masked');
+  assert.deepEqual(v.holds, { kaggle: null, omnistack: { url: UP, key: '••••', notebook: null } }, 'a short key is fully masked');
   const u = await (await fetch(`${base}/usage`, { headers: { 'x-omni-vault': v.token } })).json();
   assert.equal(u.requests_today.limit, 100);
   const h = await (await fetch(`${base}/health`, { headers: { 'x-omni-vault': v.token } })).json();

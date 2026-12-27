@@ -1,0 +1,670 @@
+{
+  "info": {
+    "name": "Omnistack REST API (Omni API)",
+    "description": "The Omni API in front of the Kaggle Omnistack model, and its key setup (Kaggle key -> Omnistack keys -> one secret Omni token). Reference: docs/omnistack-api.md. Put secrets in the CURRENT value column only, so they are never synced.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "omniApi",
+      "value": "https://omniworkspace-f04j.onrender.com"
+    },
+    {
+      "key": "omniToken",
+      "value": ""
+    },
+    {
+      "key": "omnistackUrl",
+      "value": ""
+    },
+    {
+      "key": "omnistackKey",
+      "value": ""
+    },
+    {
+      "key": "kaggleUser",
+      "value": ""
+    },
+    {
+      "key": "kaggleApiToken",
+      "value": ""
+    },
+    {
+      "key": "omnistackAdminKey",
+      "value": ""
+    },
+    {
+      "key": "jobId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Key setup",
+      "item": [
+        {
+          "name": "Key setup: what the server offers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('has token info', () => pm.expect(pm.response.json().tokens.format).to.match(/^omt1/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{omniApi}}/api/keys",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "keys"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "1. Check the Kaggle key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('lists Omnistack notebooks', () => pm.expect(pm.response.json().omnistack).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "content-type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/keys/kaggle/check",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "keys",
+                "kaggle",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kaggle\": {\n    \"username\": \"{{kaggleUser}}\",\n    \"token\": \"{{kaggleApiToken}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "2a. Find the Omnistack URL on Kaggle",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const j = pm.response.json(); if (j.url) pm.collectionVariables.set('omnistackUrl', j.url);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "content-type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/keys/omnistack/find",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "keys",
+                "omnistack",
+                "find"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kaggle\": {\n    \"username\": \"{{kaggleUser}}\",\n    \"token\": \"{{kaggleApiToken}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "2b. Make an omni_ key with the admin key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "const j = pm.response.json(); pm.test('an omni_ key', () => pm.expect(j.key).to.match(/^omni_/)); pm.collectionVariables.set('omnistackKey', j.key);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "content-type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/keys/omnistack/mint",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "keys",
+                "omnistack",
+                "mint"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"{{omnistackUrl}}\",\n  \"adminKey\": \"{{omnistackAdminKey}}\",\n  \"name\": \"postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "3. Seal both into one token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "const j = pm.response.json(); pm.test('a sealed token', () => pm.expect(j.token).to.match(/^omt1\\./)); pm.collectionVariables.set('omniToken', j.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "content-type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/keys/token",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "keys",
+                "token"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kaggle\": {\n    \"username\": \"{{kaggleUser}}\",\n    \"token\": \"{{kaggleApiToken}}\"\n  },\n  \"omnistack\": {\n    \"url\": \"{{omnistackUrl}}\",\n    \"key\": \"{{omnistackKey}}\"\n  },\n  \"name\": \"postman\",\n  \"days\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "All steps in one call (auto)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "const j = pm.response.json(); pm.test('steps reported', () => pm.expect(j.steps).to.be.an('array')); pm.collectionVariables.set('omniToken', j.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "content-type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/keys/auto",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "keys",
+                "auto"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kaggle\": {\n    \"username\": \"{{kaggleUser}}\",\n    \"token\": \"{{kaggleApiToken}}\"\n  },\n  \"adminKey\": \"{{omnistackAdminKey}}\",\n  \"name\": \"postman\",\n  \"days\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "What the token holds",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('masked keys only', () => pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get('omnistackKey') || 'x-never'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "authorization",
+                "value": "Bearer {{omniToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/keys/token",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "keys",
+                "token"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Revoke the token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "authorization",
+                "value": "Bearer {{omniToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/keys/token",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "keys",
+                "token"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Omnistack",
+      "item": [
+        {
+          "name": "What the API offers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('lists outputs', () => pm.expect(pm.response.json().outputs).to.include('text'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "authorization",
+                "value": "Bearer {{omniToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/omnistack",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "omnistack"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('status ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "authorization",
+                "value": "Bearer {{omniToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/omnistack/health",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "omnistack",
+                "health"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Usage",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "authorization",
+                "value": "Bearer {{omniToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/omnistack/usage",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "omnistack",
+                "usage"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Ask: text",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200 or 202', () => pm.expect([200, 202]).to.include(pm.response.code));",
+                  "const j = pm.response.json(); if (pm.response.code === 202) pm.collectionVariables.set('jobId', j.job_id); else pm.test('a text answer', () => pm.expect(j.output.text).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "authorization",
+                "value": "Bearer {{omniToken}}"
+              },
+              {
+                "key": "content-type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/omnistack",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "omnistack"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"In one sentence, what can you do?\",\n  \"outputs\": [\n    \"text\"\n  ],\n  \"tier\": \"auto\",\n  \"max_tokens\": 200\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Ask: text + picture + speech (URL and key headers)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200 or 202', () => pm.expect([200, 202]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-omnistack-url",
+                "value": "{{omnistackUrl}}"
+              },
+              {
+                "key": "x-omnistack-key",
+                "value": "{{omnistackKey}}"
+              },
+              {
+                "key": "content-type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/omnistack",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "omnistack"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Draw a red rocket at sunset and say one line about it\",\n  \"outputs\": [\n    \"text\",\n    \"image\",\n    \"audio\"\n  ],\n  \"tier\": \"auto\",\n  \"max_tokens\": 120\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "A queued answer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200 or 202', () => pm.expect([200, 202]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "authorization",
+                "value": "Bearer {{omniToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/omnistack/jobs/{{jobId}}",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "omnistack",
+                "jobs",
+                "{{jobId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Empty body is refused",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "authorization",
+                "value": "Bearer {{omniToken}}"
+              },
+              {
+                "key": "content-type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{omniApi}}/api/omnistack",
+              "host": [
+                "{{omniApi}}"
+              ],
+              "path": [
+                "api",
+                "omnistack"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          }
+        }
+      ]
+    }
+  ]
+}

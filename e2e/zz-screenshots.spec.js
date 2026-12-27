@@ -59,6 +59,30 @@ test('omnistack connection and help', async ({ page }) => {
   await shot(win(page, 'assistant'), '11-omnistack-help');
 });
 
+test('key setup and the REST API console', async ({ page }) => {
+  await open(page);
+  await say(page, 'open ai studio');
+  const studio = win(page, 'aistudio');
+  await expect(studio).toBeVisible();
+  const ks = studio.getByTestId('key-setup');
+  // the test Omnistack and its admin key (playwright.config.js starts it)
+  await ks.getByTestId('ks-url').fill('http://127.0.0.1:8790');
+  await ks.getByText('No omni_… key yet?').click();
+  await ks.getByTestId('ks-admin').fill('admin_test_key_123456');
+  await ks.getByTestId('ks-mint').click();
+  await expect(ks.getByTestId('ks-omni-msg')).toContainText('New key', { timeout: 20_000 });
+  await ks.getByTestId('ks-name').fill('my laptop');
+  await ks.getByTestId('ks-save').click();
+  await expect(ks.getByTestId('ks-made')).toBeVisible({ timeout: 20_000 });
+  await shot(studio, '14-key-setup');
+  await say(page, 'omnistack api');
+  await expect(studio.getByTestId('api-console')).toBeVisible();
+  await studio.getByTestId('api-endpoint').selectOption('text');
+  await studio.getByTestId('api-send').click();
+  await expect(studio.getByTestId('api-status')).toContainText('200', { timeout: 20_000 });
+  await shot(studio, '13-rest-api-console');
+});
+
 test('ai chat and agents', async ({ page }) => {
   await open(page);
   await say(page, 'ask ai plan my week around the launch');

@@ -1,0 +1,93 @@
+# Omnistack REST API: VS Code "REST Client" or JetBrains HTTP Client.
+# Values come from your environment, so no key is written in this file:
+#   OMNI_API       https://omniworkspace-f04j.onrender.com  (or http://localhost:8787)
+#   OMNI_TOKEN     omt1.…  (AI Studio → Omnistack → Key setup; holds your Kaggle + Omnistack keys)
+#   OMNISTACK_URL  https://….trycloudflare.com  and  OMNISTACK_KEY  omni_…  (instead of a token)
+#   KAGGLE_USER, KAGGLE_API_TOKEN, OMNISTACK_ADMIN_KEY  (only for the key setup requests)
+# Reference: docs/omnistack-api.md
+
+@api = {{$processEnv OMNI_API}}
+@token = {{$processEnv OMNI_TOKEN}}
+@url = {{$processEnv OMNISTACK_URL}}
+@key = {{$processEnv OMNISTACK_KEY}}
+
+### What the Omni API offers, and whether Omnistack is connected
+GET {{api}}/api/omnistack
+Authorization: Bearer {{token}}
+
+### Health of the Kaggle Omnistack server (tiers, queue)
+GET {{api}}/api/omnistack/health
+Authorization: Bearer {{token}}
+
+### Your key's limits and credits today
+GET {{api}}/api/omnistack/usage
+Authorization: Bearer {{token}}
+
+### Ask: text (with the Omni token)
+POST {{api}}/api/omnistack
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "text": "In one sentence, what can you do?", "outputs": ["text"], "tier": "auto", "max_tokens": 200 }
+
+### Ask: text, a picture and speech (with the URL and key instead of a token)
+POST {{api}}/api/omnistack
+x-omnistack-url: {{url}}
+x-omnistack-key: {{key}}
+Content-Type: application/json
+
+{ "text": "Draw a red rocket at sunset and say one line about it", "outputs": ["text", "image", "audio"], "tier": "auto", "max_tokens": 120 }
+
+### Ask about a file (base64)
+POST {{api}}/api/omnistack
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "text": "Read this note and give it a title", "outputs": ["text"], "files": [{ "name": "note.txt", "mime": "text/plain", "data": "U2hpcCBsb2c6IGRvY2tlZCBhdCB0aGUgc3RhdGlvbiwgcmVmdWVsbGVkLCBsZWZ0IGF0IDA2OjAwLg==" }] }
+
+### A queued answer (paste the job_id of a 202)
+GET {{api}}/api/omnistack/jobs/467ca2701a5a4836be9b12b5610aeba3
+Authorization: Bearer {{token}}
+
+### ---------- Key setup: Kaggle key first, then the Omnistack keys, then one token ----------
+
+### Key setup: what the server offers
+GET {{api}}/api/keys
+
+### 1. Check the Kaggle key, list its Omnistack notebooks
+POST {{api}}/api/keys/kaggle/check
+Content-Type: application/json
+
+{ "kaggle": { "username": "{{$processEnv KAGGLE_USER}}", "token": "{{$processEnv KAGGLE_API_TOKEN}}" } }
+
+### 2a. Find the Omnistack URL from the notebook's output on Kaggle
+POST {{api}}/api/keys/omnistack/find
+Content-Type: application/json
+
+{ "kaggle": { "username": "{{$processEnv KAGGLE_USER}}", "token": "{{$processEnv KAGGLE_API_TOKEN}}" } }
+
+### 2b. Make a new omni_ key with the Omnistack admin key (used once, not kept)
+POST {{api}}/api/keys/omnistack/mint
+Content-Type: application/json
+
+{ "url": "{{url}}", "adminKey": "{{$processEnv OMNISTACK_ADMIN_KEY}}", "name": "rest client" }
+
+### 3. Seal both into one secret token
+POST {{api}}/api/keys/token
+Content-Type: application/json
+
+{ "kaggle": { "username": "{{$processEnv KAGGLE_USER}}", "token": "{{$processEnv KAGGLE_API_TOKEN}}" }, "omnistack": { "url": "{{url}}", "key": "{{key}}" }, "name": "rest client", "days": 30 }
+
+### All steps in one call
+POST {{api}}/api/keys/auto
+Content-Type: application/json
+
+{ "kaggle": { "username": "{{$processEnv KAGGLE_USER}}", "token": "{{$processEnv KAGGLE_API_TOKEN}}" }, "adminKey": "{{$processEnv OMNISTACK_ADMIN_KEY}}", "name": "rest client", "days": 30 }
+
+### What the token holds (masked), until when
+GET {{api}}/api/keys/token
+Authorization: Bearer {{token}}
+
+### Revoke the token
+DELETE {{api}}/api/keys/token
+Authorization: Bearer {{token}}

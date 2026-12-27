@@ -84,3 +84,16 @@ test('live view: "what am I looking at" opens it and Omnistack answers about the
   // each answer shows how big the frame was and how long it took
   await expect(lv.getByTestId('lv-answer').first()).toContainText(/\d+ kB · \d+\.\d s/);
 });
+
+test('autonomous agents: voice turns them on and off; AI chat and AI Studio show it', async ({ page }) => {
+  await open(page);
+  await say(page, 'autonomous mode on');
+  await expect.poll(async () => (await state(page)).settings.ai?.autonomy).toBe('auto');
+  await say(page, 'ask ai what can you do');
+  const chat = page.getByTestId('window-ai');
+  await expect(chat).toBeVisible();
+  await expect(chat.getByTestId('ai-autonomy')).toBeChecked();
+  await say(page, 'autonomous mode off');
+  await expect.poll(async () => (await state(page)).settings.ai?.autonomy).toBe('ask');
+  await expect(chat.getByTestId('ai-autonomy')).not.toBeChecked();
+});

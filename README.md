@@ -26,7 +26,7 @@ An infinite board for documents, sheets, slides, meetings, tasks, whiteboards an
 - **Hand sensitivity** Low / Medium / High, and camera and microphone switches from the launch screen onward.
 - **AR studio:** a 2D photo becomes a closed 3D element (depth stored as rules) to turn by hand, place in your room (camera AR, WebXR) or export as `.glb`.
 - **Templates:** 107 business-analyst and product templates (BABOK, product, tech, discipline, industry, region) plus AI-designed flow diagrams (Claude or OpenAI).
-- **Omnistack multimodal API:** one REST endpoint (`POST /api/omnistack`) takes text with images, audio, video and PDFs and returns one answer, the text found inside pictures and video frames, and what was said. Callers bring their own AI key (Claude, OpenAI, Gemini or Grok); the omnistack model card on Kaggle, loaded with the caller's Kaggle key, sets its instructions. Keys can go into a short-lived encrypted vault. See [Omnistack API](#omnistack-multimodal-api).
+- **Omnistack multimodal API:** the owner's own model on Kaggle behind one REST endpoint (`POST /api/omnistack`): text, pictures, audio, video and text files in; text, a picture, speech and video out. **Key setup** (`/api/keys`, or AI Studio → Omnistack): your Kaggle key first, then the Omnistack keys, generated and sealed into one secret Omni token. See [Omnistack API](#omnistack-multimodal-api).
 - **Kaggle:** notebooks and `.py` scripts (download or push and run), competitions and submissions, datasets, models and benchmarks, through the Kaggle API.
 - **Stack view:** every app full width in one vertical column, grouped by category, with a lean top bar.
 - **Voice clean-up:** "clear everything", "close others", "reset" (then "confirm reset").
@@ -65,6 +65,7 @@ All of these are also a website, with search and pictures: **https://spacetechbu
 |---|---|
 | [docs/how-to-use.md](docs/how-to-use.md) | step by step, with screenshots from a laptop and a phone |
 | [docs/omnistack.md](docs/omnistack.md) | connecting Omnistack (your Kaggle model), tiers, the REST API, troubleshooting |
+| [docs/omnistack-api.md](docs/omnistack-api.md) | the REST API in full: every URL, request and response body, key setup and secret tokens, curl / PowerShell / Node / Postman tests |
 | [docs/devices-and-glasses.md](docs/devices-and-glasses.md) | how the app works on each device: laptops, Android, iPhone, iPad, the phone apps, Meta and other glasses, headsets |
 | [docs/agents-connectors.md](docs/agents-connectors.md) | the AI agents, web search, and MCP / UTCP connectors with your approval |
 | [docs/sign-talk.md](docs/sign-talk.md) / [docs/sign-talk-spec.md](docs/sign-talk-spec.md) | hand signs as messages and actions: how to use it, and the specification |
@@ -121,7 +122,8 @@ API settings (environment variables):
 - `RATE_LIMIT`: requests per minute per IP, default 240.
 - `RELAY_ENABLED`: `false` turns off the AI/MCP relays.
 - `DATA_DIR`: where workspaces are stored.
-- `OMNISTACK_ENABLED`: `false` turns off `/api/omnistack`. `OMNISTACK_RATE_LIMIT` (default 30 a minute per IP), `OMNISTACK_MAX_FILE_MB` (default 40), `OMNISTACK_MAX_TOTAL_MB` (all files of a request, default 64), `OMNISTACK_KAGGLE_MODEL` (default `kumarandatascientist/omnistack/other/v1`), and `OMNISTACK_CLAUDE_MODEL` / `_OPENAI_MODEL` / `_GEMINI_MODEL` / `_GROK_MODEL` / `_TRANSCRIBE_MODEL` for the default models. `FFMPEG_PATH` uses your own ffmpeg instead of the bundled one.
+- `OMNISTACK_URL`, `OMNISTACK_KEY`: this server's own Omnistack (the tunnel URL and an `omni_…` key). `OMNISTACK_ENABLED`: `false` turns off `/api/omnistack`. `OMNISTACK_RATE_LIMIT` (default 30 a minute per IP), `OMNISTACK_MAX_FILE_MB` (default 25), `OMNISTACK_MAX_TOTAL_MB` (all files of a request, default 40).
+- `OMNI_TOKEN_SECRET`: seals Omni tokens (`omt1.…`), so they survive restarts; changing it revokes every token. `OMNI_ADMIN_TOKEN`: when set, only tokens with the `server` scope (which only this admin token can mint) may use `OMNISTACK_URL` / `OMNISTACK_KEY`. `render.yaml` generates both on Render. `OMNI_REVOKED_TOKENS`: token ids to refuse. `KEYS_RATE_LIMIT`: `/api/keys` calls a minute per IP (default 30).
 
 On the free plan:
 
@@ -167,53 +169,34 @@ npm run apk                          # or open the project: npm run open:android
 
 ## Omnistack multimodal API
 
-`POST /api/omnistack` on the API (for example `https://omniworkspace-f04j.onrender.com/api/omnistack`). Send text plus up to 8 files (40 MB each, 64 MB together) as `multipart/form-data`, or as JSON with `files: [{name, mime, data: base64}]`.
+Every AI answer comes from **Omnistack**, the owner's own model on Kaggle. The notebook
+`omnistack-2-rest-api` runs its FastAPI server and opens a tunnel URL. The Omni API forwards to it,
+because the Kaggle server sends no CORS headers, and keeps keys out of URLs and logs.
 
-| Input | How it is read |
+| Route | What it does |
 |---|---|
-| text, `.txt` / `.md` / `.csv` / `.json` files | as text |
-| pictures (PNG, JPEG, GIF, WebP; HEIC, TIFF, BMP and very large pictures are converted to JPEG first) | by the model's vision, which also reads the text inside them |
-| PDFs | as documents (Claude, OpenAI, Gemini) |
-| audio | turned into a transcript (OpenAI Whisper or Gemini, with your key); Gemini also hears it directly |
-| video | evenly spaced frames with their time in seconds (text in the frames is read too), plus a transcript of the sound; Gemini also watches it directly |
+| `GET /api/omnistack` | what it offers, and whether Omnistack is connected |
+| `GET /api/omnistack/health`, `/usage` | the Kaggle server's health; your key's credits today |
+| `POST /api/omnistack` | `{text, outputs: [text, image, audio, video], tier, files}` → the answer (media inline, base64), or `202` + `poll` while the GPU queue works |
+| `GET /api/omnistack/jobs/{id}` | a queued answer |
+| `POST /api/keys/auto` | **key setup in one call**: your Kaggle key (+ the Omnistack admin key, or an `omni_…` key) → the tunnel URL found on Kaggle, a new `omni_…` key, one secret Omni token |
+| `POST /api/keys/kaggle/check`, `/omnistack/find`, `/omnistack/mint`, `/token` | the same, step by step: Kaggle key first, then the Omnistack keys, then the token |
+| `GET` / `DELETE /api/keys/token` | what a token holds (masked); revoke it |
 
-The file type is taken from the file's bytes, not only from its name. Video and conversions use ffmpeg from the `ffmpeg-static` package, so there is no Python and nothing to install on Render. (`ffmpeg-static` downloads a GPL-licensed ffmpeg build at install time.)
-
-Fields: `text` (the request), `provider` (`claude`, `openai`, `gemini` or `grok`; by default the first key you sent), `model`, `effort` (Claude: `low` to `max`, default `medium`), `frames` (per video, at most 12), `language` (for speech-to-text), `transcript` (if you already have one) and `kaggle_model` (another Kaggle model's card).
-
-Keys are your own, used only for that request, never stored on disk, logged or echoed back. Send them as headers:
-
-- `x-claude-key`, `x-openai-key`, `x-gemini-key`, `x-grok-key` (or `x-ai-provider` + `x-ai-key`);
-- `x-kaggle-token` (or `x-kaggle-username` + `x-kaggle-key` from `kaggle.json`), which loads the omnistack model card from Kaggle: its description, overview and usage become the assistant's instructions;
-- or put them in the **vault** once and send only `x-omni-vault`.
-
-The vault: `POST /api/omnistack/vault` with `{"keys": {"claude": "..."}, "kaggle": {"token": "..."}, "ttlSec": 3600}` returns a token. Each entry is encrypted (AES-256-GCM) under a random key that exists only inside your token, so the server cannot read stored keys without it. Entries are kept in memory only, expire after 1 hour by default (24 hours at most) and disappear on restart. `GET` shows what a vault holds (masked) and `DELETE` wipes it at once.
+Send the token as `Authorization: Bearer omt1.…` and nothing else. The server seals the Kaggle key
+and the Omnistack URL and key inside it (AES-256-GCM, with `OMNI_TOKEN_SECRET`), so it stores
+nothing, and the token survives restarts. When Kaggle restarts the notebook and the tunnel URL
+changes, the server finds the new URL through the Kaggle key and retries by itself.
 
 ```bash
-API=https://omniworkspace-f04j.onrender.com/api/omnistack
-VAULT=$(curl -s $API/vault -H 'content-type: application/json' \
-  -d '{"keys":{"claude":"sk-ant-...","openai":"sk-..."},"kaggle":{"token":"KGAT_..."}}' | node -p 'JSON.parse(require("fs").readFileSync(0)).token')
-curl -s $API -H "x-omni-vault: $VAULT" \
-  -F text='What does the sign say, and what is said in the clip?' \
-  -F files=@sign.jpg -F files=@clip.mp4 -F files=@voice.m4a
+API=https://omniworkspace-f04j.onrender.com
+curl -sS -X POST $API/api/omnistack -H "authorization: Bearer $OMNI_TOKEN" \
+  -H 'content-type: application/json' -d '{"text":"Draw a comet and describe it","outputs":["text","image"]}'
 ```
 
-The answer:
-
-```json
-{
-  "provider": "claude", "model": "claude-opus-5-5",
-  "omnistack": { "ref": "kumarandatascientist/omnistack/other/v1", "loaded": true, "title": "...", "files": [] },
-  "answer": "...",
-  "text_in_media": [{ "source": "image 1 (sign.jpg)", "text": "OPEN 9-5" }, { "source": "video 1 (clip.mp4) @ 4s", "text": "EXIT" }],
-  "transcripts": [{ "source": "audio 1 (voice.m4a)", "text": "...", "by": "openai" }],
-  "summary": "...", "modalities": ["text", "image", "video", "audio"],
-  "inputs": [{ "source": "video 1 (clip.mp4)", "via": "frames", "frames": 12, "seconds": 31.2, "sound": "transcript (openai)" }],
-  "usage": {}
-}
-```
-
-Kaggle stores the omnistack model; the answering is done by your AI provider. Without a Kaggle key, or if Kaggle refuses, the request is still answered and `omnistack.note` says why the card was not loaded. With Claude, audio needs an OpenAI or Gemini key for the transcript. `GET /api/omnistack` lists the providers, what each reads directly, the limits and whether ffmpeg is available.
+In the app: **AI Studio → Omnistack → Key setup** (or **Auto setup**) generates and saves it all, and
+**AI Studio → REST API** tries every route. Every URL, request body and response body, and tests for
+curl, PowerShell, Node, `.http` and Postman: [docs/omnistack-api.md](docs/omnistack-api.md).
 
 ## Test
 

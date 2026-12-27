@@ -1,7 +1,8 @@
 /**
- * A short-lived key vault for the Omnistack API. Callers put their Omnistack connection in once
- * (the tunnel URL of their Kaggle Omnistack server and its omni_… API key) and get back an opaque
- * vault token; later requests send only that token in x-omni-vault.
+ * A short-lived key vault for the Omnistack API. Callers put their Kaggle key and Omnistack
+ * connection in once (the tunnel URL of their Kaggle Omnistack server and its omni_… API key) and
+ * get back an opaque vault token; later requests send only that token in x-omni-vault. For a token
+ * that survives restarts, see ../tokens.js (sealed omt1 tokens).
  *
  * Hidden by design:
  *   - each entry is sealed with AES-256-GCM under a fresh random 256-bit key that exists only
@@ -21,14 +22,28 @@ const DEFAULT_TTL = 3600;
 const MAX_TTL = 86_400;
 const str = (v, max = 400) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
 
-/** Keep only the fields the vault holds, as trimmed strings: {omnistack: {url?, key?}}. */
+/**
+ * Keep only the fields the vault holds, as trimmed strings:
+ *   {kaggle: {username?, token?, key?}, omnistack: {url?, key?, notebook?}}
+ * kaggle.token is a Kaggle API token (Bearer); kaggle.key the legacy kaggle.json key (Basic, with
+ * the username). omnistack.notebook ("owner/slug") is where to look up the tunnel URL on Kaggle.
+ */
 export function cleanSecrets(input = {}) {
+  const out = {};
   const o = input.omnistack || {};
   const omnistack = {};
   const url = str(o.url, 300);
   if (url && /^https?:\/\//i.test(url)) omnistack.url = url.replace(/\/+$/, '');
   if (str(o.key)) omnistack.key = str(o.key);
-  return Object.keys(omnistack).length ? { omnistack } : {};
+  if (/^[\w-]{1,60}\/[\w-]{1,100}$/.test(str(o.notebook) || '')) omnistack.notebook = str(o.notebook);
+  if (Object.keys(omnistack).length) out.omnistack = omnistack;
+  const k = input.kaggle || {};
+  const kaggle = {};
+  if (/^[\w-]{1,60}$/.test(str(k.username) || '')) kaggle.username = str(k.username);
+  if (str(k.token)) kaggle.token = str(k.token);
+  if (str(k.key, 100)) kaggle.key = str(k.key, 100);
+  if (kaggle.token || (kaggle.key && kaggle.username)) out.kaggle = kaggle;
+  return out;
 }
 
 /** "omni_A…1234" */
@@ -40,7 +55,11 @@ export function mask(k) {
 /** What a vault holds, masked (for responses). */
 export function describeSecrets(sec) {
   const o = sec.omnistack;
-  return { omnistack: o ? { url: o.url || null, key: o.key ? mask(o.key) : null } : null };
+  const k = sec.kaggle;
+  return {
+    kaggle: k ? { username: k.username || null, token: k.token ? mask(k.token) : null, key: k.key ? mask(k.key) : null } : null,
+    omnistack: o ? { url: o.url || null, key: o.key ? mask(o.key) : null, notebook: o.notebook || null } : null,
+  };
 }
 
 export class Vault {

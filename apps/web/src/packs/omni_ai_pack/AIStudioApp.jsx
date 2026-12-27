@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { PROVIDERS } from '../../ai/providers.js';
 import { health, status } from '../../ai/omnistack.js';
@@ -8,6 +8,8 @@ import { COMPONENT_TEMPLATES, TOOL_GROUPS, DEFAULT_SYSTEM, connectorFrom, utcpTo
 import { discover, discoverQuery, candidateKey, webReady } from '../../ai/web.js';
 import { apiBase } from '../../lib/api.js';
 import { FEATURES } from '../../features.js';
+import { ApiConsole } from './ApiConsole.jsx';
+import { KeySetup } from './KeySetup.jsx';
 
 let n = 0;
 const id = (p) => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;
@@ -17,8 +19,14 @@ const id = (p) => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;
  * MCP servers, and build custom AI components (name + tier + instructions + which tools it may use).
  * The URL and key stay in this browser and are never exported.
  */
-export function AIStudioApp({ executor }) {
-  const [tab, setTab] = useState('keys');
+export function AIStudioApp({ win, executor }) {
+  const [tab, setTab] = useState(win?.props?.tab || 'keys');
+  // "omnistack api" while the studio is open: switch to the asked tab
+  const asked = win?.props?.tab;
+  const nonce = win?.props?.nonce;
+  useEffect(() => {
+    if (asked) setTab(asked);
+  }, [asked, nonce]);
   return (
     <div className="app aistudio">
       <nav className="tabs" role="tablist">
@@ -26,6 +34,7 @@ export function AIStudioApp({ executor }) {
           ['keys', 'Omnistack'],
           ['mcp', 'Connectors'],
           ['components', 'AI components'],
+          ['api', 'REST API'],
         ].map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`studio-${k}`}>
             {label}
@@ -36,6 +45,7 @@ export function AIStudioApp({ executor }) {
         {tab === 'keys' && <Keys />}
         {tab === 'mcp' && <Mcp />}
         {tab === 'components' && <Components executor={executor} />}
+        {tab === 'api' && <ApiConsole />}
       </div>
     </div>
   );
@@ -78,11 +88,12 @@ function Keys() {
       <p className="muted small">
         Every AI answer in this app comes from <b>Omnistack</b>, your model on Kaggle. Run the notebook <a href={PROVIDERS.omnistack.keyUrl} target="_blank" rel="noreferrer">omnistack-2-rest-api</a>, then paste the tunnel URL it prints and an <code>omni_…</code> API key. Requests go from this browser to the Omni API, which forwards them to Omnistack. The URL and key stay in this browser ({secrets.remember ? 'localStorage' : 'sessionStorage, cleared when the tab closes'}) and are never saved into workspaces or .omniws files. Leave them empty when the API server has its own Omnistack settings.
       </p>
+      <KeySetup onSaved={() => { setSecrets(loadSecrets()); setUrl(getKey('omnistackUrl')); }} />
       <label className="row small">
         <input type="checkbox" checked={!!secrets.remember} onChange={(e) => { const s2 = { ...loadSecrets(), remember: e.target.checked }; saveSecrets(s2); setSecrets(loadSecrets()); }} data-testid="keys-remember" /> Remember on this device
       </label>
       <fieldset className="provider current">
-        <legend>Omnistack (Kaggle)</legend>
+        <legend>Omnistack (Kaggle): connection in this browser</legend>
         <div className="row">
           <input className="grow" type="url" placeholder="https://….ngrok-free.app" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Omnistack URL" data-testid="omnistack-url" />
         </div>
@@ -340,7 +351,10 @@ function Components({ executor }) {
 
   return (
     <div className="studio-comps">
-      <p className="muted small">Build your own AI component: instructions, a model, and the tools it may use. It opens as its own window and can be exported with the workspace.</p>
+      <p className="muted small">Build your own AI component: instructions, a model, and the tools it may use. It opens as its own window and can be exported with the workspace. Every component knows all the app's features, voice phrases and hand gestures (built from the app's own guide each time it runs).</p>
+      <label className="row small" title="Or say: autonomous mode on / autonomous mode off">
+        <input type="checkbox" checked={ai.autonomy === 'auto'} onChange={(e) => dispatch({ type: 'settings', settings: { ai: { ...ai, autonomy: e.target.checked ? 'auto' : 'ask' } } })} data-testid="studio-autonomy" /> Fully autonomous agents: carry whole jobs through without asking (deleting, resetting and new connectors still ask)
+      </label>
       <div className="row wrap">
         <button className="btn" onClick={() => setEdit(blank)} data-testid="comp-new">New component</button>
         {COMPONENT_TEMPLATES.map((t) => (

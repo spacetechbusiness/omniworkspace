@@ -2418,6 +2418,71 @@ html.hud .win.stacked {
 .learn-steps li {
   margin-bottom: 4px;
 }
+/* AI Studio → REST API */
+.api-console {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.api-console select,
+.api-console input:not([type='checkbox']) {
+  min-width: 0;
+}
+.api-body,
+.api-req,
+.api-json,
+.api-snippet {
+  font: 12.5px/1.45 ui-monospace, 'Cascadia Code', Consolas, monospace;
+  background: color-mix(in srgb, var(--panel) 70%, #000);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 0;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.api-body {
+  width: 100%;
+  resize: vertical;
+}
+.api-json {
+  max-height: 340px;
+  overflow: auto;
+}
+.api-res {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.api-res .pill.ok {
+  border-color: #3ccf91;
+  color: #3ccf91;
+}
+.api-res .pill.warn {
+  border-color: #ffb347;
+  color: #ffb347;
+}
+.api-res .pill.bad {
+  border-color: #ff6b7a;
+  color: #ff6b7a;
+}
+.api-media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.api-media img,
+.api-media video {
+  max-width: min(320px, 100%);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.api-snippets {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
 .studio-body {
   padding: 10px;
   flex: 1;
@@ -2432,6 +2497,59 @@ html.hud .win.stacked {
 }
 .provider.current {
   border-color: var(--accent);
+}
+/* AI Studio → Omnistack → Key setup: 1 Kaggle, 2 Omnistack, 3 token */
+.key-setup {
+  margin-bottom: 12px;
+}
+.key-setup h4 {
+  margin: 0 0 4px;
+}
+.ks-step {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  margin: 0 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ks-step legend {
+  font-weight: 600;
+}
+.ks-step .row {
+  flex-wrap: wrap;
+}
+.ks-step .row input {
+  min-width: 140px;
+}
+.ks-step .pill.ok {
+  color: #6be39b;
+  border-color: #2f7a52;
+  font-weight: 400;
+}
+.ks-step .statusline.error {
+  color: #ff8a80;
+}
+.ks-auto {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.ks-steps {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+.ks-steps li.ok {
+  color: #6be39b;
+}
+.ks-steps li.bad {
+  color: #ff8a80;
+}
+.ks-made .mono {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
 }
 .provider input[type='password'],
 .provider input[list] {

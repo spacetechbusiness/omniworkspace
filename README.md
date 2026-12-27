@@ -3,7 +3,7 @@
 An infinite board for documents, sheets, slides, meetings, tasks, whiteboards and data, driven by **hands, voice and touch**. Underneath is a multi-omnidimensional data engine that **stores rules, not raw data**: a 3.2 MB CSV becomes about 280 KB of lossless rules, and statistics are computed from the rules directly.
 
 - **Hands own space, voice owns meaning, Ctrl/⌘+K runs everything.** Camera hand tracking (MediaPipe, with 3D depth) moves, zooms, stretches and grabs; speech schedules, writes, asks and exports. Hold Space (or 🎙) to talk, or press **∞** (or say "always listen") to keep voice on hands-free; the choice is remembered on the device.
-- **Minimal by default, packs when you need them.** The core is a notepad, sticky notes, tasks and a calendar. Everything else comes in packs you switch on from the apps menu, by voice ("add office pack") or by opening an app: **Office**, **AI**, **AR**, **Assist**, **Virtual** and **Identity**. A pack that is off is never downloaded. See [docs/purpose.md](docs/purpose.md).
+- **Minimal by default, packs when you need them.** The core is a notepad, sticky notes, tasks and a calendar. Everything else comes in packs you switch on from the apps menu, by voice ("add office pack") or by opening an app: **Office**, **AI**, **AR**, **Assist** and **Virtual**. A pack that is off is never downloaded. See [docs/purpose.md](docs/purpose.md).
 - **Voice to action:** one long sentence ("tomorrow I have a meeting with Priya at 3 about the budget, and I need to send the slides to John, also note that the vendor called") becomes a meeting, a task and a note, logged in a "Voice actions" notepad. "Undo that" takes the whole batch back.
 - **Meetings by voice, reviewed before booking.** The calendar opens with the exact day, time and time zone ("3 pm IST", "9 am Pacific", "London time", "UTC+5:30") and the words heard. You approve by voice, with a thumbs up or a tap, edit it, or discard it.
 - **NAHM / NAHAI** ([docs/NAHM-NAHAI.md](docs/NAHM-NAHAI.md)): a small neural intent model, the app's context and a working memory read the sentences the exact rules miss. Follow-ups work too: "make it 4 pm", "do that again". When Omni is not sure, it shows the **3 likeliest readings** to tap or pick by voice ("the second one"), or you say it another way. After 3 misses it asks for short, simple English phrases and shows how they sound. A guess never deletes or rejects anything.
@@ -11,12 +11,10 @@ An infinite board for documents, sheets, slides, meetings, tasks, whiteboards an
   - three fingers opens Tasks; the little finger, the Calendar; two fingers, a sticky note; index + little finger, the Notepad;
   - thumbs up approves; thumbs down undoes; the "call" sign listens once;
   - swipes move focus, arrange and minimise; a clap switches voice-to-action on and off.
-- **Owner only:** only the registered person's hand and voice work, even in a crowd. Other hands in view are ignored, and so are voices from across the room (a near-field gate). Hand and voice are soft signs, a convenience gate.
-- **LifePass and the one-person lock** ([docs/securityfeature.md](docs/securityfeature.md)):
-  - an encrypted identity QR;
-  - the workspace sealed on the device (AES-256-GCM under a hierarchical HKDF key tree), opened with a passphrase, a passkey and, optionally, a spoken three-word challenge.
+- **Smooth hand cursor:** the camera sees about 30 frames a second while the screen paints 60–120, so the hand cursor and a carried window glide between camera frames at the display's frame rate instead of jumping. They never overshoot and land exactly where the hand lets go.
+- **Security features removed for now:** LifePass, the one-person lock and owner-only input were taken out, to be reconsidered later. They remain in git history (commit e2a9847 and earlier).
 - **Learn, tour and mind gym:** a first-launch tour, a lesson for every feature, a gesture guide, and a mind gym. The mind gym has memory, mirror and calm rounds with hand signs, and asks how sure you are (metacognition). No medical claims; see [docs/wellness-neuroscience.md](docs/wellness-neuroscience.md).
-- **Holo companion** (AR pack): a small AR element that flies to the window it is working on and speaks results in a voice tuned to yours.
+- **Holo companion** (AR pack): a small AR element that flies to the window it is working on and speaks results in the device's voice.
 - **Virtual omni lattice** (Virtual pack): live feeds stored only where values landed, checked against plain adding.
 - **Office-style apps** with real **.docx / .xlsx / .pptx** export (they open in Microsoft Word, Excel and PowerPoint), plus a calendar scheduler (.ics), tasks, whiteboard, sticky notes and a notepad.
 - **Windows** minimise, maximise and open full screen; the board zooms from 12% to 300%; hundreds of windows stay smooth.
@@ -54,10 +52,10 @@ apps/api                 Express 5 REST API (Render), including the Omnistack mu
 apps/web                 React 19 + Vite web app (Netlify / Render / GitHub Pages)
 apps/mobile              Android and iPhone apps: the web app in a Capacitor shell (not an npm workspace)
 e2e                      Playwright end-to-end and performance tests
-docs                     purpose, architecture, design (HLD/LLD), security, NAHM, testing, evidence
+docs                     purpose, architecture, design (HLD/LLD), benchmarks, NAHM, testing, evidence
 ```
 
-Inside `apps/web/src/packs/`: `core` (notepad, sticky, tasks, calendar), `omni_office_pack`, `omni_ai_pack`, `omni_ar_pack`, `omni_assist_pack`, `omni_virtual_pack` and `omni_identity_pack`. Each has a `pack.js` manifest with lazy app loaders.
+Inside `apps/web/src/packs/`: `core` (notepad, sticky, tasks, calendar), `omni_office_pack`, `omni_ai_pack`, `omni_ar_pack`, `omni_assist_pack` and `omni_virtual_pack`. Each has a `pack.js` manifest with lazy app loaders.
 
 ### Documents
 
@@ -68,7 +66,6 @@ Inside `apps/web/src/packs/`: `core` (notepad, sticky, tasks, calendar), `omni_o
 | [docs/design-hld.md](docs/design-hld.md) / [docs/design-lld.md](docs/design-lld.md) | high-level and low-level design |
 | [docs/benchmarks.md](docs/benchmarks.md) | every measured benchmark, the breakthroughs (before → after, how), complexity and limits |
 | [docs/NAHM-NAHAI.md](docs/NAHM-NAHAI.md) | the hand and voice context engine, and its scientific grounding |
-| [docs/securityfeature.md](docs/securityfeature.md) | the one-person security: fractal key tree, vault, LifePass, owner-only input |
 | [docs/BRD.md](docs/BRD.md), [docs/PRD.md](docs/PRD.md), [docs/FRD.md](docs/FRD.md), [docs/SRS.md](docs/SRS.md), [docs/specification.md](docs/specification.md) | requirements and specification |
 | [docs/testing.md](docs/testing.md), [docs/test-results.md](docs/test-results.md), `docs/test-evidence-*.md` | how it is tested, results, and timestamped evidence with the optimization log |
 
@@ -237,8 +234,7 @@ On every push and pull request, CI (`.github/workflows/ci.yml`):
 - The Omnistack API uses the keys sent with a request for that request only. Its vault keeps them encrypted, in memory, for at most 24 hours, and the server cannot open an entry without the caller's token.
 - The twin's photo is never stored or uploaded; only the generated hologram is kept, locally.
 - The camera and microphone are used only while hands, voice, snaps or the twin camera are switched on. Camera frames and snap audio stay on the device.
-- Hand and voice profiles (owner only) are proportions and spectral shapes, never pictures or recordings. They stay on the device, and are sealed by the one-person lock once it is set. The NAHM model is trained in the browser; sentences are never sent anywhere to be understood.
-- With the one-person lock on, the workspace is kept on the device only as ciphertext. Losing the passphrase means losing that copy: there is no recovery key on any server.
+- The NAHM model is trained in the browser; sentences are never sent anywhere to be understood.
 - A lifetime link carries the shared board in the part after `#`, which browsers never send to any server. It holds windows, meetings, tasks and data rules only: no settings, AI components, MCP servers or twin. Anyone with the link can open a copy.
 
 ## License

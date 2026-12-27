@@ -2,8 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifyPose, syntheticHand, HandEngine, SwipeDetector, ClapDetector, SIGNS,
-  handprint, handDistance, enrollHand, ownerDistance, OwnerHandGate,
-  voiceFrame, VoiceSampler, enrollVoice, matchVoice, NearFieldGate, syntheticVoiceFrame, pitchOf,
   parseCommand, parseDay, parseTime, parseZone, parseActions, splitClauses, cleanSpeech, allowedFor,
 } from '../src/index.js';
 
@@ -54,72 +52,6 @@ test('clap: two open hands meet quickly', () => {
   assert.equal(c.update({ x: 0.45, y: 0.5 }, { x: 0.5, y: 0.5 }, 0), false); // never apart: no clap
 });
 
-// ---------------------------------------------------------------- owner hand
-
-const ownerFrames = () => Array.from({ length: 32 }, (_, i) => syntheticHand(['open', 'point', 'peace', 'fist'][i % 4], { x: 0.4 + i * 0.005, size: 0.16 + i * 0.002 }));
-
-test('handprint is scale and position free', () => {
-  const a = handprint(syntheticHand('open', { size: 0.12, x: 0.3 }));
-  const b = handprint(syntheticHand('open', { size: 0.3, x: 0.7 }));
-  assert.ok(handDistance(a, b) < 1e-3);
-});
-
-test('owner hand gate keeps the registered hand and drops other hands in view', () => {
-  const prof = enrollHand(ownerFrames());
-  assert.ok(prof && prof.n === 32 && prof.poses.open && prof.poses.fist);
-  for (const p of ['open', 'point', 'fist', 'peace']) assert.ok(ownerDistance(prof, syntheticHand(p, { size: 0.22 })) < 0.01, p);
-  for (const shape of [{ finger: 1.15 }, { palm: 1.2 }, { thumb: 0.8 }, { finger: 0.9, palm: 1.1 }]) assert.ok(ownerDistance(prof, syntheticHand('open', { shape })) > 0.025, JSON.stringify(shape));
-  const gate = new OwnerHandGate(prof);
-  let kept;
-  for (let i = 0; i < 5; i++) {
-    kept = gate.filter([
-      { id: 'a', landmarks: syntheticHand('point', { x: 0.25, shape: { finger: 1.2, palm: 0.85 } }) },
-      { id: 'b', landmarks: syntheticHand('point', { x: 0.5, shape: { palm: 1.25 } }) },
-      { id: 'owner', landmarks: syntheticHand('point', { x: 0.75 }) },
-    ]);
-  }
-  assert.deepEqual(kept.map((f) => f.id), ['owner']);
-  assert.equal(new OwnerHandGate(null).filter([{ id: 1 }]).length, 1); // no profile: everyone
-});
-
-// ---------------------------------------------------------------- owner voice + proximity
-
-const speaker = (f0, formants, distance = 0.3) => {
-  const s = new VoiceSampler({ floorDb: -200 });
-  for (let i = 0; i < 20; i++) s.add(voiceFrame(syntheticVoiceFrame({ f0, formants, distance, jitter: ((i % 5) - 2) * 0.01 }), 48000), f0 * (1 + ((i % 3) - 1) * 0.02));
-  return s.sample();
-};
-
-test('voiceprint matches the owner, refuses other voices', () => {
-  const owner = enrollVoice([speaker(140, [500, 1500, 2500]), speaker(141, [510, 1480, 2520]), speaker(138, [495, 1510, 2490])]);
-  assert.ok(owner.self > 0.9);
-  assert.equal(matchVoice(owner, speaker(142, [505, 1490, 2510])).ok, true);
-  assert.equal(matchVoice(owner, speaker(110, [650, 1100, 2400])).ok, false);
-  assert.equal(matchVoice(owner, speaker(220, [400, 2000, 2900])).ok, false);
-  assert.equal(matchVoice(owner, speaker(140, [300, 2300, 3000])).ok, false); // same pitch, other timbre
-});
-
-test('near-field gate: close speech passes, far speech is dropped', () => {
-  const owner = enrollVoice([speaker(140, [500, 1500, 2500]), speaker(140, [500, 1500, 2500])]);
-  const at = (d) => {
-    const g = new NearFieldGate({ profile: owner });
-    for (let i = 0; i < 30; i++) g.add(voiceFrame(new Float32Array(1024).fill(-130), 48000));
-    for (let i = 0; i < 20; i++) g.add(voiceFrame(syntheticVoiceFrame({ distance: d }), 48000));
-    return g.verdict().near;
-  };
-  assert.equal(at(0.3), true);
-  assert.equal(at(0.6), true);
-  assert.equal(at(1.5), false);
-  assert.equal(at(5), false);
-});
-
-test('pitch of a tone', () => {
-  const sr = 12000;
-  const buf = Float32Array.from({ length: 512 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 150 * i) / sr));
-  assert.ok(Math.abs(pitchOf(buf, sr) - 150) < 5);
-  assert.equal(pitchOf(new Float32Array(512), sr), 0);
-});
-
 // ---------------------------------------------------------------- days, times, zones
 
 test('days and times the way people say them', () => {
@@ -156,7 +88,7 @@ test('time zones in meetings', () => {
 
 // ---------------------------------------------------------------- new commands
 
-test('new intents: packs, action mode, owner only, notes, timers, approvals, companion, learning', () => {
+test('new intents: packs, action mode, notes, timers, approvals, companion, learning', () => {
   const cases = {
     'add office pack': { intent: 'pack', name: 'office', on: true },
     'remove the ai pack': { intent: 'pack', name: 'ai', on: false },
@@ -164,9 +96,6 @@ test('new intents: packs, action mode, owner only, notes, timers, approvals, com
     'minimal mode': { intent: 'pack', none: true, on: false },
     'action mode on': { intent: 'actionmode', on: true },
     'turn off action mode': { intent: 'actionmode', on: false },
-    'owner only on': { intent: 'owneronly', on: true },
-    'register my hand': { intent: 'enroll', what: 'hand' },
-    'lock the app': { intent: 'lockapp' },
     'take a note buy milk': { intent: 'note', kind: 'note', content: 'buy milk' },
     'sticky note saying call mom': { intent: 'note', kind: 'sticky', content: 'call mom' },
     'set a timer for 5 minutes': { intent: 'timer', minutes: 5, label: 'Timer' },
@@ -183,7 +112,6 @@ test('new intents: packs, action mode, owner only, notes, timers, approvals, com
     const { text, confidence, ...got } = parseCommand(say);
     assert.deepEqual(got, want, say);
   }
-  assert.equal(parseCommand('open lifepass').kind, 'lifepass');
   assert.equal(parseCommand('open virtual lattice').kind, 'vlattice');
   assert.equal(allowedFor('meetapprove', 'hands'), true);
   assert.equal(allowedFor('actionmode', 'hands'), true);
@@ -206,19 +134,4 @@ test('voice to action: "Alex and Sam" stays one clause; fillers drop', () => {
   assert.equal(cleanSpeech('um could you please take a note buy milk thanks'), 'take a note buy milk');
   const a = parseActions('take a note buy milk. set a timer for 5 minutes. open calendar');
   assert.deepEqual(a.map((x) => x.intent.intent), ['note', 'timer', 'open']);
-});
-
-test('owner gate: the owner, once matched, keeps control through signs not enrolled; a stranger never does', () => {
-  const poses = ['open', 'point', 'peace', 'fist'];
-  const p = enrollHand(Array.from({ length: 32 }, (_, i) => syntheticHand(poses[i % 4], { x: 0.4 + i * 0.005, size: 0.16 + i * 0.002 })), 1);
-  const frame = (pose, shape) => [{ landmarks: syntheticHand(pose, { x: 0.5, size: 0.18, shape }), handedness: 'Right' }];
-  const gate = new OwnerHandGate(p);
-  for (let i = 0; i < 4; i++) assert.equal(gate.filter(frame('open'), 1).length, 1);
-  for (let i = 0; i < 20; i++) assert.equal(gate.filter(frame('three'), 1).length, 1, 'three fingers (not enrolled) stays the owner');
-  gate.filter([], 1); // the hand leaves the camera
-  const stranger = { finger: 1.2, palm: 0.85 };
-  for (let i = 0; i < 20; i++) assert.equal(gate.filter(frame('three', stranger), 1).length, 0, 'a stranger showing three fingers');
-  gate.filter([], 1);
-  for (let i = 0; i < 6; i++) assert.equal(gate.filter(frame('open', stranger), 1).length, 0, 'a stranger showing an open hand');
-  for (let i = 0; i < 6; i++) assert.equal(gate.filter(frame('three', stranger), 1).length, 0);
 });

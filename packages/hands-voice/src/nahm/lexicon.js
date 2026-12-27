@@ -20,9 +20,9 @@ export const SLOTS = {
   topic: ['the budget', 'the launch', 'hiring', 'the roadmap', 'q3 plans', 'the design review', 'pricing'],
   text: ['buy milk', 'the vendor called', 'call the bank', 'send the slides to John', 'pay rent', 'book flights', 'review the contract', 'water the plants', 'renew the passport', 'email the invoice'],
   n: ['2', '5', '10', '15', '30', '3', '20'],
-  pack: ['office', 'ai', 'ar', 'assist', 'virtual', 'identity'],
+  pack: ['office', 'ai', 'ar', 'assist', 'virtual'],
   feed: ['iss', 'earthquakes', 'weather', 'bitcoin prices', 'the space station', 'crypto'],
-  lesson: ['calendar', 'gestures', 'packs', 'lifepass', 'voice to action', 'tasks', 'the whiteboard'],
+  lesson: ['calendar', 'gestures', 'packs', 'voice to action', 'tasks', 'the whiteboard'],
   column: ['revenue', 'price', 'units', 'temperature'],
 };
 
@@ -61,7 +61,6 @@ export const INTENT_GRAMMAR = [
   openApp('chart', ['chart', 'graph', 'plot'], 'new chart', NEW_VERBS),
   openApp('templates', ['templates', 'template library', 'business templates', 'product templates'], 'open templates'),
   openApp('assistant', ['assistant', 'guide', 'helper'], 'open assistant'),
-  openApp('lifepass', ['lifepass', 'life pass', 'digital id', 'identity'], 'open lifepass'),
   openApp('vlattice', ['virtual lattice', 'live lattice', 'virtual omni'], 'open virtual lattice'),
   openApp('aistudio', ['ai studio', 'ai settings', 'api keys', 'mcp servers'], 'open ai studio', ['open', 'show', 'bring up', 'pull up', 'go to']),
   { id: 'open:twin', match: { intent: 'open', kind: 'twin' }, canonical: 'open my twin', prefix: 'open ', verbs: ['open', 'show', 'start', 'bring up', 'pull up', 'wake up'], objects: ['twin', 'digital twin', 'avatar', 'digital double', 'digital me'], forms: ['{v} my {o}', '{v} the {o}', '{v} {o}'] },
@@ -107,14 +106,9 @@ export const INTENT_GRAMMAR = [
   fixed('pack:all', { intent: 'pack', all: true }, 'enable all packs', ['enable all packs', 'add all packs', 'turn on all packs', 'install every pack', 'activate all packs', 'full mode', 'everything mode', 'all features mode']),
   fixed('pack:none', { intent: 'pack', none: true }, 'minimal mode', ['minimal mode', 'core only', 'basic mode', 'simple mode', 'minimum setup', 'disable all packs', 'remove all packs', 'turn off all packs', 'core mode']),
 
-  // ---- modes and security
+  // ---- modes
   fixed('actionmode:on', { intent: 'actionmode', on: true }, 'action mode on', ['action mode on', 'turn on action mode', 'enable action mode', 'start action mode', 'voice to action on', 'switch on action mode', 'enable voice to action mode', 'voice action mode on']),
   fixed('actionmode:off', { intent: 'actionmode', on: false }, 'action mode off', ['action mode off', 'turn off action mode', 'disable action mode', 'stop action mode', 'voice to action off', 'switch off action mode', 'disable voice to action mode']),
-  fixed('owneronly:on', { intent: 'owneronly', on: true }, 'owner only on', ['owner only on', 'enable owner only', 'turn on owner only', 'only me mode on', 'enable one person security', 'owner only mode on', 'enable only me']),
-  fixed('owneronly:off', { intent: 'owneronly', on: false }, 'owner only off', ['owner only off', 'disable owner only', 'turn off owner only', 'only me mode off', 'disable one person security', 'owner only mode off']),
-  fixed('enroll:voice', { intent: 'enroll', what: 'voice' }, 'register my voice', ['register my voice', 'enroll my voice', 'learn my voice', 'record my voice', 'save my voice', 'teach it my voice', 'save my voiceprint']),
-  fixed('enroll:hand', { intent: 'enroll', what: 'hand' }, 'register my hand', ['register my hand', 'enroll my hand', 'learn my hand', 'register my hands', 'save my handprint', 'record my hand']),
-  fixed('lockapp', { intent: 'lockapp' }, 'lock the app', ['lock the app', 'lock the workspace', 'lock it', 'lock up', 'secure the app', 'lock everything', 'seal the workspace', 'lock my workspace', 'lock the screen']),
 
   // ---- virtual lattice, companion, learning
   { id: 'vfeed', match: { intent: 'vfeed' }, canonical: 'show iss live', prefix: 'show ', verbs: ['show', 'stream', 'watch', 'track', 'feed', 'load'], objects: ['live', 'feed', 'data', ''], forms: ['{v} {feed} {o}', '{v} me the {feed} {o}', '{v} the {feed}'] },

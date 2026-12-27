@@ -3277,10 +3277,6 @@ ol.kg-list > li {
   border-color: var(--accent);
   color: var(--accent);
 }
-.tb-btn.owner {
-  color: var(--ok);
-}
-
 /* tour */
 .tour {
   position: fixed;

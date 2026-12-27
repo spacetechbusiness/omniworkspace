@@ -546,7 +546,7 @@ export class DepthSensor {
  */
 export const SENSITIVITY = {
   low: { window: 10, minCutoff: 0.5, beta: 0.006, deadZone: 7, steadyPx: 110, pinchOn: 0.28, pinchOff: 0.48, pinchFrames: 4, poseFrames: 5, holdMs: 1100, minHoldMs: 900, maxHoldMs: 1600, cooldownMs: 1100, tolerance: 6, push: null, lookbackMs: 150, dwellPoses: ['point', 'open'] },
-  medium: { window: 7, minCutoff: 0.85, beta: 0.012, deadZone: 4, steadyPx: 170, pinchOn: 0.31, pinchOff: 0.47, pinchFrames: 3, poseFrames: 4, holdMs: 850, minHoldMs: 650, maxHoldMs: 1300, cooldownMs: 750, tolerance: 8, push: 0.2, lookbackMs: 110, dwellPoses: ['point', 'open', 'peace'] },
+  medium: { window: 7, minCutoff: 0.7, beta: 0.009, deadZone: 4, steadyPx: 170, pinchOn: 0.31, pinchOff: 0.47, pinchFrames: 3, poseFrames: 4, holdMs: 850, minHoldMs: 650, maxHoldMs: 1300, cooldownMs: 750, tolerance: 8, push: 0.2, lookbackMs: 110, dwellPoses: ['point', 'open', 'peace'] },
   high: { window: 5, minCutoff: 1.3, beta: 0.025, deadZone: 2, steadyPx: 280, pinchOn: 0.34, pinchOff: 0.46, pinchFrames: 2, poseFrames: 3, holdMs: 600, minHoldMs: 450, maxHoldMs: 1100, cooldownMs: 400, tolerance: 10, push: 0.14, lookbackMs: 80, dwellPoses: ['point', 'open', 'peace', 'horns', 'unknown'] },
 };
 export const SENSITIVITY_LEVELS = Object.keys(SENSITIVITY);

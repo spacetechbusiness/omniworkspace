@@ -118,14 +118,6 @@ export const LESSONS = [
     hands: ['Drag a dimension cube to turn it; tap a box to pick it'],
   },
   {
-    id: 'identity',
-    title: 'Identity pack: LifePass and owner only',
-    pack: 'identity',
-    what: 'LifePass is your digital identity: name, an AR avatar from your photo, your voice tone and a signing key, sealed inside a QR code that only your passphrase opens. Owner only means only your registered hand and your voice, close to the microphone, drive the app; other hands in view and far voices are ignored. The one-person lock (passkey + your spoken passphrase + your voice) seals the workspace on this device.',
-    say: ['add identity pack', 'open lifepass', 'register my voice', 'register my hand', 'owner only on', 'lock the app'],
-    hands: ['Show your open hand, then point, then a fist while it learns your hand'],
-  },
-  {
     id: 'mind',
     title: 'Mind gym',
     pack: 'core',
@@ -166,9 +158,9 @@ export const GESTURE_GUIDE = [
 
 const INDEX = new Map();
 for (const l of LESSONS) for (const w of [l.id, ...l.title.toLowerCase().split(/[^a-z]+/)]) if (w && w.length > 2 && !INDEX.has(w)) INDEX.set(w, l.id);
-const ALIAS = { meeting: 'calendar', meetings: 'calendar', schedule: 'calendar', note: 'notes', notepad: 'notes', sticky: 'notes', task: 'tasks', todo: 'tasks', hand: 'gestures', hands: 'gestures', gesture: 'gestures', voice: 'action', lattice: 'virtual', lifepass: 'identity', security: 'identity', owner: 'identity', twin: 'assist', hologram: 'ar', companion: 'ar', brain: 'mind', exercise: 'mind', timer: 'time', pack: 'packs' };
+const ALIAS = { meeting: 'calendar', meetings: 'calendar', schedule: 'calendar', note: 'notes', notepad: 'notes', sticky: 'notes', task: 'tasks', todo: 'tasks', hand: 'gestures', hands: 'gestures', gesture: 'gestures', voice: 'action', lattice: 'virtual', twin: 'assist', hologram: 'ar', companion: 'ar', brain: 'mind', exercise: 'mind', timer: 'time', pack: 'packs' };
 
-/** "calendar", "the meetings feature", "lifepass" -> lesson id (or null). O(words). */
+/** "calendar", "the meetings feature", "gestures" -> lesson id (or null). O(words). */
 export function lessonFor(topic) {
   const words = String(topic || '').toLowerCase().split(/[^a-z]+/).filter(Boolean);
   for (const w of words) if (ALIAS[w]) return ALIAS[w];

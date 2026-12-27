@@ -78,8 +78,6 @@ test('model: trains fast, generalises to unseen phrasings, deterministic', () =>
     ['start a five minute countdown', 'timer'],
     ['make a new excel workbook', 'open:sheet'],
     ['open a fresh slide deck', 'open:slides'],
-    ['lock everything up', 'lockapp'],
-    ['register my voiceprint', 'enroll:voice'],
     ['let us do the brain training', 'mindgym'],
     ['bring my companion over here', 'companion:summon'],
     ['stream the earthquake feed', 'vfeed'],

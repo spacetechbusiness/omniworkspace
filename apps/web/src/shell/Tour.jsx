@@ -14,7 +14,7 @@ export const TOUR = [
   { at: 'talk', title: 'Talk to it', body: 'Hold Space or 🎙 and speak: "schedule a call with Sam tomorrow at 3 pm IST", "add task send the report", "take a note the vendor called".' },
   { at: 'toggle-action', title: 'Voice to action ⚡', body: 'Turn it on and say whole sentences: "tomorrow I have a meeting with Priya at 3 and I need to send the slides before that". Each part is done and written in "Voice actions".' },
   { at: 'toggle-hands', title: 'Hands ✋', body: 'Pinch to grab, open hand to let go, two hands to zoom. Signs: ✌ sticky, three fingers tasks, 🤘 notepad, little finger calendar, 🤙 listen once, 👍 approve, 👎 undo. Swipe to switch windows, clap for action mode.' },
-  { at: 'menu', title: 'Packs and settings', body: 'Office, AI, AR, Assist, Virtual and Identity packs. The Identity pack gives you LifePass and owner-only mode: only your hand and your voice drive the app.' },
+  { at: 'menu', title: 'Packs and settings', body: 'Office, AI, AR, Assist and Virtual packs: add only what you use. Themes, hand sensitivity and the editions live here too.' },
   { at: null, title: 'Learn any time', body: 'Say "help", "learn about calendar", "gesture guide" or "mind gym" — the Assistant teaches every feature, and the mind gym trains memory and focus with hand sequences.' },
 ];
 

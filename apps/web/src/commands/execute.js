@@ -4,8 +4,6 @@
  */
 import { parseCommand, allowedFor, intentChannel, HAND_MODES, parseActions, describeAction } from '@omni/hands-voice';
 import { PACK_BY_ID, OPTIONAL_PACKS, intentPack, packOf, packOn, packFromWords, availablePacks } from '../packs/index.js';
-import { getOwner } from '../security/owner.js';
-import { appLocked } from '../security/lockstate.js';
 import { trend, forecast, correlation, groupBy, histogram } from '@omni/multiomni';
 import { addCSVAsync, addVirtual, getColumn, columnMeta, getDataset, formatNumber, exportCSV, serializeDatasets, formatBytes } from '../state/datasets.js';
 import { salesCSV } from '../data/demo.js';
@@ -510,7 +508,7 @@ export function createExecutor(getState, dispatch) {
         if (intent.list) {
           window.dispatchEvent(new CustomEvent('omni:packs'));
           const on = offered.filter((id) => packs[id]).map((id) => PACK_BY_ID[id].label);
-          const msg = `Core is always on. ${on.length ? `On: ${on.join(', ')}.` : 'No packs on yet.'} Say "add office pack", "add ai pack", "add ar pack", "add assist pack", "add virtual pack" or "add identity pack".`;
+          const msg = `Core is always on. ${on.length ? `On: ${on.join(', ')}.` : 'No packs on yet.'} Say "add office pack", "add ai pack", "add ar pack", "add assist pack" or "add virtual pack".`;
           say(msg, 'result');
           return msg;
         }
@@ -554,24 +552,6 @@ export function createExecutor(getState, dispatch) {
         dispatch({ type: 'settings', settings: { voiceAction: !!intent.on, ...(intent.on ? { voice: true } : {}) } });
         say(intent.on ? 'Voice to action on: say whole sentences, I will do each part and write it in "Voice actions".' : 'Voice to action off.', 'success');
         return intent.on ? 'action mode on' : 'action mode off';
-      case 'owneronly': {
-        const o = getOwner();
-        if (intent.on && !o.hand && !o.voice) {
-          openOrFocus('lifepass', { tab: 'owner' }, 'LifePass');
-          say('Register your hand and voice first (LifePass → Owner only).', 'info');
-          return 'enrol first';
-        }
-        dispatch({ type: 'settings', settings: { ownerOnly: !!intent.on } });
-        const msg = intent.on ? `Owner only: ${[o.hand && 'your hand', o.voice && 'your voice'].filter(Boolean).join(' and ')} drive the app; other hands and far voices are ignored.` : 'Owner only off: any hand and voice work.';
-        say(msg, 'success');
-        return msg;
-      }
-      case 'enroll':
-        openOrFocus('lifepass', { tab: intent.what === 'face' ? 'profile' : 'owner', enroll: intent.what, nonce: Math.random() }, 'LifePass');
-        return `enrol ${intent.what}`;
-      case 'lockapp':
-        window.dispatchEvent(new CustomEvent('omni:lock'));
-        return 'locking';
       case 'vfeed':
         openOrFocus('vlattice', { feed: intent.feed, nonce: Math.random() }, 'Virtual lattice');
         return `feed ${intent.feed}`;
@@ -933,7 +913,6 @@ export function createExecutor(getState, dispatch) {
   }
 
   async function runText(text, source = 'keyboard', forced = null) {
-    if (appLocked()) return { intent: { intent: 'none' }, result: 'locked', refused: true };
     const ctx = activeContext(getState());
     const picked = !forced && miss.options.length && PICK.exec(String(text).trim().replace(/[.!?]+$/, ''));
     if (picked) return pickSuggestion(PICK_N[picked[1].toLowerCase()], source);

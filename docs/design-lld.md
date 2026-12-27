@@ -2,7 +2,9 @@
 
 This is the low-level design of Omni Workspace. For each module it gives the file path, the responsibility, the public API with signatures, the data structures and the algorithms with their time and space cost. It then lists the shared contracts: the store state and reducer actions, the window, meeting and task objects, the `window` CustomEvent bus, every localStorage key, the intent catalogue with its channel and pack owners, the hand-sign map, the NAHM thresholds, the security parameters, error handling and the test-id conventions. Every value is read from the code. The high-level view is in [design-hld.md](design-hld.md); diagrams are in [architecture.md](architecture.md).
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
+
+The security features (LifePass, the one-person lock, owner-only input) were removed on 2026-12-27, to be reconsidered later; they remain in git history (commit e2a9847 and earlier).
 
 ## Contents
 
@@ -26,16 +28,16 @@ Paths starting with `src/` are under `apps/web/src/`.
 
 ### 1.1 `src/App.jsx`
 
-**Responsibility.** Root component. Creates the executor, wires lock events, opens share and LifePass links, sets theme classes, keyboard shortcuts, test hooks, and mounts lazy parts.
+**Responsibility.** Root component. Creates the executor, opens share links, sets theme classes, keyboard shortcuts, test hooks, and mounts lazy parts.
 
 **Behaviour.**
 
 - `executor = createExecutor(() => ref.current, dispatch)` where `ref.current` is a getter over `getState()`.
-- Listens to `omni:lock`, `omni:vault-setup`, `omni:vault-disabled`, `omni:importws`, `omni:share`.
-- `#lp=...` after launch opens the LifePass window (tab `profile`, prop `open`). `#w=...` decodes a lifetime link and imports it (after `saveShareBackup`). `?ws=<id>` loads a cloud workspace (server edition).
-- Lazy: `HandsController`, `ShareDialog`, `TwinRunner` (assist pack on), `LockScreen` (when locked), `Companion` (AR pack on and `settings.companion.on`).
+- Listens to `omni:importws`, `omni:share`.
+- `#w=...` decodes a lifetime link and imports it (after `saveShareBackup`). `?ws=<id>` loads a cloud workspace (server edition).
+- Lazy: `HandsController`, `ShareDialog`, `TwinRunner` (assist pack on), `Companion` (AR pack on and `settings.companion.on`).
 - Keys: Ctrl/Cmd+K palette; Esc closes palette or full screen; Ctrl/Cmd+Z undo, with Shift redo (also emits `omni:undo`).
-- `window.__omni = { run, say, ear, snap, state, dispatch, presence, edition, executor }`.
+- `window.__omni = { run, say, snap, state, dispatch, presence, edition, executor }`. `say(text)` calls `executor.runVoice(text)`, as the recognizer would.
 
 ### 1.2 `src/state/store.jsx`
 
@@ -51,17 +53,11 @@ Paths starting with `src/` are under `apps/web/src/`.
 | `viewCenter` | `(s) => {x, y}` | World coordinates of the viewport centre |
 | `StoreProvider` | component | Creates the store once; `?fresh` skips load; `?packs=` sets packs |
 | `useStore` | `() => {state, dispatch, getState}` | |
-| `WINDOW_KINDS` | string array | Keys of `SIZES` (21 kinds) |
+| `WINDOW_KINDS` | string array | Keys of `SIZES` (20 kinds) |
 
 **`createStore(init)`** (not exported): `{ getState, dispatch, subscribe }`. `dispatch(a)` applies the reducer synchronously, and notifies subscribers only when the state object changed. React reads it with `useSyncExternalStore(subscribe, getState)`. Cost: O(reducer) + O(subscribers).
 
-**Persistence.** A 400 ms debounced effect on `windows, camera, datasets, settings, cloud, meetings, tasks, aiComponents, mcpServers, twin`:
-
-- no vault: `localStorage.setItem('omni.workspace.v1', savedText(state))`;
-- vault set up and unlocked: `vault.sealWorkspace(savedText(state))`;
-- vault set up and locked: nothing.
-
-`load()` returns `null` when a vault is set up, so nothing plain loads before unlock. `animating` clears after 450 ms.
+**Persistence.** A 400 ms debounced effect on `windows, camera, datasets, settings, cloud, meetings, tasks, aiComponents, mcpServers, twin` runs `localStorage.setItem('omni.workspace.v1', savedText(state))`. `load()` reads it back through `restoreSaved`. `animating` clears after 450 ms.
 
 **Undo model.** `withHistory(s, next)` pushes `snapshot(s) = {windows, camera}` and keeps the last 41 entries (`slice(-40)` plus the new one). Undo and redo restore layout only. Meetings, tasks and datasets are not on the undo stack; voice-to-action batches have their own undo (1.3).
 
@@ -100,7 +96,6 @@ Paths starting with `src/` are under `apps/web/src/`.
 ```mermaid
 flowchart TB
   start["runText(text, source, forced)"]
-  locked{"appLocked()?"}
   pick{"miss options shown and text matches PICK?"}
   parse["intent = forced or parseCommand(text, columns)"]
   concrete{"concrete(intent)? not dictate, none, or ask below 0.7"}
@@ -115,9 +110,7 @@ flowchart TB
   chan{"allowedFor(intent, channel) or voice dictate?"}
   run["run with source channel, clearMiss, engine.remember"]
   refuse["toast hint, log refused"]
-  start --> locked
-  locked -->|"yes"| lockedout["return locked"]
-  locked -->|"no"| pick
+  start --> pick
   pick -->|"yes"| picked["pickSuggestion(i)"]
   pick -->|"no"| parse --> concrete
   concrete -->|"yes"| edition
@@ -167,7 +160,7 @@ The miss counter `n` is `miss.n + 1` when the previous miss was less than `MISS_
 
 | Export | Signature | Cost |
 |---|---|---|
-| `PACKS` | `[core, office, ai, ar, assist, virtual, identity]` | |
+| `PACKS` | `[core, office, ai, ar, assist, virtual]` | |
 | `PACK_BY_ID` | id to manifest | |
 | `OPTIONAL_PACKS` | ids except core | |
 | `APP_META` | kind to `{label, icon, group, pack}` | built once |
@@ -191,31 +184,37 @@ The miss counter `n` is `miss.n + 1` when the previous miss was less than `MISS_
 | `signAction` | `(name, state, { paletteOpen = false } = {}) => {intent...} \| {event} \| {close} \| null` (O(1) plus O(meetings + jobs) for the context) |
 | `HandsController` | `({executor, palette, closePalette})` |
 
-**Pipeline per video frame.** `HandLandmarker.detectForVideo` (MediaPipe tasks-vision 1.5.0, GPU delegate with CPU fallback, `runningMode: 'VIDEO'`, `numHands` 4 with owner-only, else 2) then `feed(frames, t, aspect)`:
+**Pipeline per video frame.** `HandLandmarker.detectForVideo` (MediaPipe tasks-vision 1.5.0, GPU delegate with CPU fallback, `runningMode: 'VIDEO'`, `numHands` 2) then `feed(frames, t, aspect)`:
 
-1. `appLocked()` means `eng.update([], t)` and return.
-2. Emit `omni:hand-frame` with the first raw hand (enrolment, launch meter, lattice finger keys, twin presence).
-3. With `settings.ownerOnly`, `ownerHandGate().filter(frames, aspect)`; emit `omni:hands-refused` at most every 4000 ms when hands were dropped.
-4. `eng.update(mine, t)`.
+1. Emit `omni:hand-frame` with the first raw hand (launch meter, lattice finger keys, twin presence).
+2. `eng.update(frames, t)`.
 
-**`onAction` handling.** `cursor` moves a `div.hand-cursor`; `press` clicks the target element; `grab*` and `stroke*` become synthetic `PointerEvent`s (`pointerId` 7301, `pointerType: 'pen'`) so windows, sheets and the whiteboard react as to a mouse; a pinch on a window body carries the window by its title bar unless it is inside `.win-resize`, `.win-title` or `[data-hand-own]`; `pan*` and `zoom*` and `stretch*` change the camera (zoom clamped 0.12 to 3); `scrollMove` dispatches a `WheelEvent` (`deltaY = dy * 4`); `snap` toggles the dock; `sign`, `swipe`, `clap` go through `signAction`.
+**`onAction` handling.** `cursor` moves a `div.hand-cursor` through the glide (below); `press` clicks the target element; `grab*` and `stroke*` become synthetic `PointerEvent`s (`pointerId` 7301, `pointerType: 'pen'`) so windows, sheets and the whiteboard react as to a mouse; a pinch on a window body carries the window by its title bar unless it is inside `.win-resize`, `.win-title` or `[data-hand-own]`; `pan*` and `zoom*` and `stretch*` change the camera (zoom clamped 0.12 to 3); `scrollMove` dispatches a `WheelEvent` (`deltaY = dy * 4`); `snap` toggles the dock; `sign`, `swipe`, `clap` go through `signAction`.
 
 **Air-touch targets.** `makeTargets()` returns visible `button:not([disabled]), [data-air], label.tool, a.tool`, cached 200 ms; ids are stable per element through a `WeakMap`. Elements matching `.danger, [data-deliberate]` are marked `deliberate` (longer hold).
 
-### 1.7 `src/input/VoiceController.jsx`, `voiceear.js`, `speech.js`
+**Cursor glide (`src/input/glide.js`).** Camera frames come at about 30 per second; screens refresh at 60 to 120 Hz. The glide eases what is drawn for a hand toward the hand's real position at the display's frame rate.
 
 | Export | Signature | Notes |
 |---|---|---|
-| `ear` | `createEar({ fake })` | One ear for the app; `?fakevoice` makes it synthetic |
-| `hearSentence` | `(executor, getState, dispatch, text) => Promise` | Lock check, owner gate (`ear.verdict()`), then `executor.runVoice(text)`; refused sentences are logged with `intent: 'owner'` and emit `omni:voice-refused` |
-| `VoiceController` | `({executor})` | Web Speech or `NativeSpeech`; `interimResults` and `continuous` true; push-to-talk (Space, the talk button, `omni:voice-start` and `omni:voice-stop`) and always-on (`settings.voice`) |
-| `createEar` | `({fake}) => {start, stop, speak, take, verdict, reset, live}` | `voiceear.js` |
-| `SPEAKERS` | `{owner, other, far}` synthetic speakers | test voices |
+| `GLIDE_TAU_MS` | `55` | time constant |
+| `createGlide` | `({tau = 55, snapPx = 900, onFrame, raf, caf, now}) => {set, jump, flush, get, remove, clear, tick}` | `onFrame(hand, x, y)` draws; `raf`, `caf`, `now` are injectable for tests; `tick` runs one frame |
+
+- `HandsController` calls `glide.set(hand, x, y)` on each `cursor` event. `onFrame` moves the cursor and dispatches `pointermove` for a carried window.
+- Each frame a point moves `a = 1 - exp(-dt / tau)` of the way to its target (`dt` clamped 1 to 64 ms). It never overshoots. The `requestAnimationFrame` loop stops when every point is within 0.35 px. Cost: O(h) per frame for h hands.
+- A first sighting, or a jump farther than `snapPx`, lands at once.
+- `grabStart` and `strokeStart` call `jump()`; `grabMove` and `strokeMove` call `set()`. `grabEnd` and `strokeEnd` call `flush()`, then send `pointerup` at the hand's exact point.
+- Presses and dwell use the hand's real position; only the picture is smoothed.
+- Measured in a 600 px reach: the biggest single on-screen step fell from 85 px to 22 px, settling about 90 ms later.
+
+### 1.7 `src/input/VoiceController.jsx`, `speech.js`
+
+| Export | Signature | Notes |
+|---|---|---|
+| `VoiceController` | `({executor})` | Web Speech or `NativeSpeech`; `interimResults` and `continuous` true; push-to-talk (Space, the talk button, `omni:voice-start` and `omni:voice-stop`) and always-on (`settings.voice`); each final transcript goes straight to `executor.runVoice(text)` |
 | `recognizer` | `() => Constructor \| null` | `speech.js`; `NativeSpeech` inside Capacitor |
 | `NativeSpeech` | class | Same surface as Web Speech; a phrase is final when the recognizer stops or words are unchanged for `SETTLE_MS` 1100 ms |
 | `isNativeApp` | `() => boolean` | `window.Capacitor.isNativePlatform()` |
-
-**Ear algorithm.** With owner-only and voice on, `ear.start()` opens the microphone (`echoCancellation: true, noiseSuppression: false, autoGainControl: false`), an `AnalyserNode` with `fftSize` 2048 and smoothing 0, and every 40 ms (25 per second) computes `voiceFrame(freq, rate, fftSize)` (O(F), F = 1024 bins) and `pitchOf(downsample(time, 4), rate / 4)` (O(N x L) on 512 samples). Frames feed `NearFieldGate.add` and `VoiceSampler.add`. `verdict()` returns `ownerVoiceVerdict(sampler.sample(), near.verdict())` and resets the sums (the room noise floor carries over). Memory: O(24) per sentence plus at most 2000 pitch values.
 
 **Restart policy.** After a normal end: restart in 50 ms. After quick failures (ended within 2 s): wait `min(8000, 300 x 2^(fails - 1))` ms. `not-allowed` before any user gesture waits for the first click or key; after a gesture it switches always-on off with a toast.
 
@@ -223,92 +222,7 @@ The miss counter `n` is `miss.n + 1` when the previous miss was less than `MISS_
 
 Microphone with all processing off, `AnalyserNode` `fftSize` 1024, polled every 16 ms into `SnapDetector.update(buf, now)`. A snap runs `{intent: 'dock', toggle: true}`. A suspended `AudioContext` resumes on the next pointer, key or touch.
 
-### 1.9 `src/security/owner.js` and `src/security/lockstate.js`
-
-| Export | Signature | Notes |
-|---|---|---|
-| `getOwner` | `() => {hand?, voice?, sealed?}` | Cached read of `omni.identity.v1` |
-| `setOwner` | `(patch)` | Writes plain unless `sealed` (then removes the plain key) |
-| `clearOwner` | `()` | |
-| `onOwner` | `(f) => unsubscribe` | |
-| `loadSealedOwner` | `(profiles)` | Profiles from the vault, kept in memory only |
-| `ownerHandGate` | `() => OwnerHandGate \| null` | Cached until the profile changes |
-| `nearGate` | `() => NearFieldGate` | Fresh gate per listening session, with the voice profile |
-| `ownerVoiceVerdict` | `(sample, near) => {ok, reason, ...}` | `far` when not near; passes without a voiceprint |
-| `vaultSetUp` | `() => boolean` | `!!localStorage['omni.vault.v1']`; O(1) |
-| `appLocked` | `() => boolean` | Starts as `vaultSetUp()` |
-| `setAppLocked` | `(v)` | Notifies subscribers |
-| `onLockChange` | `(f) => unsubscribe` | |
-| `loadVault` | `() => Promise<module>` | Dynamic import of the identity pack's `vault.js` |
-
-### 1.10 Identity pack: `packs/omni_identity_pack/lib/`
-
-**`fractal.js`**
-
-| Export | Signature | Cost |
-|---|---|---|
-| `PBKDF2_ROUNDS` | `600_000` | |
-| `randomBytes` | `(n) => Uint8Array` | `crypto.getRandomValues` |
-| `normalizePassphrase` | `(p) => string` | NFKC, lower case, single spaces, trimmed |
-| `toB64`, `fromB64` | base64url without padding | O(n) |
-| `deriveRoot` | `async ({passphrase, salt, prf = null, iterations}) => Uint8Array(32)` | one PBKDF2; then `HMAC-SHA-256(prf, stretched)` when PRF is present; salt at least 16 bytes |
-| `deriveNode` | `async (parent, path, salt) => Uint8Array(32)` | HKDF-SHA-256 with info `omni/<path>`; salt at least 16 bytes |
-| `deriveLeaf` | `async (root, path, salts) => Uint8Array(32)` | O(depth) |
-| `aesKeyFrom` | `(bytes) => CryptoKey` | non-extractable AES-256-GCM |
-| `seal` | `async (key, plaintext, aad = '') => {iv, ct}` | fresh 12-byte IV; O(n) |
-| `open` | `async (key, {iv, ct}, aad = '') => Uint8Array` | throws on any change; O(n) |
-| `WORDS` | 256 words | one random byte picks one word |
-| `randomChallenge` | `(n = 3) => string[]` | |
-| `canonical` | `(x) => string` | sorted-key JSON |
-| `omniId` | `async (publicJwk) => 'XXXX-XXXX-XXXX-XXXX-XXXX'` | base32 of SHA-256 of the canonical public JWK, first 20 characters |
-
-**`vault.js`** (state `mem = {root, vault}` in memory while unlocked)
-
-| Export | Signature | Notes |
-|---|---|---|
-| `VAULT_KEY`, `SEALED_WS_KEY`, `PLAIN_WS_KEY` | `omni.vault.v1`, `omni.workspace.sealed.v1`, `omni.workspace.v1` | |
-| `setup` | `async ({passphrase, passkey = null, owner = null, voiceGate = false, iterations}) => {ok}` | Normalised passphrase at least 8 characters |
-| `unlock` | `async ({passphrase, prf = null}) => {ok}` | Proves keys on `check`; errors listed in section 10 |
-| `lock` | `() => void` | Zero-fills `root` and `vault`, drops them |
-| `isSetUp`, `isLocked`, `isUnlocked` | `() => boolean` | |
-| `sealWorkspace` | `async (json, {removePlain = true}) => true` | Leaf `vault/workspace`, aad `workspace` |
-| `openWorkspace` | `async () => string \| null` | |
-| `sealOwner`, `openOwner` | profiles in leaf `vault/owner`, aad `owner` | |
-| `sealItem`, `openItem` | `(id, text)`, `(id)` | Leaf `vault/items/<id>`, aad `item:<id>` |
-| `disable` | `async () => {workspace, owner}` | Deletes the vault, returns plaintext for plain storage |
-| `getMeta`, `onVaultChange` | | |
-
-`nodeKey(path)` creates a fresh 16-byte salt for a new leaf and stores it in `meta.nodes`.
-
-**`passkey.js`**
-
-| Export | Signature |
-|---|---|
-| `passkeySupported` | `() => boolean` |
-| `register` | `async ({name}) => {credentialId, prfSalt, prf, prfSupported} \| {unsupported}` |
-| `assert` | `async ({credentialId, prfSalt}) => {ok, prf} \| {unsupported}` |
-
-**`lifepass.js`**
-
-| Export | Signature |
-|---|---|
-| `LP_PREFIX`, `LP_HASH`, `LP_ROUNDS`, `LP_KEY_STORE` | `'LP1.'`, `'#lp='`, `200_000`, `'omni.lifepass.v1'` |
-| `makeIdentity` | `async () => {publicJwk, privateJwk, omniId}` |
-| `signProfile` | `async (fields, identity) => profile` (name cut to 60 characters) |
-| `verifyProfile` | `async (profile) => {signed, idMatches, valid}` |
-| `encodeLifePass` | `async (profile, passphrase, {iterations}) => 'LP1.' + base64url(salt16, iv12, ct)` |
-| `decodeLifePass` | `async (payload, passphrase, {iterations}) => {profile, signed, idMatches, valid}` |
-| `lifePassLink`, `isLifePassHash` | link helpers |
-| `shrinkAvatar` | `(a) => a \| null` (box average by half; null at 8 px or less) |
-| `makeLifePass` | `async (fields, identity, passphrase, {base, maxLen = 2900, iterations}) => {profile, payload, link}` |
-| `sealIdentity`, `openIdentity` | private JWK under PBKDF2 and AES-GCM, aad `lifepass-key` |
-| `avatarFromImage` | `async (img, size = 24) => {w, h, gray, depth}` |
-
-**Profile payload.** `{v, name, omniId, created, avatar?: {w, h, gray, depth}, voice?: {bands, f0}, hand?: {v}, publicKey, sig}`. Inner bytes start with `0x7a` (`z`, deflate-raw) or `0x6a` (`j`, plain JSON). `makeLifePass` loops sign, encode, measure, shrink until the link is at most `maxLen` (throws "profile too large for a QR code" when it cannot).
-
-**`LockScreen.jsx`.** Passkey first (when registered), voice challenge of three `randomChallenge` words (3.5 s listening, when `voiceGate`), then `vault.unlock`, `openOwner`, `matchVoice` (mismatch re-locks), `loadSealedOwner`, `openWorkspace`, `onUnlock`. Wrong tries raise `omni.vault.fails` and set `omni.vault.fails.until = now + waitFor(n)` with `waitFor(n) = min(60000, 1000 x 2^(n - 1))`.
-
-### 1.11 `src/lib/calendar.js`
+### 1.9 `src/lib/calendar.js`
 
 A meeting is a rule: occurrence k starts at `start + k x step` in local time.
 
@@ -331,7 +245,7 @@ A meeting is a rule: occurrence k starts at `start + k x step` in local time.
 
 Time-zone phrases come from `parseZone` in `commands.js`: `UTC+5:30`, `GMT-8`, abbreviations after a time ("3 pm IST"), and place names ("10 London time", "4 pm New York time").
 
-### 1.12 `src/lib/sharelink.js`, `src/lib/omniws.js`
+### 1.10 `src/lib/sharelink.js`, `src/lib/omniws.js`
 
 | Export | Signature | Notes |
 |---|---|---|
@@ -346,7 +260,7 @@ Time-zone phrases come from `parseZone` in `commands.js`: `UTC+5:30`, `GMT-8`, a
 | `buildOmniws` | `(state, {edition, now})` | `scrub()` drops keys matching `/(api[_-]?key\|token\|secret\|password\|authorization)/i` (except `tokens`), depth limit 12 |
 | `omniwsText`, `parseOmniws` | | Parse rejects wrong format and newer versions; filters malformed windows, meetings, tasks, AI components and MCP servers |
 
-### 1.13 Other web modules
+### 1.11 Other web modules
 
 | Module | Responsibility | Key API |
 |---|---|---|
@@ -386,14 +300,14 @@ Time-zone phrases come from `parseZone` in `commands.js`: `UTC+5:30`, `GMT-8`, a
 | `DwellTracker` | `update(target, tMs, holdMs) => {progress, fired}` | O(1) |
 | `AIR_TOLERANCE`, `targetAt(targets, cursor, tolerance)` | 10 px | O(T) |
 | `twoHandAnchor`, `twoHandTransform` | stretch zoom, zoom 0.12 to 3, `MIN_SPAN` 24 | O(1) |
-| `DepthSensor` | `new ({pushGain = 0.14, pushMs = 240, cooldownMs = 450})` | O(k) samples in 240 ms |
+| `DepthSensor` | `new ({pushGain = 0.14, pushMs = 240, cooldownMs = 450})`, `update(span, tMs)`, `rebase()` (restart the push window, keep the resting span), `reset()` | O(k) samples in 240 ms; `rebase` O(1) |
 | `SENSITIVITY` | `low`, `medium`, `high` (table in 8.3) | |
 | `MotionCursor` | `RollingRule` on x and y, 1-euro, dead band | O(1) per frame, O(window) memory |
 | `HAND_MODES` | `select, move, zoom, scroll, draw` | |
 | `HandEngine` | `new ({width, height, mirrored = true, aspect, holdMs, signFrames = 12, onAction, targets, comfort, sensitivity = 'medium'})`; `setSensitivity(level)`, `setMode(mode)`, `resize(w, h)`, `noteUndo(t)`, `update(frames, t)` | O(h x 21 + T) per frame |
 | `syntheticHand` | `(pose, {x, y, size, shape})` | tests |
 
-**`HandEngine.update` algorithm.** For each hand: pinch point (mirrored), input-zone mapping, `MotionCursor.update`, `PoseTracker.update(classifyPose)`, pinch ratio median of the last 3 frames (`RollingMoments(3)`) into `PinchDetector`, `DepthSensor.update(handSpan)`; on pinch down, anchor the cursor where it was `lookbackMs` ago; only the current pose's `PoseLatch` can fire (O(1)); swipe while idle; camera snap. Then: clap for two open hands; comfort-model tuning; stretch for two pinching hands (not in draw mode); air touch before board verbs (dwell only while still and in a `dwellPoses` shape, pinch or 3D push presses at once, one press per cool-down); otherwise the mode verb (`grab`, `pan`, `zoom`, `scroll`, `stroke`). Zoom factor: `exp((startY - y) / (0.35 x height)) x (depth / startDepth)^1.5`.
+**`HandEngine.update` algorithm.** For each hand: pinch point (mirrored), input-zone mapping, `MotionCursor.update`, `PoseTracker.update(classifyPose)`, pinch ratio median of the last 3 frames (`RollingMoments(3)`) into `PinchDetector`, `DepthSensor.update(handSpan)` (a pose change first calls `DepthSensor.rebase()`, so push growth is only compared within one pose); on pinch down, anchor the cursor where it was `lookbackMs` ago; only the current pose's `PoseLatch` can fire (O(1)); swipe while idle; camera snap. Then: clap for two open hands; comfort-model tuning; stretch for two pinching hands (not in draw mode); air touch before board verbs (dwell only while still and in a `dwellPoses` shape, pinch or 3D push presses at once, one press per cool-down); otherwise the mode verb (`grab`, `pan`, `zoom`, `scroll`, `stroke`). Zoom factor: `exp((startY - y) / (0.35 x height)) x (depth / startDepth)^1.5`.
 
 Emitted events: `cursor, press, dwell, grabStart/Move/End, panStart/Move/End, zoomStart/Move/End, scrollStart/Move/End, strokeStart/Move/End, stretchStart/stretch/stretchEnd, sign, swipe, clap, snap, lost`.
 
@@ -424,26 +338,7 @@ Emitted events: `cursor, press, dwell, grabStart/Move/End, panStart/Move/End, zo
 
 Implicit readings for clauses `parseCommand` does not settle: meeting words with a day, time or "with" become `schedule`; "need to / have to / remember to" become `task`; three or more words with a note-worthy verb become `note` (confidence 0.6, or 0.4 for stray fragments). A day said once carries forward to later clauses without one.
 
-### 2.4 `packages/hands-voice/src/biometrics.js`
-
-| Export | Signature | Cost |
-|---|---|---|
-| `HANDPRINT_SIZE` | 19 (15 bones + 4 palm lengths) | |
-| `handprint` | `(lm, aspect) => Float32Array(19) \| null` | O(21) |
-| `handDistance` | `(a, b) => mean relative difference` | O(19) |
-| `enrollHand` | `(frames, aspect) => {v, poses, spread, n} \| null` | needs 5 or more prints; O(n x 19) |
-| `ownerDistance` | `(profile, lm, aspect)` | per-pose mean when enrolled |
-| `OwnerHandGate` | `new (profile, {threshold, alpha = 0.3, maxHands = 2})`, `filter(frames, aspect)`, `refused(frames)` | O(h x 21) |
-| `VOICE_BANDS` | 24 bands, 100 Hz to 6 kHz, log spaced | |
-| `voiceFrame` | `(freqDb, sampleRate, fftSize) => {bands, level, tilt}` | loudness and tilt removed; O(F) |
-| `pitchOf` | `(buf, sampleRate) => Hz \| 0` | 70 to 400 Hz, normalised autocorrelation above 0.5; O(N x L) |
-| `VoiceSampler` | `new ({floorDb = -85})`, `add(frame, f0)`, `sample()` (null under 4 frames) | O(24) |
-| `NearFieldGate` | `new ({minSnrDb = 14, minBright = -4, profile, riseDb = 0.02})`, `add(frame)`, `verdict()` | O(1) |
-| `enrollVoice` | `(samples) => {bands, f0, tilt, self, n} \| null` | needs 2 or more samples |
-| `matchVoice` | `(profile, sample, {minCosine = 0.86, maxSemitones = 4})` | O(24) |
-| `syntheticVoiceFrame` | tests | |
-
-### 2.5 `packages/hands-voice/src/nahm/`
+### 2.4 `packages/hands-voice/src/nahm/`
 
 | Module | Exports |
 |---|---|
@@ -451,7 +346,7 @@ Implicit readings for clauses `parseCommand` does not settle: meeting words with
 | `model.js` | `DEFAULTS`, `fnv1a(s)`, `words(text)`, `features(text, dims)`, `IntentModel`, `trainingSet({perClass})`, `getModel(opts)`, `resetModel()` |
 | `context.js` | `RULES_MIN`, `OVERRIDE_MIN`, `OVERRIDE_MARGIN`, `OVERRIDABLE`, `MODEL_MIN`, `MODEL_MARGIN`, `MEMORY_SIZE`, `Ring`, `resolveSign`, `suggestBreak`, `stripPolite`, `ContextEngine` |
 
-**Grammar class shape.** `{ id, match: {intent, ...}, canonical, prefix, verbs?, objects?, forms?, fixed? }`. `LEXICON_STATS` reports 88 classes over 51 distinct intents.
+**Grammar class shape.** `{ id, match: {intent, ...}, canonical, prefix, verbs?, objects?, forms?, fixed? }`. `LEXICON_STATS` reports 82 classes over 48 distinct intents.
 
 **`IntentModel`.** Feature hashing (FNV-1a) of word unigrams, bigrams and character trigrams into `dims` buckets, values scaled by `1/sqrt(n)`; one ReLU hidden layer; softmax output. Plain SGD with cross-entropy, a seeded shuffle (same weights every run), learning rate `lr / (1 + 0.5 x epoch)`. Forward O(a x H + H x C). Memory O(D x H + H x C).
 
@@ -488,7 +383,7 @@ flowchart TB
 
 Priors (`_prior`): calendar focused x1.6 for calendar classes; tasks focused x1.6 for task classes; a text app focused x1.4 for note classes; pending meetings x2 for meetapprove and meetreject; twin awaiting x2 for twinapprove.
 
-### 2.6 Other hands-voice modules
+### 2.5 Other hands-voice modules
 
 | Module | Key exports |
 |---|---|
@@ -496,7 +391,7 @@ Priors (`_prior`): calendar focused x1.6 for calendar classes; tasks focused x1.
 | `ergonomics.js` | `COMFORT_DEFAULTS = {holdMs: 650, minHoldMs: 450, maxHoldMs: 1100, tolerance: 10, slipWindowMs: 2500}`, `ComfortModel`, `enduranceTime`, `shoulderLoad`, `mapZone` |
 | `wellbeing.js` | `handOpenness`, `BreathPacer({bpm = 6, inhale = 0.4})`, `OppositionSequence`, `breakDue({activeMs, sinceBreakMs, everyMin = 50})` |
 
-### 2.7 `packages/multiomni` and `packages/office-writers`
+### 2.6 `packages/multiomni` and `packages/office-writers`
 
 Described in depth in [multi-omnidimensional.md](multi-omnidimensional.md) and [specification.md](specification.md). The app uses: `MultiOmni` (rangeSum, mean, std, variance, rangeMinMax, median, quantile, kthSmallest, indexOf), `encodeTable`, `decodeTable`, `virtualColumn`, `arrange(n, mode, view)`, `OmniGrid`, `RollingRule`, `RollingMoments`, `trend`, `forecast`, `correlation`, `groupBy`, `histogram`. Office writers export `docx`, `xlsx`, `pptx`, `ics`, `zip`, `unzip`, `crc32`.
 
@@ -584,7 +479,6 @@ Described in depth in [multi-omnidimensional.md](multi-omnidimensional.md) and [
 | `packs` | `{packId: true}` | `{}` | only optional pack ids with `true`, plus `packsFor(windows)` |
 | `voiceAction` | boolean | false | must be `true` |
 | `ai` | `{provider, models, effort, relay}` | `{claude, {claude: 'claude-opus-5-5'}, medium, false}` | merged |
-| `ownerOnly` | boolean | (unset) | set by the `owneronly` intent |
 | `companion` | `{on, mode}` | (unset) | mode `auto, follow, stay` |
 
 ### 4.3 Window, meeting, task and twin job objects
@@ -603,7 +497,6 @@ Common `props` by kind:
 | `lattice` | `name`, `members`, `locked`, `lockedAt`, `pass` |
 | `calendar` | `focusDay`, `review`, `highlight` |
 | `assistant` | `tab` (learn, say, hands, gym, log), `topic`, `nonce` |
-| `lifepass` | `tab` (profile, owner, lock), `open`, `enroll`, `nonce` |
 | `templates` | `q`, `tab`, `family`, `brief` |
 | `kaggle` | `page`, `cells`, `pushed` |
 | `vlattice` | `feed`, `nonce` |
@@ -657,12 +550,10 @@ Common `props` by kind:
 |---|---|---|---|
 | `omni:ar3d` | executor (`ar3dmode`, `ar3dexport`) | `ARApp.jsx` | `{action}` |
 | `omni:companion` | executor (`companion`) | `Companion.jsx` | `{action}` |
-| `omni:hand-frame` | `HandsController` | `Launch.jsx`, `LifePassApp.jsx`, `LatticeApp.jsx`, `TwinRunner.jsx` | `{landmarks, t, aspect, count}` |
-| `omni:hands-refused` | `HandsController` | (no listener in the app) | `{count}` |
+| `omni:hand-frame` | `HandsController` | `Launch.jsx`, `LatticeApp.jsx`, `TwinRunner.jsx` | `{landmarks, t, aspect, count}` |
 | `omni:importws` | executor (`importws`) | `App.jsx` (file picker) | none |
 | `omni:intent` | executor (`launch` before warp) | `Launch.jsx` | `{intent: 'launch'}` |
 | `omni:listen-once` | `HandsController` (call sign) | (no listener; `omni:voice-start` follows) | `{}` |
-| `omni:lock` | executor (`lockapp`), `LifePassApp.jsx` | `App.jsx` | none |
 | `omni:packs` | executor (`pack` list), `Orb.jsx` | `PacksDialog.jsx` | none |
 | `omni:presence` | `TwinRunner.jsx` | `TwinApp.jsx` | presence state |
 | `omni:share` | executor (`share`) | `App.jsx` (opens `ShareDialog`) | `{lifetime, cloud, mode, tooLong, getCloud}` |
@@ -674,10 +565,7 @@ Common `props` by kind:
 | `omni:twin-approve` | executor (`twinapprove`), `TwinApp.jsx`, hands (thumbs-up) | `TwinRunner.jsx` | `{all}` |
 | `omni:twin-run` | `TwinApp.jsx` | `TwinRunner.jsx` | job |
 | `omni:undo` | `App.jsx` (Ctrl+Z) | `HandsController` (comfort tuning) | none |
-| `omni:vault-disabled` | `LifePassApp.jsx` | `App.jsx` | `{workspace, owner}` |
-| `omni:vault-setup` | `LifePassApp.jsx` | `App.jsx` | none |
 | `omni:voice-interim` | `VoiceController` | `TopBar.jsx` | `{text}` |
-| `omni:voice-refused` | `hearSentence` | (no listener in the app) | `{reason}` |
 | `omni:voice-start`, `omni:voice-stop` | `HandsController` (call sign) | `VoiceController` | none |
 | `omni:voice-state` | `VoiceController` | `TopBar.jsx` | `{on}` |
 | `omni:warp` | `Launch.jsx` | `Starfield.jsx` | none |
@@ -691,12 +579,7 @@ Found with `grep localStorage` and the `const ... = 'omni.'` declarations.
 
 | Key | Store | Owner module | Content | Exported? |
 |---|---|---|---|---|
-| `omni.workspace.v1` | local | `state/store.jsx` | `savedText(state)`: rules document, full settings, cloud link | no (it is the local save); removed when sealed |
-| `omni.workspace.sealed.v1` | local | `vault.js` | `{iv, ct}` of the workspace | no |
-| `omni.vault.v1` | local | `vault.js`, `lockstate.js` | vault meta: KDF, salts, check, passkey id, voiceGate, sealed owner and items | no |
-| `omni.vault.fails`, `omni.vault.fails.until` | local | `LockScreen.jsx` | wrong-try count and wait-until time | no |
-| `omni.identity.v1` | local | `security/owner.js` | hand and voice profiles (removed once sealed) | never |
-| `omni.lifepass.v1` | local | `LifePassApp.jsx` | LifePass draft and the sealed private key | never |
+| `omni.workspace.v1` | local | `state/store.jsx` | `savedText(state)`: rules document, full settings, cloud link | no (it is the local save) |
 | `omni.ai.secrets.v1` | local or session | `ai/keys.js` | AI keys, MCP tokens, Kaggle token and user | never |
 | `omni.ai.remember.v1` | local | `ai/keys.js` | `'1'` or `'0'` | no |
 | `omni.twin.avatar.v1` | local | `TwinApp.jsx` | hologram picture | never |
@@ -708,7 +591,7 @@ Found with `grep localStorage` and the `const ... = 'omni.'` declarations.
 
 ## 7. Intent catalogue
 
-All 84 `case` labels of `run()` in `execute.js`. Channel: **hands** (`HAND_INTENTS`), **shared** (`SHARED_INTENTS`), else **voice**. The keyboard palette may run all of them. Pack: the pack whose manifest lists the intent (`intentPack`); empty means no pack gate. Edition: the capability `gate()` checks. RISKY: never run from a model guess.
+All 81 `case` labels of `run()` in `execute.js`. Channel: **hands** (`HAND_INTENTS`), **shared** (`SHARED_INTENTS`), else **voice**. The keyboard palette may run all of them. Pack: the pack whose manifest lists the intent (`intentPack`); empty means no pack gate. Edition: the capability `gate()` checks. RISKY: never run from a model guess.
 
 | Intent | Channel | Pack | Edition | What it does |
 |---|---|---|---|---|
@@ -745,9 +628,6 @@ All 84 `case` labels of `run()` in `execute.js`. Channel: **hands** (`HAND_INTEN
 | `tour`, `mindgym` | shared | | | Tour; mind gym tab |
 | `learn`, `help` | voice | | | Assistant tabs |
 | `actionmode` | shared | | | Voice to action on or off |
-| `owneronly` | voice | | | Owner-only input (needs enrolment) |
-| `enroll` | voice | | | Open LifePass enrolment |
-| `lockapp` | voice | identity | | Lock the app |
 | `vfeed` | voice | | | Open the virtual lattice on a feed |
 | `companion` | shared | ar | | summon, follow, stay, hide, spin, work, show |
 | `ar3dmode`, `ar3dexport` | voice | ar | | AR placement, .glb export |
@@ -768,7 +648,7 @@ All 84 `case` labels of `run()` in `execute.js`. Channel: **hands** (`HAND_INTEN
 | `exportws`, `importws` | voice | | | .omniws file |
 | `cancel` | voice | | | Nothing |
 
-Manifest intents not emitted by the parser today: `vlattice` (virtual pack) and `lifepass` (identity pack). The parser opens those apps with `open`, and the reducer switches the pack on.
+Manifest intent not emitted by the parser today: `vlattice` (virtual pack). The parser opens that app with `open`, and the reducer switches the pack on.
 
 ---
 
@@ -828,7 +708,7 @@ While the mind gym runs (`window.__omniGym`), signs other than thumbs-down are r
 | Field | low | medium | high |
 |---|---|---|---|
 | window (rule samples) | 10 | 7 | 5 |
-| minCutoff, beta | 0.5, 0.006 | 0.85, 0.012 | 1.3, 0.025 |
+| minCutoff, beta | 0.5, 0.006 | 0.7, 0.009 | 1.3, 0.025 |
 | deadZone px | 7 | 4 | 2 |
 | steadyPx per s | 110 | 170 | 280 |
 | pinchOn, pinchOff, pinchFrames | 0.28, 0.48, 4 | 0.31, 0.47, 3 | 0.34, 0.46, 2 |
@@ -848,24 +728,7 @@ Deliberate controls (`.danger`, `[data-deliberate]`) hold 1.6 times longer when 
 
 | Parameter | Value | Where |
 |---|---|---|
-| Vault KDF | PBKDF2-SHA-256, 600,000 iterations, 32-byte random salt | `fractal.js`, `vault.js` |
-| Passkey factor | PRF output (32 bytes) mixed by HKDF-Extract (HMAC-SHA-256 with PRF as salt) | `deriveRoot` |
-| Tree step | HKDF-SHA-256, 16-byte random salt per node, info `omni/<path>`, 32-byte output | `deriveNode` |
-| Cipher | AES-256-GCM, fresh 12-byte IV, AAD per leaf (`check`, `workspace`, `owner`, `item:<id>`) | `seal`, `open` |
-| Check value | `omni-ok` under `vault/check` | `vault.js` |
-| Passphrase | at least 8 characters after NFKC and whitespace folding; normalised to lower case for the key | `setup`, `normalizePassphrase` |
-| Key lifetime | root and vault bytes in memory only; zero-filled on `lock()` | `vault.js` |
-| Unlock challenge | 3 words, each picked by one random byte from 256 words | `randomChallenge` |
-| Unlock backoff | `min(60000, 1000 x 2^(n - 1))` ms | `LockScreen.jsx` |
-| Passkey | `ES256` (-7) or `RS256` (-257), `userVerification: 'required'`, `residentKey: 'preferred'`, `attestation: 'none'`, 60 s timeout, 32-byte PRF salt, `rp.id = location.hostname` | `passkey.js` |
-| LifePass KDF | PBKDF2-SHA-256, 200,000 iterations, 16-byte salt | `lifepass.js` |
-| LifePass cipher | AES-256-GCM, 12-byte IV, AAD `lifepass` (payload) or `lifepass-key` (private key) | `lifepass.js` |
-| LifePass signature | ECDSA P-256 with SHA-256 over canonical JSON | `signProfile` |
-| omni-ID | base32 of SHA-256 of the canonical public JWK, first 20 characters, groups of 4 | `omniId` |
 | QR capacity | link at most 2900 characters (version 40, ECC L, byte mode holds 2953 bytes) | `QR_MAX` |
-| Owner hand gate | threshold `max(0.025, 3 x spread)`, EMA alpha 0.3, at most 2 hands kept, 4 tracked | `OwnerHandGate`, `HandsController` |
-| Owner voice | cosine at least 0.86, pitch within 4 semitones | `matchVoice` |
-| Near field | SNR at least 14 dB, tilt at least -4 (or profile tilt - 1), 60 % of voiced frames near; frames under 6 dB SNR ignored | `NearFieldGate` |
 | Export scrub | keys matching `api_key, token, secret, password, authorization` dropped | `omniws.js` |
 | API workspace token | random, stored as SHA-256 hex, `timingSafeEqual` | `store.js` |
 | API document limit | 4 MB of rules per workspace | `app.js` |
@@ -885,11 +748,6 @@ Deliberate controls (`.danger`, `[data-deliberate]`) hold 1.6 times longer when 
 | `saveCloud` | HTTP 409 | toast "Someone else saved a newer version ..."; returns `conflict` |
 | `saveCloud` | other failure | toast `Cloud save failed: ...` |
 | `lib/api.js` | non-2xx | `Error` with `status` and `data` |
-| `vault.setup` | short passphrase | "use a passphrase of at least 8 characters ..." |
-| `vault.unlock` | no vault, missing passkey, bad check | "no lock is set up", "this lock needs your passkey", "wrong passphrase" |
-| `vault.nodeKey` | locked | "locked" |
-| `decodeLifePass` | bad prefix, bad passphrase | "not a LifePass", "wrong passphrase" |
-| `makeLifePass` | too big | "profile too large for a QR code" |
 | `decodeFragment` | damaged link, no `DecompressionStream`, unknown kind | readable messages; toast in `App.jsx` |
 | `parseOmniws` | not JSON, wrong format, newer version | readable messages; toast on import |
 | `HandEngine` | unknown mode or sensitivity | `RangeError` (callers wrap in try) |
@@ -907,19 +765,19 @@ Deliberate controls (`.danger`, `[data-deliberate]`) hold 1.6 times longer when 
 
 | Pattern | Examples |
 |---|---|
-| Area prefix plus control | `lp-tab-profile`, `lp-make`, `lp-lock-setup`, `cal-approve`, `cal-reject`, `cal-review-item`, `kg-who`, `suggest-close`, `simple-close` |
+| Area prefix plus control | `cal-approve`, `cal-reject`, `cal-review-item`, `kg-who`, `suggest-close`, `simple-close` |
 | Dynamic by kind or pack | `window-<kind>`, `dock-group-<pack>`, `dock-toggle-<pack>`, `pack-add-<pack>`, `dock-locked-<kind>` |
 | Numbered options | `suggest-1` to `suggest-3`, `simple-1` to `simple-6` |
-| Toggles | `toggle-voice`, `toggle-hands`, `toggle-action`, `toggle-snap`, `owner-badge` |
+| Toggles | `toggle-voice`, `toggle-hands`, `toggle-action`, `toggle-snap` |
 | Window chrome | `win-title`, `win-min`, `win-max`, `win-full`, `win-close`, `win-lod`, `fullscreen`, `fs-exit` |
-| Shell | `launch`, `punch-it`, `shell`, `topbar`, `comms`, `talk`, `board`, `board-lod`, `zoom-controls`, `packs-dialog`, `lockscreen`, `lock-challenge`, `lock-voice`, `cam-preview`, `hand-cursor`, `omniws-input` |
+| Shell | `launch`, `punch-it`, `shell`, `topbar`, `comms`, `talk`, `board`, `board-lod`, `zoom-controls`, `packs-dialog`, `cam-preview`, `hand-cursor`, `omniws-input` |
 
 Extra data attributes help tests: `data-attempt` on the suggestion panel, `data-intent` on each suggestion chip.
 
-**URL switches.** `?fresh`, `?nosw`, `?fakehands`, `?fakevoice`, `?packs=all|none|<list>`, `?tour`, `?ws=<id>`.
+**URL switches.** `?fresh`, `?nosw`, `?fakehands`, `?packs=all|none|<list>`, `?tour`, `?ws=<id>`.
 
-**Hooks.** `window.__omni` (`run(text, source)`, `say(text, {voice})`, `ear`, `snap()`, `state()`, `dispatch`, `presence(v)`, `edition`, `executor`), `window.__omniHands(frames, t)`, `window.__omniGym` (set by the mind gym).
+**Hooks.** `window.__omni` (`run(text, source)`, `say(text)`, `snap()`, `state()`, `dispatch`, `presence(v)`, `edition`, `executor`), `window.__omniHands(frames, t)`, `window.__omniGym` (set by the mind gym).
 
 **E2E helpers** (`e2e/helpers.js`): `open(page, {launch, query, packs})`, `run`, `say`, `state`, `download`, `handAt(pose, sx, sy, W, H)`. Specs: `ar, dock, features, hands, launch-board, lite, mobile, office, perf, share, snap, studio, twin, voice, workspace`.
 
-**Unit tests** (`node --test`): `packages/multiomni/test` (fixtures, property, rolling), `packages/hands-voice/test` (hands-voice, nahm, owner-actions), `packages/office-writers/test` (office), `apps/api/test` (api, omnistack, relay, web), `apps/web/test` (ai, calendar, fractal-vault, keys, lifepass, omniws, packs-learn, relief3d, sharelink, templates-kaggle, twin, vlattice).
+**Unit tests** (`node --test`): `packages/multiomni/test` (fixtures, property, rolling), `packages/hands-voice/test` (actions, hands-voice, nahm), `packages/office-writers/test` (office), `apps/api/test` (api, omnistack, relay, web), `apps/web/test` (ai, calendar, glide, keys, omniws, packs-learn, relief3d, sharelink, templates-kaggle, twin, vlattice).

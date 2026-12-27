@@ -6,7 +6,6 @@ import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalS
 import { arrange } from '@omni/multiomni';
 import { hydrateDatasets, serializeDatasets } from './datasets.js';
 import { APP_META, packsFor, packsFromQuery, OPTIONAL_PACKS } from '../packs/index.js';
-import { vaultSetUp, appLocked, loadVault } from '../security/lockstate.js';
 import { upsertSorted } from '../lib/sorted.js';
 
 const KEY = 'omni.workspace.v1';
@@ -31,9 +30,8 @@ const SIZES = {
   import: [560, 520],
   assistant: [480, 560],
   vlattice: [860, 620],
-  lifepass: [560, 640],
 };
-const TITLES = { sheet: 'Sheets', chart: 'Chart', analysis: 'Analysis', doc: 'Docs', slides: 'Slides', calendar: 'Calendar', tasks: 'Tasks', whiteboard: 'Whiteboard', sticky: 'Sticky note', note: 'Notepad', import: 'Import data', assistant: 'Assistant', lattice: 'Lattice box', ai: 'AI', aistudio: 'AI Studio', twin: 'Digital twin', ar3d: 'AR studio', templates: 'Templates', kaggle: 'Kaggle', vlattice: 'Virtual lattice', lifepass: 'LifePass' };
+const TITLES = { sheet: 'Sheets', chart: 'Chart', analysis: 'Analysis', doc: 'Docs', slides: 'Slides', calendar: 'Calendar', tasks: 'Tasks', whiteboard: 'Whiteboard', sticky: 'Sticky note', note: 'Notepad', import: 'Import data', assistant: 'Assistant', lattice: 'Lattice box', ai: 'AI', aistudio: 'AI Studio', twin: 'Digital twin', ar3d: 'AR studio', templates: 'Templates', kaggle: 'Kaggle', vlattice: 'Virtual lattice' };
 export { APP_META };
 
 let wid = 0;
@@ -291,8 +289,6 @@ const Ctx = createContext(null);
 
 function load() {
   try {
-    // with the one-person lock the workspace is sealed: nothing loads until the lock opens
-    if (vaultSetUp()) return null;
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     return restoreSaved(JSON.parse(raw));
@@ -384,8 +380,7 @@ export function StoreProvider({ children }) {
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       try {
-        if (!vaultSetUp()) localStorage.setItem(KEY, savedText(state));
-        else if (!appLocked()) loadVault().then((v) => v.isUnlocked() && v.sealWorkspace(savedText(state)).catch((e) => console.warn('seal failed', e)));
+        localStorage.setItem(KEY, savedText(state));
       } catch (e) {
         console.warn('save failed', e);
       }

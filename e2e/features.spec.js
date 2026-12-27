@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { open, run, say, state, hands, hold, settled } from './helpers.js';
 
-// The packs, voice to action, the meeting review, new gestures, owner-only input, learning,
-// themes, the virtual lattice, LifePass and the one-person lock, on every device.
+// The packs, voice to action, the meeting review, new gestures, learning, themes and the virtual
+// lattice, on every device.
 
 const W = (page) => page.viewportSize().width;
 const H = (page) => page.viewportSize().height;
@@ -167,47 +167,13 @@ test('hand signs open the core apps, thumbs up approves, swipes move focus, a cl
   expect((await state(page)).settings.voiceAction).toBe(true);
 });
 
-test('owner only: the registered hand and voice work; other hands, other voices and far voices are ignored', async ({ page }) => {
-  await open(page, { query: '&fakevoice' });
-  await say(page, 'register my hand');
-  await expect(page.getByTestId('window-lifepass')).toBeVisible();
-  await page.getByTestId('lp-hand-fake').click();
-  await expect(page.getByTestId('lp-hand-status')).toContainText(/registered/i);
-  for (let i = 0; i < 3; i++) await page.getByTestId('lp-voice-sample').click();
-  await expect(page.getByTestId('lp-voice-status')).toContainText(/registered/i);
-  await page.getByTestId('lp-owner-only').click();
-  expect((await state(page)).settings.ownerOnly).toBe(true);
-  await expect(page.getByTestId('owner-badge')).toBeVisible();
-
-  // voice: someone else, then the owner from across the room, then the owner close by
-  const other = await page.evaluate(() => window.__omni.say('new sticky note', { voice: 'other' }));
-  expect(other.refused).toBe(true);
-  const far = await page.evaluate(() => window.__omni.say('new sticky note', { voice: 'far' }));
-  expect(far.refused).toBe(true);
-  expect(far.result).toMatch(/far/);
-  expect((await state(page)).windows.some((w) => w.kind === 'sticky')).toBe(false);
-  await page.evaluate(() => window.__omni.say('new sticky note', { voice: 'owner' }));
-  await expect(page.getByTestId('window-sticky')).toBeVisible();
-
-  // hands: a stranger's hand (other proportions) holding three fingers does nothing; the owner's does
-  await run(page, 'hands on');
-  const x = W(page) * 0.5;
-  const y = H(page) * 0.55;
-  await hands(page, Array.from({ length: 30 }, () => ({ pose: 'three', x, y, shape: { finger: 1.2, palm: 0.85 } })));
-  await expect(page.getByTestId('window-tasks')).toHaveCount(0);
-  // the stranger leaves the camera; the owner shows three fingers
-  await hands(page, [...Array.from({ length: 6 }, () => []), ...hold('open', x, y, 8), ...hold('three', x, y, 26)]);
-  await expect(page.getByTestId('window-tasks')).toBeVisible();
-  await say(page, 'owner only off');
-});
-
 test('learn: the assistant teaches every feature; the gesture guide; the tour', async ({ page }) => {
   await open(page);
   await say(page, 'learn about calendar');
   await expect(page.getByTestId('window-assistant')).toBeVisible();
   await expect(page.getByTestId('lesson')).toContainText('Calendar and meetings');
-  await page.getByTestId('lesson-identity').click();
-  await expect(page.getByTestId('lesson')).toContainText('LifePass');
+  await page.getByTestId('lesson-mind').click();
+  await expect(page.getByTestId('lesson')).toContainText('Mind gym');
   await say(page, 'gesture guide');
   await expect(page.getByTestId('lesson')).toContainText('Hand gestures');
   await page.getByTestId('as-tab-hands').click();
@@ -264,49 +230,6 @@ test('virtual omni lattice: boxes first, values by formula, storage only where v
   await expect(page.getByTestId('vl-size')).toBeVisible();
 });
 
-test('LifePass: an encrypted identity QR; the one-person lock seals and opens the workspace', async ({ page }) => {
-  test.setTimeout(150_000);
-  await open(page);
-  await say(page, 'take a note secret plans');
-  await say(page, 'open lifepass');
-  await page.getByTestId('lp-name').fill('Test Pilot');
-  await page.getByTestId('lp-pass').fill('correct horse battery staple');
-  await page.getByTestId('lp-make').click();
-  await expect(page.getByTestId('lp-qr')).toBeVisible({ timeout: 30000 });
-  await expect(page.getByTestId('lp-link')).toHaveValue(/#lp=/);
-
-  await page.getByTestId('lp-tab-lock').click();
-  await page.getByTestId('lp-lock-pass').fill('orbit lantern violet seven');
-  await page.getByTestId('lp-lock-pass2').fill('orbit lantern violet seven');
-  // no authenticator in the test browser: passphrase only (the passkey path is unit-tested)
-  if (await page.getByTestId('lp-lock-passkey').isChecked()) await page.getByTestId('lp-lock-passkey').uncheck();
-  await page.getByTestId('lp-lock-setup').click();
-  await expect(page.getByTestId('lp-lock-now')).toBeVisible({ timeout: 30000 });
-  // the plain copy is gone: only ciphertext stays in the browser
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('omni.workspace.v1'))).toBeNull();
-  const sealed = await page.evaluate(() => localStorage.getItem('omni.workspace.sealed.v1'));
-  expect(sealed).toBeTruthy();
-  expect(sealed).not.toContain('secret plans');
-
-  await page.getByTestId('lp-lock-now').click();
-  await expect(page.getByTestId('lockscreen')).toBeVisible();
-  // locked: commands do nothing
-  expect((await say(page, 'new sticky note')).refused).toBe(true);
-  await page.getByTestId('lock-pass').fill('wrong words here please');
-  await page.getByTestId('lock-unlock').click();
-  await expect(page.getByTestId('lock-error')).toBeVisible({ timeout: 30000 });
-
-  // after a reload the workspace stays sealed until the passphrase opens it
-  await page.goto('/?nosw&fakehands');
-  // (the lock screen covers the launch screen: nothing behind it can be clicked)
-  await expect(page.getByTestId('lockscreen')).toBeVisible();
-  await page.waitForFunction(() => !localStorage.getItem('omni.vault.fails.until') || Number(localStorage.getItem('omni.vault.fails.until')) < Date.now(), null, { timeout: 15000 });
-  await page.getByTestId('lock-pass').fill('orbit lantern violet seven');
-  await page.getByTestId('lock-unlock').click();
-  await expect(page.getByTestId('lockscreen')).toHaveCount(0, { timeout: 30000 });
-  await expect.poll(async () => (await state(page)).windows.find((w) => w.kind === 'note')?.props.text).toContain('secret plans');
-});
-
 test('holo companion: summoned by voice, flies to the window it is working on', async ({ page }) => {
   await open(page);
   await say(page, 'companion come here');
@@ -324,7 +247,8 @@ test('holo companion: summoned by voice, flies to the window it is working on', 
 test('not sure what you meant: the 3 likeliest readings to pick from; after 3 misses, simple phrases with how they sound', async ({ page }) => {
   await open(page);
   // the rules read nothing; the NAHM model is unsure, so it asks instead of guessing
-  const r = await run(page, 'maybe something for later');
+  // (two sticky readings, 44 % and 41 %: neither sure enough to run)
+  const r = await run(page, 'maybe stick that somewhere');
   expect(r.refused).toBe(true);
   expect(r.clarify).toHaveLength(3);
   const bar = page.getByTestId('suggest');
@@ -332,7 +256,7 @@ test('not sure what you meant: the 3 likeliest readings to pick from; after 3 mi
   await expect(page.getByTestId('suggest-try')).toHaveText('try 1 of 3');
   await expect(bar.locator('.suggest-chip')).toHaveCount(3);
   // pick one: by tapping it
-  await bar.locator('[data-intent="note:sticky"]').click();
+  await bar.locator('[data-intent$="sticky"]').first().click();
   await expect(page.getByTestId('window-sticky')).toBeVisible();
   await expect(bar).toHaveCount(0);
 

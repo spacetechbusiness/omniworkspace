@@ -10,7 +10,6 @@
  *   ar                 omni_ar_pack        AR studio, holo companion
  *   assist             omni_assist_pack    digital twin, assistant
  *   virtual            omni_virtual_pack   virtual omni lattice on live data
- *   identity           omni_identity_pack  LifePass identity, one-person lock
  *
  * The build edition (features.js) still decides which apps exist at all; a pack shows only the
  * apps its edition has, and a pack with none of them is hidden.
@@ -23,9 +22,8 @@ import ai from './omni_ai_pack/pack.js';
 import ar from './omni_ar_pack/pack.js';
 import assist from './omni_assist_pack/pack.js';
 import virtual from './omni_virtual_pack/pack.js';
-import identity from './omni_identity_pack/pack.js';
 
-export const PACKS = [core, office, ai, ar, assist, virtual, identity];
+export const PACKS = [core, office, ai, ar, assist, virtual];
 export const PACK_BY_ID = Object.fromEntries(PACKS.map((p) => [p.id, p]));
 /** Optional packs (everything except core), in menu order. */
 export const OPTIONAL_PACKS = PACKS.filter((p) => !p.always).map((p) => p.id);

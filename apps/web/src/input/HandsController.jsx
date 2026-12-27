@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { HandEngine, ComfortModel, twoHandAnchor, twoHandTransform } from '@omni/hands-voice';
 import { useStore } from '../state/store.jsx';
-import { ownerHandGate } from '../security/owner.js';
-import { appLocked } from '../security/lockstate.js';
+import { createGlide } from './glide.js';
 
 /**
  * Held signs and motions -> what they do, read in context (the NAHM gesture context): the same
@@ -109,6 +108,15 @@ export function HandsController({ executor, palette, closePalette }) {
   useEffect(() => {
     const targets = makeTargets();
     let grab = null; // element-level drag in progress
+    let grabHand = null; // which hand carries it
+    // the cursor and a carried window glide toward the hand at the display's frame rate (glide.js)
+    const glide = createGlide({
+      onFrame: (key, x, y) => {
+        const el = cursors.current[key];
+        if (el) el.style.transform = `translate(${x}px, ${y}px)`;
+        if (grab && key === grabHand) window.dispatchEvent(pointer('pointermove', x, y));
+      },
+    });
     let cam0 = null;
     let anchor = null;
     let zoomAt = null;
@@ -118,12 +126,11 @@ export function HandsController({ executor, palette, closePalette }) {
       switch (e.type) {
         case 'cursor': {
           const el = cursors.current[e.hand] || (cursors.current[e.hand] = spawnCursor(e.hand));
-          el.style.transform = `translate(${e.x}px, ${e.y}px)`;
+          glide.set(e.hand, e.x, e.y);
           el.dataset.pose = e.pose;
           el.classList.toggle('pinching', !!e.pinching);
           el.style.setProperty('--depth', Math.max(0.6, Math.min(1.6, e.depth || 1)));
           el.style.setProperty('--dwell', 0);
-          if (grab) window.dispatchEvent(pointer('pointermove', e.x, e.y));
           break;
         }
         case 'dwell': {
@@ -151,17 +158,25 @@ export function HandsController({ executor, palette, closePalette }) {
             if (win && !el.closest('.win-resize, .win-title, [data-hand-own]')) el = win.querySelector('.win-title') || el;
           }
           grab = el;
+          grabHand = e.hand;
+          glide.jump(e.hand, e.x, e.y); // the carry starts exactly where the hand is
           el.dispatchEvent(pointer('pointerdown', e.x, e.y));
           break;
         }
         case 'grabMove':
         case 'strokeMove':
-          if (grab) window.dispatchEvent(pointer('pointermove', e.x, e.y));
+          if (grab) glide.set(e.hand, e.x, e.y); // the glide sends the pointer moves
           break;
         case 'grabEnd':
         case 'strokeEnd':
-          if (grab) window.dispatchEvent(pointer('pointerup', e.x, e.y));
+          if (grab) {
+            // land exactly where the hand let go: finish the glide, then release
+            glide.set(e.hand, e.x, e.y);
+            glide.flush(e.hand);
+            window.dispatchEvent(pointer('pointerup', e.x, e.y));
+          }
           grab = null;
+          grabHand = null;
           break;
         case 'panStart':
           cam0 = { ...s.camera, x0: e.x, y0: e.y };
@@ -233,6 +248,8 @@ export function HandsController({ executor, palette, closePalette }) {
         case 'lost':
           if (grab) window.dispatchEvent(pointer('pointerup', 0, 0));
           grab = null;
+          grabHand = null;
+          glide.clear();
           for (const el of Object.values(cursors.current)) el.remove();
           cursors.current = {};
           break;
@@ -258,18 +275,10 @@ export function HandsController({ executor, palette, closePalette }) {
     const onUndo = () => eng.noteUndo(performance.now());
     window.addEventListener('omni:undo', onUndo);
 
-    let refusedShown = 0;
     const feed = (frames, t, aspect) => {
-      if (appLocked()) return eng.update([], t); // locked: hands do nothing
-      // enrolment and the launch meter see the raw first hand; the engine sees only the owner's
+      // the launch meter, the twin and the lattice see the first hand's landmarks
       if (frames.length) window.dispatchEvent(new CustomEvent('omni:hand-frame', { detail: { landmarks: frames[0].landmarks, t, aspect, count: frames.length } }));
-      const gate = ref.current.settings.ownerOnly ? ownerHandGate() : null;
-      const mine = gate ? gate.filter(frames, aspect) : frames;
-      if (gate && frames.length > mine.length && t - refusedShown > 4000) {
-        refusedShown = t;
-        window.dispatchEvent(new CustomEvent('omni:hands-refused', { detail: { count: frames.length - mine.length } }));
-      }
-      eng.update(mine, t);
+      eng.update(frames, t);
     };
     // test/automation hook: feed synthetic landmark frames
     window.__omniHands = (frames, t = performance.now()) => feed(frames, t, innerWidth / innerHeight);
@@ -290,8 +299,7 @@ export function HandsController({ executor, palette, closePalette }) {
           const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
           const files = await FilesetResolver.forVisionTasks(WASM);
           let lm;
-          // owner only: look for up to 4 hands so the owner's is found in a crowd (the gate keeps 2)
-          const numHands = ref.current.settings.ownerOnly ? 4 : 2;
+          const numHands = 2;
           try {
             lm = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands });
           } catch {
@@ -329,6 +337,7 @@ export function HandsController({ executor, palette, closePalette }) {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('omni:undo', onUndo);
       delete window.__omniHands;
+      glide.clear();
       for (const el of Object.values(cursors.current)) el.remove();
       cursors.current = {};
     };

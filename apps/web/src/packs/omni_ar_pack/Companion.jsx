@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
-import { getOwner } from '../../security/owner.js';
 import './companion.css';
 
 /**
- * The holo companion: your AR element living inside the app. It is a small 3D hologram (your
- * LifePass avatar when you have one) that:
+ * The holo companion: your AR element living inside the app. It is a small 3D hologram that:
  *   - moves by hand: drag it with the mouse, a finger or a pinch (it is a [data-air] target);
  *   - moves on its own ("auto"): it flies to the window it is working on — the one a voice batch
  *     or a command just opened or changed — and works there (beam + spin) while the action runs;
  *   - follows the hand cursor or the pointer ("follow"), or stays put ("stay");
- *   - speaks results in a voice tuned to yours: the speech pitch follows your registered voice's
- *     pitch (F0), so it sounds like a relative of your voice, not a clone of it.
+ *   - speaks results aloud (the device voice).
  * Human–machine (hands, voice) → human–AI (the executor, the twin) → back through the AR element.
  *
  * Position updates are O(1) per frame (one transform), driven by requestAnimationFrame only while
@@ -119,9 +116,6 @@ export function Companion() {
     if (!text || !('speechSynthesis' in window) || c.speak === false) return;
     try {
       const u = new SpeechSynthesisUtterance(String(text).slice(0, 200));
-      const f0 = getOwner().voice?.f0;
-      // a typical synthetic voice sits near 150-200 Hz: scale pitch toward the owner's own F0
-      u.pitch = f0 ? Math.max(0.5, Math.min(1.8, f0 / 160)) : 1;
       u.rate = 1.02;
       speechSynthesis.cancel();
       speechSynthesis.speak(u);
@@ -149,13 +143,14 @@ export function Companion() {
     window.addEventListener('pointerup', up);
   };
 
-  const avatar = getOwner().avatar;
   return (
     <div ref={el} className={`companion${working ? ' working' : ''}`} data-testid="companion" data-mode={mode} data-target={target || ''} data-air onPointerDown={drag} title="Your companion: drag it, or say “companion follow me / stay / come here”">
       <div className="holo-stage" aria-hidden>
         <div className="holo-ring r1" />
         <div className="holo-ring r2" />
-        <div className="holo-body">{avatar ? <img src={avatar} alt="" draggable={false} /> : <span>◈</span>}</div>
+        <div className="holo-body">
+          <span>◈</span>
+        </div>
         <div className="holo-base" />
         {working && <div className="holo-beam" />}
       </div>

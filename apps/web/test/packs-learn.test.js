@@ -10,8 +10,8 @@ test('packs: core is the minimal app (notepad, sticky, tasks, calendar), always 
   assert.deepEqual(Object.keys(PACK_BY_ID.core.apps).sort(), ['calendar', 'note', 'sticky', 'tasks']);
   assert.equal(packOn({ packs: {} }, 'core'), true);
   assert.equal(packOn({ packs: {} }, 'office'), false);
-  assert.deepEqual(OPTIONAL_PACKS, ['office', 'ai', 'ar', 'assist', 'virtual', 'identity']);
-  assert.deepEqual(PACKS.map((p) => p.name), ['omni_core', 'omni_office_pack', 'omni_ai_pack', 'omni_ar_pack', 'omni_assist_pack', 'omni_virtual_pack', 'omni_identity_pack']);
+  assert.deepEqual(OPTIONAL_PACKS, ['office', 'ai', 'ar', 'assist', 'virtual']);
+  assert.deepEqual(PACKS.map((p) => p.name), ['omni_core', 'omni_office_pack', 'omni_ai_pack', 'omni_ar_pack', 'omni_assist_pack', 'omni_virtual_pack']);
 });
 
 test('packs: every app belongs to exactly one pack; intents map to their pack', () => {
@@ -23,7 +23,6 @@ test('packs: every app belongs to exactly one pack; intents map to their pack', 
   assert.equal(packOf('sheet'), 'office');
   assert.equal(packOf('note'), 'core');
   assert.equal(packOf('vlattice'), 'virtual');
-  assert.equal(packOf('lifepass'), 'identity');
   assert.equal(intentPack('ask'), 'ai');
   assert.equal(intentPack('schedule'), null); // core intents need no pack
   assert.equal(APP_META.calendar.pack, 'core');
@@ -33,7 +32,6 @@ test('packs: a saved board keeps its packs; words and URLs pick packs', () => {
   assert.deepEqual(packsFor([{ kind: 'note' }, { kind: 'sheet' }, { kind: 'ar3d' }]), { office: true, ar: true });
   assert.equal(packFromWords('office pack'), 'office');
   assert.equal(packFromWords('the virtual omni'), 'virtual');
-  assert.equal(packFromWords('lifepass'), 'identity');
   assert.equal(packFromWords('nothing here'), null);
   assert.deepEqual(packsFromQuery('none'), {});
   assert.deepEqual(Object.keys(packsFromQuery('all')), OPTIONAL_PACKS);
@@ -50,7 +48,6 @@ test('learning: every pack has a lesson, every lesson example parses to an inten
   assert.equal(lessonFor('calendar'), 'calendar');
   assert.equal(lessonFor('the meetings feature'), 'calendar');
   assert.equal(lessonFor('hand gestures'), 'gestures');
-  assert.equal(lessonFor('lifepass'), 'identity');
   assert.ok(GESTURE_GUIDE.length >= 15);
 });
 

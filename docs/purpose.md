@@ -15,9 +15,8 @@ Last updated: 2026-12-26
 7. [AR pack](#7-ar-pack)
 8. [Assist pack](#8-assist-pack)
 9. [Virtual pack](#9-virtual-pack)
-10. [Identity pack](#10-identity-pack)
-11. [Cross-cutting features](#11-cross-cutting-features)
-12. [What Omni Workspace is not](#12-what-omni-workspace-is-not)
+10. [Cross-cutting features](#10-cross-cutting-features)
+11. [What Omni Workspace is not](#11-what-omni-workspace-is-not)
 
 ---
 
@@ -31,11 +30,12 @@ The product rests on a few ideas, each visible in the code:
 |---|---|
 | One executor for every input | A spoken sentence, a hand sign, a palette command (Ctrl+K) and a button all become the same intent object and run through one executor (`apps/web/src/commands/execute.js`). |
 | Hands own space, voice owns meaning | Hands move, pinch, swipe and approve. Voice says what to make. Each intent is allowed only on the channels that fit it. |
-| Start minimal, grow on demand | The core pack is always on. Six optional packs (office, AI, AR, assist, virtual, identity) load lazily when switched on, or when one of their apps is opened. |
+| Start minimal, grow on demand | The core pack is always on. Five optional packs (office, AI, AR, assist, virtual) load lazily when switched on, or when one of their apps is opened. |
 | Offline and on the device first | The command parser, gesture engine, intent model and rules engine all run in the page. A service worker caches the app shell. The API is optional. |
 | Rules, not raw data | Imported tables are encoded into rules by `@omni/multiomni`. A recurring meeting is one rule, not a list of copies. |
 | Never act on a harmful guess | An unclear sentence gets up to three suggestions. Risky intents never run from a model guess. Spoken meetings wait for review. |
-| The device belongs to one person | Owner-only input can ignore other hands and voices. A one-person lock seals the workspace behind a passphrase and an optional passkey. |
+
+The security features (LifePass, the one-person lock and owner-only input) were removed for now, to be reconsidered later. They remain in git history (commit e2a9847 and earlier).
 
 The look is an original starship-bridge style: a starfield, a launch bay you enter by saying "punch it", a warp effect, an orb dock and hologram panels. It is the product's own design.
 
@@ -53,7 +53,7 @@ The look is an original starship-bridge style: a starfield, a launch bay you ent
 
 ## 3. The shape of the product
 
-The diagram shows the packs and what each one holds. Editions (section 11.8) decide which apps a build can offer at all.
+The diagram shows the packs and what each one holds. Editions (section 10.8) decide which apps a build can offer at all.
 
 ```mermaid
 flowchart TB
@@ -64,7 +64,6 @@ flowchart TB
   ar["AR pack: AR studio, holo companion"]
   assist["Assist pack: Assistant, digital twin"]
   virtual["Virtual pack: virtual lattice"]
-  identity["Identity pack: LifePass, one-person lock"]
   input["Hands, voice, snap, keyboard, mouse, touch"]
   input --> board
   board --> core
@@ -73,7 +72,6 @@ flowchart TB
   board -.-> ar
   board -.-> assist
   board -.-> virtual
-  board -.-> identity
 ```
 
 Solid line: always present. Dotted line: optional, loaded when switched on in the Packs dialog, by voice ("enable the AI pack"), or by opening one of the pack's apps.
@@ -142,7 +140,7 @@ The office pack (`omni_office_pack`) adds the document and data tools. Its own b
 - **Purpose.** Tidy a busy board. A box locks to fold its member windows away, and unlocks to lay them out again on a lattice under the box.
 - **Who and when.** People with many windows, or who want some windows out of sight.
 - **Context.** A box can carry a key: a passcode (kept only as a salted SHA-256 hash, never the text) and/or a finger key, a sequence of finger-to-thumb touches played with a real hand on camera or tapped on four buttons.
-- **Does not.** Encrypt the windows inside. A box key hides and guards against casual use. Encryption at rest comes from the one-person lock (section 10.2).
+- **Does not.** Encrypt the windows inside. A box key hides and guards against casual use; it is not encryption.
 
 ### 5.4 Import, chart and analysis
 
@@ -195,7 +193,7 @@ The AR pack (`omni_ar_pack`): a photo becomes a 3D element, and a holo companion
 
 - **Purpose.** An AR element that moves on the board by itself or by hand, and speaks results.
 - **Who and when.** People who like a visible, spoken helper.
-- **Context.** Modes: auto, follow and stay. Its speech pitch follows the owner's registered voice pitch (F0), so it sounds like a relative of the owner's voice, not a clone of it.
+- **Context.** Modes: auto, follow and stay. It speaks in the device's own voice.
 - **Does not.** Clone a voice or synthesise speech from voice samples.
 
 ---
@@ -246,78 +244,48 @@ The assist pack (`omni_assist_pack`): "Digital twin: a hologram that works throu
 
 ---
 
-## 10. Identity pack
+## 10. Cross-cutting features
 
-The identity pack (`omni_identity_pack`): "LifePass: your digital identity with an encrypted QR code, and the one-person lock (passkey + your spoken passphrase + your voice tone)."
-
-### 10.1 LifePass
-
-- **Purpose.** A personal digital identity card, signed and encrypted, that fits in a QR code.
-- **Who and when.** Someone who wants to carry a portable identity card they control.
-- **Context.** The card is encrypted with a key derived from the holder's passphrase and signed (ECDSA P-256), so a reader can tell if it was changed.
-- **Does not.** Act as government ID or verify identity with any authority.
-
-### 10.2 One-person lock
-
-- **Purpose.** Keep the workspace private on a shared or lost device.
-- **Who and when.** Anyone whose device others can reach.
-- **Context.**
-  - Setup asks for a spoken passphrase, with an optional passkey (WebAuthn PRF). Unlock can also ask for a few spoken liveness words.
-  - Once set up, the workspace is sealed with AES-256-GCM under keys derived from the passphrase or passkey. Hand and voice profiles move into the sealed vault.
-  - Repeated wrong attempts trigger a waiting period.
-- **Does not.** Recover a forgotten passphrase. There is no server copy of the keys.
-
-### 10.3 Owner-only input
-
-- **Purpose.** Make hands and voice respond only to the registered person.
-- **Who and when.** Shared rooms, open offices, family devices.
-- **Context.** A handprint (hand proportions) and a voiceprint (spectral bands and pitch) are compared with what the camera and microphone pick up. A near-field gate ignores hands far from the camera.
-- **Does not.** Provide security. Hand and voice are soft biometrics: they are a convenience gate that filters out other people. They can be fooled and are not a lock. Encryption comes only from the passphrase or passkey (section 10.2).
-
----
-
-## 11. Cross-cutting features
-
-### 11.1 Hand gestures
+### 10.1 Hand gestures
 
 - **Purpose.** Move, select and act without touching anything.
 - **Who and when.** Standing, presenting, cooking, or for people who find a mouse hard.
-- **Context.** The camera tracks hands on the device (MediaPipe). Pinch drives the board; hand signs, swipes, claps, a finger snap from the microphone and an air touch mode cover common actions. Sensitivity is adjustable. A thumbs up approves whatever is waiting.
+- **Context.** The camera tracks hands on the device (MediaPipe). Pinch drives the board; hand signs, swipes, claps, a finger snap from the microphone and an air touch mode cover common actions. Sensitivity is adjustable. A thumbs up approves whatever is waiting. The camera sees about 30 frames a second, so the hand cursor and a carried window glide between frames at the screen's own rate instead of jumping.
 - **Does not.** Send video anywhere, or run actions that need words (for example naming a document).
 
-### 11.2 Voice commands
+### 10.2 Voice commands
 
 - **Purpose.** Say what to make or do.
 - **Who and when.** Anyone who can speak to the device.
 - **Context.** The browser or device recogniser turns speech into words. An offline parser turns words into intents. Push-to-talk or always-on.
 - **Does not.** Recognise speech itself or send audio to Omni servers.
 
-### 11.3 Voice to action
+### 10.3 Voice to action
 
 - **Purpose.** Let people talk naturally and get several actions from one sentence.
 - **Who and when.** Busy people dictating a plan in one breath.
 - **Context.** Fillers are dropped, the sentence is split into clauses, and each clause becomes a meeting, a task or a note. Every batch is logged to the "Voice actions" note. "Undo" within two minutes reverses the whole batch.
 - **Does not.** Commit meetings without review (they arrive as pending).
 
-### 11.4 Time-zone scheduling with review
+### 10.4 Time-zone scheduling with review
 
 - **Purpose.** Book across time zones without mental arithmetic, and never book something misheard.
 - **Context.** Section 4.4. Spoken meetings are pending until approved; a spoken "move it to 4 pm" keeps a pending meeting pending.
 - **Does not.** Guess a zone that was not said; a time without a zone is read in the device's local time.
 
-### 11.5 NAHM suggestions
+### 10.5 NAHM suggestions
 
 - **Purpose.** Understand new wordings without acting on a guess.
 - **Context.** The NAHM context engine fuses the rule parser, a small on-device intent model and the app's state, and keeps a short working memory of the last 4 actions so follow-ups work ("do that again", "make it 4 pm"). When a sentence is unclear it offers up to three suggestions to pick or rephrase. After 3 misses in a row it shows simple phrases instead. Risky intents (such as reset) never run from a guess.
 - **Does not.** Learn from the person's speech or send it anywhere. The model is trained in the page on first use from the app's own phrase lexicon.
 
-### 11.6 Themes and look
+### 10.6 Themes and look
 
 - **Purpose.** A calm, original starship-bridge look that people can tune.
 - **Context.** 13 themes (universe, galaxy, multiverse, omniverse, nebula, aurora, blackhole, pulsar, deepfield, solar, cosmicweb, comet, light); the lite edition offers 4. Reduced-motion settings are respected. When zoomed out below 0.3 the board draws simple tiles instead of full windows.
 - **Does not.** Copy any existing franchise's interface.
 
-### 11.7 Sharing and export
+### 10.7 Sharing and export
 
 - **Purpose.** Hand a workspace to someone else, or keep a copy.
 - **Context.**
@@ -325,10 +293,10 @@ The identity pack (`omni_identity_pack`): "LifePass: your digital identity with 
   - Cloud link (server edition): the workspace is saved on the API and shared by id.
   - `.omniws` file: a full export that can be imported again.
   - Opening a shared workspace keeps the previous one so it can be restored.
-  - Secrets (AI keys, identity profiles, vault) are never exported.
+  - Secrets (AI keys and MCP tokens) are never exported.
 - **Does not.** Offer live co-editing. Cloud save is last-writer-wins with a version check.
 
-### 11.8 Editions and devices
+### 10.8 Editions and devices
 
 - **Purpose.** One code base for different hosts and needs.
 
@@ -343,10 +311,9 @@ The identity pack (`omni_identity_pack`): "LifePass: your digital identity with 
 
 ---
 
-## 12. What Omni Workspace is not
+## 11. What Omni Workspace is not
 
 - Not a real-time collaboration suite.
-- Not a biometric security product. Hand and voice are soft biometrics and a convenience gate; encryption comes from the passphrase or passkey.
 - Not a medical, therapeutic or brain-training product.
 - Not an AI model host. It runs a small intent classifier; larger models are the person's own provider accounts.
 - Not a speech recogniser. Words come from the browser or device.

@@ -38,7 +38,13 @@ test('share: lifetime link with a QR code opens the same board in another browse
   await p2.getByTestId('punch-it').click();
   // first the board itself (what the link carried), then what is on screen
   await expect.poll(async () => (await state(p2)).windows.map((w) => `${w.kind}:${w.props?.text || ''}`).sort(), { timeout: 10000 }).toEqual(['sticky:Rendezvous at the north dock', 'tasks:']);
-  await expect(p2.getByTestId('window-sticky').locator('textarea')).toHaveValue('Rendezvous at the north dock');
+  // a narrow phone may fit both only as tiles, with just the focused window drawn: step focus to the note
+  await expect(async () => {
+    const st = await state(p2);
+    const note = st.windows.find((w) => w.kind === 'sticky');
+    if (st.focusId !== note.id) await say(p2, 'next window'); // only step while the note is not focused
+    await expect(p2.getByTestId('window-sticky').locator('textarea')).toHaveValue('Rendezvous at the north dock', { timeout: 3000 });
+  }).toPass({ timeout: 15000 });
   expect((await state(p2)).tasks.map((t) => t.title)).toContain('pack the gear');
   // the board now lives in that browser: the link is gone from the address bar
   expect(new URL(p2.url()).hash).toBe('');

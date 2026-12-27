@@ -121,7 +121,6 @@ const STAT_WORDS = [
 ];
 
 const KINDS = [
-  [/\b(life ?pass|digital id|identity)\b/, 'lifepass'],
   [/\b(virtual lattice|live lattice|virtual omni)\b/, 'vlattice'],
   [/\b(templates?|business templates?|product templates?)\b/, 'templates'],
   [/\b(kaggle|jupyter|ipynb)\b/, 'kaggle'],
@@ -190,13 +189,6 @@ export function parseCommand(text, ctx = {}) {
     const w = /\b(on|start|enable)\b/.test(t) && !/\b(off|stop|disable)\b/.test(t);
     return out('actionmode', { on: w });
   }
-
-  // ---- one-person security: owner only input, enrolment, the lock
-  if (/\b(?:owner|only me|one person|registered person|my hands? and voice)(?: only)?\b.*\b(on|off|enable|disable)\b|^(enable|disable|turn on|turn off) (?:owner[ -]only|only me|one[ -]person)(?: mode| security)?$/.test(t)) return out('owneronly', { on: /\b(on|enable)\b/.test(t) && !/\b(off|disable)\b/.test(t) });
-  const enr = /^(?:register|enrol+|learn|teach (?:it|the app)|record|save)\s+(?:my |the owner'?s? )?(hand|hands|voice|face|photo)(?:print)?$/.exec(t);
-  if (enr) return out('enroll', { what: /^hand/.test(enr[1]) ? 'hand' : enr[1] === 'voice' ? 'voice' : 'face' });
-  if (/^(?:lock|seal|secure)(?: the)? (?:app|workspace|omni|everything|board|screen|my workspace)$|^lock (?:it|up)$/.test(t)) return out('lockapp');
-  if (/^(?:open |show |my )*(?:life ?pass|digital id(?:entity)?|digital footprint|identity(?: card| qr)?|qr identity)(?: qr| code| card)?$/.test(t)) return out('open', { kind: 'lifepass' });
 
   // ---- virtual omni lattice on live data
   if (/^(?:open |show |start )?(?:the )?(?:virtual (?:omni )?(?:lattice|layer)|virtual omni|live lattice|omni lattice live)$/.test(t)) return out('open', { kind: 'vlattice' });

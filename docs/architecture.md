@@ -2,7 +2,9 @@
 
 Omni Workspace is an infinite board that a person drives with their hands (camera) and voice (microphone), with mouse, touch and keyboard always available. It runs almost entirely in the browser: the React app, the gesture engine, the offline command parser, the NAHM intent model and the rules engine all run on the device. An optional Express API on Render adds cloud save, share links, relays for AI providers and the Omnistack multimodal endpoint. This document shows the system as diagrams: context, containers, packs, classes, the main runtime sequences, deployment and data storage. Every name in it is taken from the code.
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
+
+The security features (LifePass, the one-person lock, owner-only input) were removed on 2026-12-27, to be reconsidered later; they remain in git history (commit e2a9847 and earlier).
 
 ## Contents
 
@@ -26,8 +28,7 @@ Who and what the app talks to. Camera frames and microphone audio are processed 
 
 ```mermaid
 flowchart LR
-  person(["Person (owner)"])
-  others(["Other people nearby"])
+  person(["Person"])
 
   subgraph device["Person's device"]
     cam["Camera"]
@@ -54,7 +55,6 @@ flowchart LR
   feeds["Public live feeds (ISS, quakes, weather, coins)"]
 
   person -->|"hands, voice, touch, keys"| browser
-  others -.->|"ignored when owner-only is on"| browser
   cam --> app
   mic --> app
   browser --> app
@@ -110,9 +110,9 @@ flowchart TB
 
 | Workspace | Role | Entry |
 |---|---|---|
-| `@omni/web` | The app: shell, board, packs, input controllers, executor, store, security | `apps/web/src/main.jsx`, `App.jsx` |
+| `@omni/web` | The app: shell, board, packs, input controllers, executor, store | `apps/web/src/main.jsx`, `App.jsx` |
 | `@omni/api` | REST API, workspace store, AI / MCP / Kaggle relays, Omnistack | `apps/api/src/server.js`, `app.js` |
-| `@omni/hands-voice` | Gestures, command parser, biometrics, voice to action, snap, ergonomics, wellbeing, NAHM (`./nahm` export) | `packages/hands-voice/src/index.js` |
+| `@omni/hands-voice` | Gestures, command parser, voice to action, snap, ergonomics, wellbeing, NAHM (`./nahm` export) | `packages/hands-voice/src/index.js` |
 | `@omni/multiomni` | Rules engine: formulas, segments, `MultiOmni`, codec, virtual columns, `OmniGrid`, rolling rules | `packages/multiomni/src/index.js` |
 | `@omni/office-writers` | Dependency-free `.docx`, `.xlsx`, `.pptx`, `.ics` writers | `packages/office-writers/src/index.js` |
 | `apps/mobile` | Capacitor project; `webDir` is `../web/dist-mobile` | `apps/mobile/capacitor.config.json` |
@@ -143,8 +143,8 @@ flowchart TB
 
   subgraph input["Input controllers (src/input)"]
     hands["HandsController (lazy)"]
-    voice["VoiceController and hearSentence"]
-    ear["voiceear: createEar"]
+    glide["glide: createGlide, cursor easing"]
+    voice["VoiceController"]
     speech["speech: recognizer, NativeSpeech"]
     snap["SnapController"]
   end
@@ -161,15 +161,9 @@ flowchart TB
     worker["encode.worker.js"]
   end
 
-  subgraph sec["Security (src/security)"]
-    owner["owner.js: owner profiles and gates"]
-    lockst["lockstate.js: vaultSetUp, appLocked"]
-  end
-
   subgraph lazy["Lazy chunks"]
     nahm["@omni/hands-voice/nahm: ContextEngine, IntentModel"]
     packapps["Pack apps (one chunk per app)"]
-    vaultlib["identity pack: vault, fractal, passkey, lifepass"]
     exporters["lib/exporters.js and office-writers"]
   end
 
@@ -183,12 +177,7 @@ flowchart TB
   hands -->|"run signAction"| exec
   snap -->|"run dock toggle"| exec
   speech --> voice
-  ear --> voice
-  owner --> hands
-  owner --> ear
-  lockst --> voice
-  lockst --> hands
-  lockst --> exec
+  hands -->|"set, jump, flush"| glide
   exec --> features
   exec --> packsidx
   exec -.->|"import on first unclear sentence"| nahm
@@ -200,15 +189,13 @@ flowchart TB
   store --> stack
   boardc --> win
   win -.->|"React.lazy"| packapps
-  store -->|"seals when the lock is set up"| lockst
-  lockst -.->|"loadVault"| vaultlib
 ```
 
 Key points:
 
 - One executor serves every input. `createExecutor(getState, dispatch)` is created once in `App.jsx`.
 - The store is synchronous (`createStore` in `state/store.jsx`), so commands that run back to back always read the latest state through `getState`.
-- Heavy parts load lazily: `HandsController`, `ShareDialog`, `LockScreen`, `Companion`, `TwinRunner`, every pack app, the NAHM model, the vault and the Office writers.
+- Heavy parts load lazily: `HandsController`, `ShareDialog`, `Companion`, `TwinRunner`, every pack app, the NAHM model and the Office writers.
 
 ### 2.3 Components of the packages
 
@@ -218,7 +205,6 @@ flowchart LR
     gestures["gestures.js: HandEngine, detectors, filters, classifyPose"]
     commands["commands.js: parseCommand, parseDay, parseTime, parseZone, allowedFor"]
     actions["actions.js: parseActions, splitClauses, describeAction"]
-    bio["biometrics.js: handprint, OwnerHandGate, VoiceSampler, NearFieldGate, matchVoice"]
     snapjs["snap.js: SnapDetector"]
     ergo["ergonomics.js: ComfortModel, mapZone"]
     well["wellbeing.js: BreathPacer, breakDue"]
@@ -248,7 +234,6 @@ flowchart LR
   ctx --> lex
   ctx --> model
   model --> lex
-  bio --> gestures
   gestures --> roll
   gestures --> ergo
   multi --> seg
@@ -295,9 +280,6 @@ flowchart TB
   subgraph virtualp["virtual: omni_virtual_pack"]
     v1["vlattice"]
   end
-  subgraph ident["identity: omni_identity_pack"]
-    i1["lifepass (LockScreen mounts when locked)"]
-  end
 
   corep --> PACKS
   office --> PACKS
@@ -305,7 +287,6 @@ flowchart TB
   arp --> PACKS
   assist --> PACKS
   virtualp --> PACKS
-  ident --> PACKS
   PACKS --> META
   PACKS --> APPS
   PACKS --> INTENT
@@ -335,9 +316,9 @@ Rules the code enforces:
 
 ## 4. Class diagrams
 
-### 4.1 Hands and owner gates
+### 4.1 Hands and the cursor glide
 
-`HandEngine` (in `packages/hands-voice/src/gestures.js`) keeps one record per tracked hand, each with its own detectors. `OwnerHandGate`, `NearFieldGate` and `VoiceSampler` (in `biometrics.js`) are pure. The app keeps the profiles in `src/security/owner.js` and the per-sentence ear in `src/input/voiceear.js`.
+`HandEngine` (in `packages/hands-voice/src/gestures.js`) keeps one record per tracked hand, each with its own detectors. `HandsController` tracks at most 2 hands. The glide (`src/input/glide.js`) eases what is drawn for a hand toward the hand's real position at the display's frame rate. Camera frames come at about 30 per second; screens refresh at 60 to 120 Hz.
 
 ```mermaid
 classDiagram
@@ -417,6 +398,7 @@ classDiagram
   }
   class DepthSensor {
     +update(span, tMs)
+    +rebase()
     +reset()
   }
   class DwellTracker {
@@ -433,49 +415,17 @@ classDiagram
     +noteUndo(t)
     +holdFor(target)
   }
-  class OwnerHandGate {
-    +profile object
-    +threshold number
-    +alpha number
-    +maxHands number
-    +ema Map
-    +filter(frames, aspect)
-    +refused(frames)
-  }
-  class NearFieldGate {
-    +minSnrDb number
-    +minBright number
-    +floor number
-    +add(frame)
-    +verdict()
-    +resetUtterance()
-  }
-  class VoiceSampler {
-    +floorDb number
-    +sum Float64Array
-    +n number
-    +add(frame, f0)
-    +sample()
-    +reset()
-  }
-  class Ear {
+  class Glide {
     <<object>>
-    +start()
-    +stop()
-    +speak(who)
-    +take()
-    +verdict()
-    +reset()
-    +live boolean
-  }
-  class OwnerModule {
-    <<module>>
-    +getOwner()
-    +setOwner(patch)
-    +loadSealedOwner(profiles)
-    +ownerHandGate()
-    +nearGate()
-    +ownerVoiceVerdict(sample, near)
+    +tau 55
+    +snapPx 900
+    +set(hand, x, y)
+    +jump(hand, x, y)
+    +flush(hand)
+    +get(hand)
+    +remove(hand)
+    +clear()
+    +tick()
   }
   class HandsController {
     <<component>>
@@ -495,13 +445,19 @@ classDiagram
   HandRecord *-- DwellTracker
   HandRecord *-- SnapGesture
   HandsController --> HandEngine : update
-  HandsController --> OwnerModule : ownerHandGate
-  OwnerModule --> OwnerHandGate : creates
-  OwnerModule --> NearFieldGate : nearGate
-  Ear *-- VoiceSampler
-  Ear *-- NearFieldGate
-  Ear --> OwnerModule : ownerVoiceVerdict
+  HandsController *-- Glide : createGlide
 ```
+
+How the glide works:
+
+- `HandsController` calls `glide.set(hand, x, y)` on each `cursor` event. The glide moves the drawn cursor, and sends `pointermove` for a window the hand carries.
+- Each display frame a point moves a fraction `a = 1 - exp(-dt / tau)` of the way to its target, with `tau` 55 ms. It never overshoots. The `requestAnimationFrame` loop stops when every point is within 0.35 px.
+- A first sighting, or a jump of more than `snapPx` (900 px), lands at once.
+- `grabStart` and `strokeStart` call `jump()`, so a carry starts exactly where the hand is. `grabEnd` and `strokeEnd` call `flush()`, then send `pointerup` at the hand's exact point.
+- Presses and dwell still use the hand's real position. Only the picture is smoothed.
+- Measured in a 600 px reach: the biggest single on-screen step fell from 85 px to 22 px, settling about 90 ms later.
+
+`DepthSensor.rebase()` restarts push detection when the pose changes, so a change of hand shape is not read as a push toward the screen.
 
 ### 4.2 NAHM: context engine and intent model
 
@@ -583,131 +539,7 @@ classDiagram
   Executor --> ContextEngine : decide, suggest, remember, noteOutcome
 ```
 
-### 4.3 Vault and the fractal key tree
-
-The one-person lock is a set of modules, not classes. They are drawn as classes with a stereotype so their public functions are visible.
-
-```mermaid
-classDiagram
-  class Fractal {
-    <<module>>
-    +PBKDF2_ROUNDS 600000
-    +randomBytes(n)
-    +normalizePassphrase(p)
-    +deriveRoot(o)
-    +deriveNode(parent, path, salt)
-    +deriveLeaf(root, path, salts)
-    +aesKeyFrom(bytes)
-    +seal(key, plaintext, aad)
-    +open(key, sealed, aad)
-    +randomChallenge(n)
-    +canonical(x)
-    +omniId(publicJwk)
-  }
-  class Vault {
-    <<module>>
-    -mem object
-    +VAULT_KEY
-    +SEALED_WS_KEY
-    +setup(o)
-    +unlock(o)
-    +lock()
-    +isSetUp()
-    +isLocked()
-    +isUnlocked()
-    +sealWorkspace(json, o)
-    +openWorkspace()
-    +sealOwner(profiles)
-    +openOwner()
-    +sealItem(id, text)
-    +openItem(id)
-    +disable()
-    +getMeta()
-    +onVaultChange(fn)
-  }
-  class Passkey {
-    <<module>>
-    +passkeySupported()
-    +register(o)
-    +assert(o)
-  }
-  class LifePass {
-    <<module>>
-    +LP_ROUNDS 200000
-    +makeIdentity()
-    +signProfile(fields, identity)
-    +verifyProfile(profile)
-    +encodeLifePass(profile, passphrase, o)
-    +decodeLifePass(payload, passphrase, o)
-    +makeLifePass(fields, identity, passphrase, o)
-    +sealIdentity(identity, passphrase, o)
-    +openIdentity(sealed, passphrase)
-    +shrinkAvatar(a)
-    +avatarFromImage(img, size)
-  }
-  class LockState {
-    <<module>>
-    +vaultSetUp()
-    +appLocked()
-    +setAppLocked(v)
-    +onLockChange(f)
-    +loadVault()
-  }
-  class VaultMeta {
-    <<storage>>
-    +v number
-    +kdf object
-    +salt string
-    +nodes object
-    +check object
-    +passkey object
-    +voiceGate boolean
-    +items object
-    +owner object
-  }
-  class LockScreen {
-    <<component>>
-    +usePasskey()
-    +listen()
-    +unlock(e)
-  }
-  Vault --> Fractal : deriveRoot, deriveNode, seal, open
-  LifePass --> Fractal : canonical, omniId, normalizePassphrase
-  Vault --> VaultMeta : reads and writes
-  LockState ..> Vault : dynamic import
-  LockScreen --> Vault : unlock, openOwner, openWorkspace
-  LockScreen --> Passkey : assert
-  LockScreen --> Fractal : randomChallenge
-```
-
-The key tree itself, as data:
-
-```mermaid
-flowchart TB
-  pass["Passphrase (NFKC, lower case, single spaces)"]
-  prf["Passkey PRF output, 32 bytes (optional)"]
-  pb["PBKDF2-SHA-256, 600000 rounds, 32-byte random salt"]
-  ext["HKDF-Extract with PRF as salt"]
-  root["ROOT, 32 bytes, memory only"]
-  vault["vault node: HKDF, info omni/vault"]
-  check["vault/check: seals omni-ok"]
-  wsleaf["vault/workspace: seals the workspace JSON"]
-  ownerleaf["vault/owner: seals hand and voice profiles"]
-  items["vault/items/id: one leaf per sealed item"]
-  pass --> pb --> ext
-  prf --> ext
-  ext --> root
-  pb -->|"no passkey PRF"| root
-  root --> vault
-  vault --> check
-  vault --> wsleaf
-  vault --> ownerleaf
-  vault --> items
-```
-
-Every node is `HKDF-SHA-256(parent, salt_node (16 random bytes), "omni/<path>")`. Salts are public and stored in `meta.nodes`; keys are never stored.
-
-### 4.4 Store and executor
+### 4.3 Store and executor
 
 ```mermaid
 classDiagram
@@ -776,7 +608,6 @@ classDiagram
     +layout string
     +packs object
     +voiceAction boolean
-    +ownerOnly boolean
     +ai object
   }
   class Win {
@@ -850,7 +681,7 @@ classDiagram
 
 ### 5.1 A voice command, end to end
 
-The path of one spoken sentence, "open calendar", with owner-only on. Hooks for tests (`window.__omni.say`) enter at `hearSentence`.
+The path of one spoken sentence, "open calendar". Hooks for tests (`window.__omni.say`) enter at `executor.runVoice`.
 
 ```mermaid
 sequenceDiagram
@@ -859,8 +690,6 @@ sequenceDiagram
   participant MIC as Microphone
   participant SR as SpeechRecognition or NativeSpeech
   participant VC as VoiceController
-  participant HS as hearSentence
-  participant EAR as Ear voiceear
   participant EX as Executor
   participant CE as ContextEngine lazy
   participant ST as Store
@@ -868,23 +697,10 @@ sequenceDiagram
 
   P->>MIC: speaks
   MIC->>SR: audio (stays on device)
-  MIC->>EAR: same audio, 25 frames per second, owner-only only
-  EAR->>EAR: voiceFrame, pitchOf, VoiceSampler.add, NearFieldGate.add
   SR-->>VC: onresult, final transcript
-  VC->>HS: hearSentence(executor, getState, dispatch, text)
-  alt app locked
-    HS-->>VC: refused, locked
-  else ownerOnly and ear live
-    HS->>EAR: verdict()
-    EAR->>EAR: ownerVoiceVerdict(sample, near verdict)
-    alt not near or not the owner
-      HS->>ST: dispatch log, ignored
-      HS->>UI: event omni:voice-refused
-    end
-  end
-  HS->>EX: runVoice(text)
+  VC->>EX: runVoice(text)
   alt settings.voiceAction
-    EX->>EX: runActions(text, voice), see 5.7
+    EX->>EX: runActions(text, voice), see 5.5
   else one command
     EX->>EX: runText(text, voice)
     EX->>EX: parseCommand(text, columns)
@@ -1006,28 +822,25 @@ sequenceDiagram
   participant CAM as Camera video
   participant HL as MediaPipe HandLandmarker
   participant HC as HandsController feed
-  participant GATE as OwnerHandGate
+  participant GL as Glide
   participant HE as HandEngine
   participant EX as Executor
   participant ST as Store
 
-  loop every new video frame
+  loop every new video frame, about 30 per second
     CAM->>HL: detectForVideo(video, now)
-    HL-->>HC: landmarks and handedness per hand
-    alt appLocked
-      HC->>HE: update with no frames, hands do nothing
-    else unlocked
-      HC-)HC: event omni:hand-frame with the first raw hand
-      opt settings.ownerOnly
-        HC->>GATE: filter(frames, aspect)
-        GATE-->>HC: only the owner's hands, closest first
-        HC-)HC: event omni:hands-refused, at most every 4 s
-      end
-      HC->>HE: update(frames, t)
-      HE->>HE: per hand: MotionCursor, PoseTracker, pinch median, DepthSensor
-      HE->>HE: PoseLatch of the current pose fires after 12 still frames
-      HE-->>HC: onAction sign with name, for example peace
-    end
+    HL-->>HC: landmarks and handedness, at most 2 hands
+    HC-)HC: event omni:hand-frame with the first raw hand
+    HC->>HE: update(frames, t)
+    HE->>HE: per hand: MotionCursor, PoseTracker, pinch median, DepthSensor
+    HE->>HE: a pose change calls DepthSensor.rebase()
+    HE-->>HC: onAction cursor with hand, x, y
+    HC->>GL: set(hand, x, y)
+    HE->>HE: PoseLatch of the current pose fires after 12 still frames
+    HE-->>HC: onAction sign with name, for example peace
+  end
+  loop every display frame until within 0.35 px
+    GL->>GL: move a = 1 - exp(-dt / 55 ms) of the way, draw the cursor
   end
   HC-)HC: event omni:sign with name
   alt mind gym running and sign is not thumbs-down
@@ -1040,113 +853,7 @@ sequenceDiagram
   end
 ```
 
-### 5.5 Vault setup, lock and unlock
-
-```mermaid
-sequenceDiagram
-  autonumber
-  actor P as Person
-  participant LT as LifePass Lock tab
-  participant PK as passkey.js
-  participant V as vault.js
-  participant F as fractal.js
-  participant APP as App.jsx
-  participant LS as localStorage
-  participant SCR as LockScreen
-
-  rect rgba(120,160,255,0.08)
-  Note over P,LS: Setup
-  P->>LT: passphrase twice, passkey and voice options
-  opt use a passkey
-    LT->>PK: register(name)
-    PK-->>LT: credentialId, prfSalt, prf bytes or null
-  end
-  LT->>V: setup(passphrase, passkey, owner, voiceGate)
-  V->>F: randomBytes(32) salt, deriveRoot PBKDF2 600000 then HKDF-Extract with PRF
-  V->>F: deriveNode(root, vault, 16-byte salt)
-  V->>F: seal check text under vault/check
-  V->>LS: write omni.vault.v1 meta with salts and check
-  V->>V: sealOwner(profiles)
-  LT-)APP: event omni:vault-setup
-  APP->>V: sealWorkspace(savedText)
-  V->>LS: write omni.workspace.sealed.v1, remove omni.workspace.v1
-  APP->>APP: loadSealedOwner, owner profiles leave plain storage
-  end
-
-  rect rgba(255,160,120,0.08)
-  Note over P,SCR: Lock
-  P->>APP: says lock the app, or Lock now
-  APP->>V: sealWorkspace, then lock() zeroes root and vault bytes
-  APP->>SCR: setAppLocked(true), LockScreen mounts
-  end
-
-  rect rgba(120,255,160,0.08)
-  Note over P,SCR: Unlock
-  opt passkey registered
-    SCR->>PK: assert(credentialId, prfSalt)
-    PK-->>SCR: ok and prf bytes
-  end
-  opt voice gate on
-    SCR->>P: shows three random words (randomChallenge)
-    P->>SCR: says the words, Ear takes one sample
-  end
-  P->>SCR: types the passphrase
-  SCR->>V: unlock(passphrase, prf)
-  V->>F: deriveRoot, deriveNode, open check with AES-GCM
-  alt wrong passphrase
-    V-->>SCR: Error wrong passphrase
-    SCR->>LS: omni.vault.fails count and wait until (1, 2, 4 s up to 60 s)
-  else right
-    SCR->>V: openOwner, then matchVoice if voice gate
-    SCR->>V: openWorkspace
-    SCR->>APP: onUnlock with workspace JSON
-    APP->>APP: dispatch hydrate with restoreSaved, setAppLocked(false)
-  end
-  end
-```
-
-### 5.6 LifePass QR: create and open
-
-```mermaid
-sequenceDiagram
-  autonumber
-  actor A as Holder
-  participant PT as LifePass Profile tab
-  participant LP as lifepass.js
-  participant LS as localStorage omni.lifepass.v1
-  actor B as Viewer
-  participant APP as App.jsx
-
-  A->>PT: name, optional photo, passphrase of 8 or more characters
-  PT->>LP: avatarFromImage(photo), the photo itself is not kept
-  alt first LifePass
-    PT->>LP: makeIdentity() ECDSA P-256
-    PT->>LP: sealIdentity(identity, passphrase) PBKDF2 200000 and AES-GCM
-    PT->>LS: save sealed private key
-  else existing
-    PT->>LP: openIdentity(sealed, passphrase)
-  end
-  PT->>LP: makeLifePass(fields, identity, passphrase, base, maxLen 2900)
-  loop until the link fits a QR code
-    LP->>LP: signProfile, ECDSA SHA-256 over canonical JSON
-    LP->>LP: encodeLifePass, deflate-raw then AES-256-GCM, prefix LP1.
-    LP->>LP: shrinkAvatar if the link is too long
-  end
-  LP-->>PT: profile, payload, link with hash lp=
-  PT-->>A: QR code (uqr) and PNG download
-
-  B->>APP: scans QR, opens the link
-  APP->>APP: after launch, reads hash lp= and clears it from the address bar
-  APP->>PT: open lifepass window, tab profile, with the payload
-  B->>PT: types the passphrase
-  PT->>LP: decodeLifePass(payload, passphrase)
-  LP->>LP: PBKDF2, AES-GCM decrypt, inflate, JSON
-  LP->>LP: verifyProfile, ECDSA verify and omniId recomputed
-  LP-->>PT: profile, signed, idMatches, valid
-  PT-->>B: name, avatar and a valid or not valid badge
-```
-
-### 5.7 Voice to action: one long sentence, a batch, undo
+### 5.5 Voice to action: one long sentence, a batch, undo
 
 ```mermaid
 sequenceDiagram
@@ -1191,24 +898,7 @@ sequenceDiagram
 
 ## 6. State machines
 
-### 6.1 App lock
-
-```mermaid
-stateDiagram-v2
-  [*] --> NoVault
-  NoVault --> Unlocked : setup in LifePass Lock tab
-  Unlocked --> Locked : lock the app or omni lock event
-  Locked --> Unlocked : passphrase ok, passkey ok, voice ok
-  Locked --> Locked : wrong try, backoff grows
-  Unlocked --> NoVault : disable, workspace back in plain storage
-  state "Locked at start" as Boot
-  [*] --> Boot : page load with omni.vault.v1 present
-  Boot --> Unlocked : unlock
-```
-
-While locked, `appLocked()` is true. `runText` returns `locked`, `hearSentence` refuses, the hands feed sends empty frames, and the store seals instead of writing plain text.
-
-### 6.2 Meeting status
+### 6.1 Meeting status
 
 ```mermaid
 stateDiagram-v2
@@ -1304,18 +994,11 @@ The service worker (`apps/web/public/sw.js`) caches only same-origin GETs: navig
 flowchart TB
   subgraph mem["Memory only"]
     ds["Dataset registry: rules and MultiOmni columns"]
-    keys["Vault root and node keys, while unlocked"]
-    earsums["Ear: per-sentence voice sums"]
     nahmw["NAHM weights, trained in the page"]
   end
 
   subgraph local["localStorage on this device"]
     ws["omni.workspace.v1: savedText (rules document, settings, cloud link)"]
-    wss["omni.workspace.sealed.v1: AES-GCM ciphertext of the workspace"]
-    vm["omni.vault.v1: KDF params, salts, check, sealed owner and items"]
-    fails["omni.vault.fails and .until: lock backoff"]
-    idk["omni.identity.v1: hand and voice profiles (removed once sealed)"]
-    lpk["omni.lifepass.v1: draft and sealed LifePass private key"]
     sec["omni.ai.secrets.v1: AI keys, MCP tokens, Kaggle token"]
     pref["omni.ai.remember.v1"]
     av["omni.twin.avatar.v1: hologram picture"]
@@ -1332,24 +1015,19 @@ flowchart TB
     omniws[".omniws file: scrubbed of keys and tokens"]
     sharelk["Lifetime link hash w=: board only"]
     cloud["Cloud save: workspaceDoc to /api/workspaces"]
-    lpqr["LifePass QR: encrypted profile"]
     prompts["AI prompts to the chosen provider, with the user's key"]
   end
 
-  store["Store (state)"] -->|"debounced 400 ms, no vault"| ws
-  store -->|"vault set up and unlocked"| wss
-  keys --> wss
+  store["Store (state)"] -->|"debounced 400 ms"| ws
   ds -->|"serializeDatasets: rules only"| ws
   store --> omniws
   store --> sharelk
   store --> cloud
-  lpk --> lpqr
   sec --> prompts
   sec -.->|"never written"| omniws
   sec -.->|"never written"| cloud
   sec -.->|"never written"| sharelk
   av -.->|"never exported"| omniws
-  idk -.->|"never in exports or cloud"| cloud
 ```
 
 What never leaves the device:
@@ -1357,12 +1035,9 @@ What never leaves the device:
 | Item | Where it lives | Guard in code |
 |---|---|---|
 | Camera frames | the page only | `HandsController` runs MediaPipe locally |
-| Microphone audio | the page only | `voiceear.js` keeps only per-sentence sums, `SnapController` only analyser buffers |
+| Microphone audio | the page only | the recognizer hands `VoiceController` words, not audio; `SnapController` keeps only analyser buffers |
 | AI keys, MCP tokens, Kaggle token | `omni.ai.secrets.v1` (local or session) | `ai/keys.js`; `omniws.js` `scrub()` drops keys matching `api_key, token, secret, password, authorization`; `workspaceDoc` keeps only `id, name, url, enabled` of MCP servers |
-| Hand and voice profiles | `omni.identity.v1`, or sealed in the vault | `security/owner.js` |
-| Vault keys | memory only, zeroed by `lock()` | `vault.js` |
 | Twin photo | never stored; only the hologram in `omni.twin.avatar.v1` | `lib/twin.js`, `omniws.js` |
-| LifePass photo | never stored; only a 24 by 24 grey and depth avatar | `lifepass.js` `avatarFromImage` |
 
 Relays (`apps/api/src/relay.js`) forward keys per request and never store them. The Omnistack vault (`apps/api/src/omnistack/vault.js`) keeps only ciphertext in memory; its key exists only inside the caller's token.
 
@@ -1375,7 +1050,6 @@ Relays (`apps/api/src/relay.js`) forward keys per request and never store them. 
 - [purpose.md](purpose.md): why each part exists and what it deliberately does not do.
 - [specification.md](specification.md): repository specification, file by file.
 - [how-it-works.md](how-it-works.md): narrative of how the app works and is optimized.
-- [securityfeature.md](securityfeature.md): the one-person security design and threat model.
 - [NAHM-NAHAI.md](NAHM-NAHAI.md): the intent model and context engine in depth.
 - [multi-omnidimensional.md](multi-omnidimensional.md): the rules engine.
 - [testing.md](testing.md) and [test-results.md](test-results.md): test layers and latest results.

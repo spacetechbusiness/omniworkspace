@@ -34,14 +34,6 @@
   animation: holo-float 4s ease-in-out infinite, holo-turn 9s linear infinite;
   transform-style: preserve-3d;
 }
-.holo-body img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.85;
-  mix-blend-mode: screen;
-  filter: saturate(0.6) hue-rotate(160deg) brightness(1.2);
-}
 .holo-body span {
   font-size: 26px;
   color: var(--accent);

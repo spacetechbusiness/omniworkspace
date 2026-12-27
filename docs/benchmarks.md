@@ -2,7 +2,7 @@
 
 Every measured number about Omni Workspace's speed, size and accuracy, in one place, with where it came from and how to measure it again. The "breakthroughs" are the measured jumps that changed what the app can do: each one is stated with its before, its after and how it was achieved, and the limits are stated too.
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 ## Contents
 
@@ -11,7 +11,7 @@ Last updated: 2026-12-26
 3. [Hot paths: old vs new algorithms](#hot-paths-old-vs-new-algorithms)
 4. [Bundle size and lazy loading](#bundle-size-and-lazy-loading)
 5. [NAHM / NAHAI: understanding what was meant](#nahm--nahai-understanding-what-was-meant)
-6. [Owner only: hand and voice](#owner-only-hand-and-voice)
+6. [Hand cursor smoothing](#hand-cursor-smoothing)
 7. [Rendering and frame rates](#rendering-and-frame-rates)
 8. [Data engine: rules, not raw data](#data-engine-rules-not-raw-data)
 9. [Complexity summary](#complexity-summary)
@@ -25,7 +25,7 @@ Last updated: 2026-12-26
 | Hot-path benchmark | `node scripts/bench-hotpaths.mjs` (old and new code side by side, same data) | development PC, Node 24.18 |
 | Bundle sizes | `npx vite build` in `apps/web` (production build, gzip as Vite reports it) | development PC |
 | NAHM accuracy and speed | `packages/hands-voice/test/nahm.test.js` and the measurement in [NAHM-NAHAI.md](NAHM-NAHAI.md#measured-results) | development PC, Node 24 |
-| Biometrics | `packages/hands-voice/test/owner-actions.test.js` (synthetic hands and voices) | development PC, Node 24 |
+| Hand cursor glide | `apps/web/test/glide.test.js` (a manual frame clock, 16.7 ms and 10 ms frames) | development PC, Node 24 |
 | Frame rates, paint times | `npm run test:perf` → [quality-performance.md](quality-performance.md), real Chromium and WebKit engines, production build | development PC; the Android phone profile runs with the CPU slowed 4× |
 
 Micro-benchmarks on a shared desktop move by 10–30 % between runs. Only differences that hold across runs are reported as gains.
@@ -34,14 +34,13 @@ Micro-benchmarks on a shared desktop move by 10–30 % between runs. Only differ
 
 | # | Breakthrough | Before | After | How |
 |---|---|---|---|---|
-| 1 | **Understanding varied phrasing** (NAHM) | the exact rules read 36.8 % of 3,520 varied phrasings | **98.0 %** with the fused engine, and 0 correct rule readings broken | a 43,666-phrase lexicon (221,100 combinations), a small neural intent model trained in the browser in about 0.8 s, priors from the app's context, a 4-item working memory |
+| 1 | **Understanding varied phrasing** (NAHM) | the exact rules read 36.8 % of 3,520 varied phrasings | **98.0 %** with the fused engine, and 0 correct rule readings broken | a phrase lexicon (now 41,216 phrases from 209,350 combinations), a small neural intent model trained in the browser in about 0.8 s, priors from the app's context, a 4-item working memory. Measured 2026-12-26 on the earlier 88-class lexicon |
 | 2 | **Lock / minimise many windows** | 103–106 ms at 5,000 windows (O(n·m)) | **1.1–1.2 ms** (O(n+m)), about 90× faster | id lookups through a `Set` instead of `Array.includes` inside `map` |
 | 3 | **Zoomed-out board with 500 windows** | under 2 fps on desktop while panning | 40–60 fps on desktop, 60 fps on the phone profile | below 30 % zoom one canvas draws every window as a tile, drawn once per layout and slid on pan |
 | 4 | **Phone swipe (4× slower CPU)** | 15.9 fps; fit-all 12 fps | **53 fps**; fit-all 60 fps | the minimap stopped re-laying out 500 rects per pan; windows mount their app when the browser is idle |
-| 5 | **Owner-only in a crowd** | any hand in view moved the cursor; any voice in the room ran commands | only the registered hand and voice act: the owner's voice matches at 0.976, a same-pitch stranger is refused at 0.837 (threshold 0.86), and speech from 1.5 m or more is refused | a 19-ratio handprint per pose, then trust held while the hand stays in view; a 24-band detrended voiceprint plus pitch; a near-field gate (SNR and brightness relative to the owner) |
-| 6 | **A lighter app with more features** | main bundle 520.75 kB (gzip 173.24) | **498.45 kB (gzip 166.69)** with 6 packs, NAHM, LifePass, the lock and the mind gym added | Office writers, the twin, the companion, the lock screen and NAHM load only when used; packs that are off are never downloaded |
+| 5 | **Hand cursor that glides** | the cursor and a carried window jumped once per camera frame (about 30 a second) and felt too fast | they move at the display's frame rate (60–120 Hz), cover 95 % of a move in about 165 ms, never overshoot, and land exactly where the hand lets go | an exponential ease between camera frames (`glide.js`, tau 55 ms); a calmer One Euro filter at medium sensitivity (minCutoff 0.85 → 0.7, beta 0.012 → 0.009) |
+| 6 | **A lighter app with more features** | main bundle 520.75 kB (gzip 173.24) | **498.45 kB (gzip 166.69)** with the packs, NAHM and the mind gym added (measured 2026-12-26) | Office writers, the twin, the companion and NAHM load only when used; packs that are off are never downloaded |
 | 7 | **Data stored as rules** | raw values | the 57,600-row demo table is 11.4× smaller, losslessly; a 3.2 MB CSV becomes about 280 KB of rules | `@omni/multiomni`: rule segments plus exceptions, statistics computed from the rules ([multi-omnidimensional.md](multi-omnidimensional.md)) |
-| 8 | **Voice pitch tracking cost** | about 1.2 M multiply-adds per frame | about 77 k (≈ 16× less) at 25 Hz | autocorrelation on a 4× downsampled buffer |
 
 ## Hot paths: old vs new algorithms
 
@@ -62,30 +61,27 @@ Other hot paths, built in this round:
 | Held hand signs | one latch per sign; only the current pose's latch can fire: O(1) per frame |
 | Swipe | ring buffer of the last 280 ms: O(k) for k frames |
 | Clap | O(1) per frame |
-| Handprint, owner hand gate | O(21) per hand, O(h·21) per frame for h hands |
-| Voiceprint frame | O(F) over the spectrum; utterance summaries are running sums, O(1) memory |
-| NAHM prediction | O(a·H + H·C): a active features, H = 64 hidden units, C = 88 classes; about 27 µs |
+| Hand cursor glide | O(h) per animation frame for h hands; the loop stops once every point has arrived |
+| NAHM prediction | O(a·H + H·C): a active features, H = 64 hidden units, C = 82 classes; about 27 µs |
 | NAHM decision | rule parse O(n) + one prediction + a few re-parses: 0.07–0.12 ms |
 | Working memory, gesture timeline | fixed arrays (4 and 32 items): O(1) push |
 | Starfield | still layers painted once per resize; moving stars O(N) at 30 fps, paused while you work or the tab is hidden |
 
 ## Bundle size and lazy loading
 
-Production build, 2026-12-26.
+Production build, 2026-12-27, after the security features were removed.
 
 | Chunk | Size | gzip | Loads when |
 |---|--:|--:|---|
-| Main (`index`) | 498.45 kB | 166.69 kB | the page opens |
-| NAHM (`nahm`) | 32.10 kB | 11.10 kB | the first sentence the exact rules cannot read, or for working memory |
+| Main (`index`) | 482.74 kB | 160.53 kB | the page opens |
+| NAHM (`nahm`) | 31.02 kB | 10.83 kB | the first sentence the exact rules cannot read, or for working memory |
 | Office writers (`exporters`) | 30.54 kB | 9.65 kB | the first .docx / .xlsx / .pptx / .ics export |
-| LifePass | 22.13 kB | 8.32 kB | the Identity pack's app opens |
 | Virtual lattice | 19.59 kB | 8.12 kB | the Virtual pack's app opens |
-| Assistant (learn, mind gym) | 18.90 kB | 7.51 kB | the Assist pack's assistant opens |
-| Twin runner | 5.14 kB | 2.30 kB | the Assist pack is on |
-| Lock screen | 4.59 kB | 2.13 kB | the one-person lock is set |
-| Companion | 3.74 kB | 1.62 kB | the AR pack is on and the companion is summoned |
+| Assistant (learn, mind gym) | 18.15 kB | 7.24 kB | the Assist pack's assistant opens |
+| Twin runner | 5.14 kB | 2.31 kB | the Assist pack is on |
+| Companion | 3.61 kB | 1.54 kB | the AR pack is on and the companion is summoned |
 
-Before this round the main chunk was 520.75 kB (gzip 173.24 kB), with fewer features.
+Before this round the main chunk was 520.75 kB (gzip 173.24 kB), with fewer features. On 2026-12-26, with LifePass, the lock screen and owner-only input still in, the main chunk was 498.45 kB (gzip 166.69 kB) and NAHM 32.10 kB (gzip 11.10 kB): removing them saved 15.71 kB (gzip 6.16 kB) on first load.
 
 ## NAHM / NAHAI: understanding what was meant
 
@@ -93,12 +89,12 @@ From [NAHM-NAHAI.md](NAHM-NAHAI.md#measured-results).
 
 | Measure | Result |
 |---|---|
-| Intent classes / executor intents | 88 / 51 |
-| Lexicon combinations / unique phrases | 221,100 / 43,666 |
-| Training | 7,040 sentences, 3 epochs, about 0.8 s (1–1.5 s inside the test run) |
+| Intent classes / executor intents | 82 / 48 |
+| Lexicon combinations / unique phrases | 209,350 / 41,216 |
+| Training | 6,560 sentences, 3 epochs, about 0.8 s (1–1.5 s inside the test run) |
 | Accuracy on held-out lexicon phrases | 99.8 % |
-| Hand-written paraphrases not in the lexicon | 24 / 24 |
-| Varied phrasings: rules alone vs fused engine | 36.8 % vs 98.0 % |
+| Hand-written paraphrases not in the lexicon | 22 / 22 |
+| Varied phrasings: rules alone vs fused engine (earlier 88-class lexicon) | 36.8 % vs 98.0 % |
 | Correct rule readings broken by the fusion | 0 |
 | One prediction / one decision | about 27 µs / 0.07–0.12 ms |
 
@@ -107,21 +103,30 @@ When it is not sure, the engine never guesses:
 - after that it asks for short, simple English phrases, each shown with how it sounds;
 - a guess never runs remove, reject, close, clear, reset or undo.
 
-## Owner only: hand and voice
+## Hand cursor smoothing
 
-Synthetic hands and voices in the unit tests (`owner-actions.test.js`).
+The camera delivers about 30 frames a second; the screen paints 60–120 times a second. Drawn at the camera's rate, the hand cursor and a carried window jumped and felt too fast. Now each one eases toward the hand's latest position on every display frame (`apps/web/src/input/glide.js`). From `glide.test.js`:
 
 | Check | Result |
 |---|---|
-| Hand poses classified (11 poses) | all correct |
-| Owner's hand among other hands | kept; the others are dropped before the gesture engine sees them |
-| Owner's sign that was not enrolled (three fingers, horns …) | accepted once the hand was matched in an enrolled pose (fixed in this round) |
-| Stranger's hand, any sign | never accepted |
-| Owner's voice | match 0.976 |
-| Same pitch, different timbre | refused (0.837 < 0.86) |
-| Near-field gate | accepts speech at ≤ 0.6 m, refuses it at ≥ 1.5 m |
+| Per frame | moves 1 − e^(−dt/τ) of the way, τ = 55 ms, whatever the frame rate |
+| After 3·τ (about 165 ms) | about 95 % of the way |
+| Overshoot | none: every frame is between the last position and the hand |
+| Release | lands exactly where the hand let go (`flush`) |
+| A jump farther than 900 px | snaps at once (a new hand, not a glide) |
+| Idle | the animation loop stops once every point has arrived |
 
-These are soft biometrics: a convenience gate that keeps strangers off your controls, not encryption. The passphrase and passkey do the encryption ([securityfeature.md](securityfeature.md)).
+Simulated with `MotionCursor` and the glide in Node (`node scripts/bench-smoothing.mjs`): a 30 fps camera with 3 px of landmark noise, a 120 Hz screen, and a 600 px reach in 0.5 s (smooth-step), then a still hand.
+
+| | Biggest on-screen step in one frame during the reach | Within 5 px of the target, after the hand stops |
+|---|--:|--:|
+| Before (old medium filter, drawn at camera rate) | 85.3 px | 50 ms before |
+| New medium filter only | 85.8 px | 50 ms before |
+| **New filter + glide (shipped)** | **21.6 px** | 42 ms after |
+
+The glide makes the largest jump about 4× smaller, at the cost of about 90 ms more to settle. With the hand at rest, every variant stays still (the dead band holds the cursor). The filter change alone made no measurable difference in this simulation. Real cameras are noisier, so a check on real devices is still needed.
+
+Only the picture is smoothed: presses and dwell still use the hand's real position. Before the glide, the One Euro filter at medium sensitivity was made calmer (minCutoff 0.85 → 0.7, beta 0.012 → 0.009), and the depth sensor re-bases when the hand changes pose (`DepthSensor.rebase()`), so a push is measured within one pose.
 
 ## Rendering and frame rates
 
@@ -152,8 +157,8 @@ The iPhone and iPad columns are Playwright's WebKit on Windows, which has no GPU
 | Store reducers | O(n) per action (an immutable copy of the list is the floor) | O(n) |
 | Meetings upsert | O(log n) search + O(n) copy | O(n) |
 | Gesture engine | O(1) per hand per frame (21 landmarks) | O(1) per hand + a 280 ms swipe ring |
-| Owner gates | O(h·21) hands, O(F) voice per frame | O(1) per tracked hand / utterance |
-| NAHM | O(a·H + H·C) per sentence | 4096×64 + 64×88 weights, trained once per session |
+| Hand cursor glide | O(h) per display frame for h hands | O(h) points |
+| NAHM | O(a·H + H·C) per sentence | 4096×64 + 64×82 weights, trained once per session |
 | Board render | O(visible windows); below 30 % zoom one cached canvas | O(n) tiles |
 | Rule queries (multiomni) | O(1) to O(M) for M rule segments | O(K + E) rules and exceptions instead of O(N) values |
 
@@ -161,14 +166,14 @@ The iPhone and iPad columns are Playwright's WebKit on Windows, which has no GPU
 
 - **Machine.** Micro-benchmarks come from one desktop and move by 10–30 % between runs. Small sizes (N = 100) show no reliable gain.
 - **WebKit frame rates.** These are a lower bound: no GPU compositing in the test engine.
-- **Biometric numbers.** They come from synthetic hands and voices. Real cameras and microphones are noisier, so a manual check on real devices is still needed (see [testing.md](testing.md)). Hand and voice can be imitated; they are not the lock.
+- **Glide.** The glide numbers come from a manual frame clock in a unit test. How calm the cursor feels with a real camera still needs a check on real devices (see [testing.md](testing.md)).
 - **NAHM accuracy.** It is measured on generated and hand-written English phrasings, not on recorded speech from many speakers. Speech recognition errors come before it.
 
 ## Reproduce
 
 ```bash
 node scripts/bench-hotpaths.mjs          # hot paths, old vs new
-npm test                                 # unit tests incl. NAHM and biometrics measurements
+npm test                                 # unit tests incl. NAHM measurements and the glide checks
 cd apps/web && npx vite build            # bundle sizes
 npm run test:perf && npm run test:report # frame rates -> docs/quality-performance.md
 ```

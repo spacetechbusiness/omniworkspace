@@ -62,11 +62,6 @@ export function TopBar({ executor, onPalette }) {
         <button className={`tb-btn${s.voiceAction ? ' on' : ''}`} onClick={() => executor.run({ intent: 'actionmode', on: !s.voiceAction })} aria-pressed={!!s.voiceAction} data-testid="toggle-action" title={s.voiceAction ? 'Voice to action on: whole sentences become actions. Click to turn off.' : 'Voice to action: say whole sentences and the app does each part (also: clap, or "action mode on").'}>
           ⚡
         </button>
-        {s.ownerOnly && (
-          <button className="tb-btn on owner" onClick={() => executor.run({ intent: 'owneronly', on: false })} data-testid="owner-badge" title="Owner only: your hand and voice, near the microphone. Click to allow anyone.">
-            ⛨
-          </button>
-        )}
         {!lean && (
           <button className={`tb-btn${s.snap ? ' on' : ''}`} onClick={() => set({ snap: !s.snap })} aria-pressed={!!s.snap} data-testid="toggle-snap" title="Hear finger snaps with the microphone (the camera sees snaps whenever hands are on)">
             ✧

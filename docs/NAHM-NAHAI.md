@@ -31,24 +31,24 @@ Contents
  ───────                ──────────                    ───────────────              ──────                 ──────          ────────
  camera                 pose classifier (11 shapes)   gesture context              resolveSign(sign,app)
  21 landmarks/hand ───► swipe / clap / snap detectors ─► ring buffer of signs ───┐                        executor ──► toasts
- ~30 frames/s           owner-hand gate (biometrics)   hold quality, errors     │                        (one place    calendar review
+ ~30 frames/s           One Euro filter (smoothing)    hold quality, errors     │                        (one place    calendar review
                                                                                 ├─► decide(text, app) ──► that acts)   companion speech
  microphone             speech recognizer (text)      voice context            │     rules  ⊕            │            Voice actions log
- + the ear (features) ─► near-field + owner-voice ───► rule parse + network ────┤     network ⊕          │
-                        gate (biometrics)              probabilities            │     app priors ⊕       ▼
+                        the words heard ─────────────► rule parse + network ────┤     network ⊕          │
+                                                       probabilities            │     app priors ⊕       ▼
                                                                                 │     working memory   working memory ◄─┘
  app state ────────────────────────────────────────► app context ──────────────┘   (last 4 actions)
  (focused app, pending meetings, twin waiting,
   palette, mind gym, action mode)
 ```
 
-- **Perception** lives in the gesture and biometrics modules (`gestures.js`, `biometrics.js`). It turns raw landmarks and sound into named events: a pose, a held sign, a swipe, a clap, "this is the owner's hand", "this voice is near".
+- **Perception** lives in the gesture module (`gestures.js`). It turns raw landmarks and sound into named events: a pose, a held sign, a swipe, a clap, a snap. A One Euro filter steadies each hand's position first, and on screen the cursor glides between camera frames (`apps/web/src/input/glide.js`); that smoothing changes only the picture, not where a press lands.
 - **Context** is three streams:
   - gesture: what the hands did recently;
   - voice: what was said, read two ways;
   - app: what is on screen and what is waiting.
 - **Fusion** combines them into one decision. When it is not sure, it asks.
-- **Action** always goes through the app's single executor, so a gesture, a sentence and a keyboard command share the same checks: edition, packs, channel and owner.
+- **Action** always goes through the app's single executor, so a gesture, a sentence and a keyboard command share the same checks: edition, packs and channel.
 
 ## The voice context
 
@@ -57,14 +57,14 @@ A sentence is read two ways at once.
 1. **The rule parser** (`commands.js`, `parseCommand`) is exact. It fills slots: who, which day, what time and time zone, how long, what text. It knows the app's precise grammar, for example "lock box Q3" or "schedule … every monday".
 2. **The neural intent model** (`nahm/model.js`) is tolerant of wording people actually use, such as "could you pop open my calendar thing", "jot this down: buy milk" or "arrange a call with Sam tomorrow at 10".
 
-The model is trained on the **lexicon** (`nahm/lexicon.js`). The lexicon holds 88 action classes, covering 51 executor intents. Each class has:
+The model is trained on the **lexicon** (`nahm/lexicon.js`). The lexicon holds 82 action classes, covering 48 executor intents. Each class has:
 - verb synonyms;
 - object synonyms;
 - sentence forms ("i have {o} with {person} {day} {time}");
 - slot examples (people, days, times with time zones, note texts, packs, live feeds);
 - polite openings and closings ("could you …", "… please").
 
-Multiplying these out gives 221,100 combinations. Sampled evenly, that yields 43,666 unique phrases. Each class also has one **canonical sentence** that the rule parser is guaranteed to read as that class; the tests check all 88. The canonical sentence is how the network's answer gets its slots filled. When the network says "this is a schedule", the engine:
+Multiplying these out gives 209,350 combinations. Sampled evenly, that yields 41,216 unique phrases. Each class also has one **canonical sentence** that the rule parser is guaranteed to read as that class; the tests check all 82. The canonical sentence is how the network's answer gets its slots filled. When the network says "this is a schedule", the engine:
 1. takes the class's own verb off the sentence ("arrange …");
 2. puts the canonical verb in front ("schedule a call with Sam tomorrow at 10");
 3. lets the rule parser fill the slots.
@@ -74,8 +74,8 @@ The answer is accepted only if the rule parser then agrees.
 **Network details**
 
 - **Features.** Hashed into 4,096 buckets with FNV-1a, using word unigrams, word bigrams and character trigrams of every word. Values are scaled by 1/√n. Character trigrams make misspellings and new word forms ("calender", "stickies") land near known ones.
-- **Layers.** 4,096 → 64 ReLU → 88 softmax, about 268,000 weights (1.1 MB as 32-bit floats).
-- **Training.** Plain stochastic gradient descent on cross-entropy, 3 epochs over a stratified sample of 80 phrases per class (7,040 sentences). A fixed seed makes the weights identical on every run. The first-layer update is sparse: only the rows of the active features change.
+- **Layers.** 4,096 → 64 ReLU → 82 softmax, about 268,000 weights (1.1 MB as 32-bit floats).
+- **Training.** Plain stochastic gradient descent on cross-entropy, 3 epochs over a stratified sample of 80 phrases per class (6,560 sentences). A fixed seed makes the weights identical on every run. The first-layer update is sparse: only the rows of the active features change.
 - **Size and reuse.** Weights serialise to typed arrays (`serialize()` / `IntentModel.deserialize()`). The app can therefore ship pre-trained weights, or train once on first use and cache them (`getModel()`).
 
 ## The gesture context
@@ -166,10 +166,8 @@ Before each answer the person rates how sure they are. The gym reports how well 
 
 When the action goes to an AI, the same engine applies three extra rules:
 - **The person stays in the loop.** Spoken meetings open the calendar with the exact day and time understood, plus the words heard. Nothing is booked until the person approves by voice, by 👍 or by tapping. The twin asks before it finishes a job unless told to work on its own.
-- **One decision point.** The AI agent, the twin and the companion act only through the executor, with the same pack, channel and owner checks as a person's own commands.
+- **One decision point.** The AI agent, the twin and the companion act only through the executor, with the same pack and channel checks as a person's own commands.
 - **Uncertainty is shown, not hidden.** A clarify result goes to the person, not to the AI.
-
-Owner-only input belongs to perception, before any of this. A hand that does not match the registered hand, or a voice that is far away or not the owner's, never reaches the engine (see [securityfeature.md](securityfeature.md)).
 
 ## Scientific grounding
 
@@ -196,14 +194,16 @@ None of this is medical advice, diagnosis or treatment. The exercises are option
 
 Measured in Node 24 on the development machine, with the defaults in `model.js`.
 
+On 2026-12-27 the six security classes (owner only on and off, register voice, register hand, lock the app, open LifePass) left the lexicon. The counts, the held-out accuracy and the paraphrases below were measured again after that. The varied-phrasings row and the timings are from 2026-12-26, on the earlier 88-class lexicon, and have not been measured again.
+
 | Measure | Result |
 |---|---|
-| Classes / executor intents | 88 / 51 |
-| Combinations / unique phrases in the lexicon | 221,100 / 43,666 |
-| Training sentences, epochs, time | 7,040, 3 epochs, about 0.8 s (1–1.5 s inside the test run; slower when the machine is busy) |
+| Classes / executor intents | 82 / 48 |
+| Combinations / unique phrases in the lexicon | 209,350 / 41,216 |
+| Training sentences, epochs, time | 6,560, 3 epochs, about 0.8 s (1–1.5 s inside the test run; slower when the machine is busy) |
 | Network accuracy on held-out lexicon phrases (not in the training sample) | 99.8 % |
-| Network accuracy on 24 hand-written paraphrases not in the lexicon | 24 / 24 |
-| Varied phrasings read correctly, **rules alone** vs **fused engine** (3,520 phrases, every class) | 36.8 % vs **98.0 %** |
+| Network accuracy on 22 hand-written paraphrases not in the lexicon | 22 / 22 |
+| Varied phrasings read correctly, **rules alone** vs **fused engine** (3,520 phrases, every class of the earlier 88-class lexicon) | 36.8 % vs **98.0 %** |
 | Correct rule readings the fusion broke | 0 |
 | Help-screen examples whose meaning changed | 0 (only three non-command fragments; one, "weekly standup every monday at 9", now schedules as intended) |
 | One network prediction | about 27 µs |
@@ -211,7 +211,7 @@ Measured in Node 24 on the development machine, with the defaults in `model.js`.
 
 ## Cost (Big-O)
 
-Notation: n = words in a sentence, a = active features (about 40 for a short sentence), H = 64 hidden units, C = 88 classes, D = 4,096 buckets, k = phrases generated.
+Notation: n = words in a sentence, a = active features (about 40 for a short sentence), H = 64 hidden units, C = 82 classes, D = 4,096 buckets, k = phrases generated.
 
 | Operation | Time | Memory |
 |---|---|---|
@@ -237,7 +237,7 @@ Notation: n = words in a sentence, a = active features (about 40 for a short sen
 
 ## Limits
 
-- The network knows only the 88 classes in the lexicon. Anything else stays with the rule parser, or comes back as clarify or dictation.
+- The network knows only the 82 classes in the lexicon. Anything else stays with the rule parser, or comes back as clarify or dictation.
 - The lexicon is English. Other languages need their own grammar.
 - Priors and thresholds are hand-set and validated on generated phrases, not on recorded speech from many people. Real speech-recognition errors (homophones, cut-off words) are only partly covered by the character trigrams.
 - Working memory is per session and is not saved.

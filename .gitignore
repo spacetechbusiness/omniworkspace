@@ -32,3 +32,6 @@ e2e-perf.json
 Thumbs.db
 *.log
 .netlify/
+
+# the docs website (npm run build:docs)
+docs-site/

@@ -2,9 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { loadCatalogue, searchTemplates, materialize, normalizeDiagram, DIAGRAM_TOOL, DIAGRAM_SYSTEM } from './lib/templates.js';
 import { runAgent } from '../../ai/agent.js';
-import { getKey } from '../../ai/keys.js';
-import { PROVIDERS } from '../../ai/providers.js';
-import { apiBase } from '../../lib/api.js';
 import { FEATURES } from '../../features.js';
 
 const MINE = 'omni.mytemplates.v1';
@@ -23,8 +20,8 @@ const IDEAS = ['Customer onboarding with KYC checks and manual review', 'Insuran
 /**
  * Templates: the business analyst / product library (BABOK deliverables, product docs, decks and
  * sheets, technical diagrams, discipline, industry and regional packs), opened as real Docs,
- * Sheets, Slides and Whiteboard windows; plus custom flow diagrams designed by your own AI key
- * (Claude, OpenAI, Grok or Gemini), which can be kept as your own templates.
+ * Sheets, Slides and Whiteboard windows; plus custom flow diagrams designed by Omnistack, which can
+ * be kept as your own templates.
  */
 export function TemplatesApp({ win }) {
   const { state, dispatch } = useStore();
@@ -144,19 +141,16 @@ export function TemplatesApp({ win }) {
 
 function DiagramDesigner({ state, initial, onOpen, onKeep }) {
   const ai = state.settings.ai || {};
-  const [provider, setProvider] = useState(ai.provider || 'claude');
   const [brief, setBrief] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [made, setMade] = useState(null);
   const stop = useRef(null);
-  const model = ai.models?.[provider] || PROVIDERS[provider].model;
+  const model = ai.models?.omnistack || 'auto';
 
   const design = async (e) => {
     e?.preventDefault();
     if (!brief.trim()) return;
-    const key = getKey(provider);
-    if (!key) return setErr(`No ${PROVIDERS[provider].label} key yet. Open AI Studio → Keys and paste your own key (it stays in this browser).`);
     setBusy(true);
     setErr('');
     setMade(null);
@@ -171,10 +165,9 @@ function DiagramDesigner({ state, initial, onOpen, onKeep }) {
           return `Diagram received: ${result.nodes.length} nodes, ${result.edges.length} edges. Stop here; do not call the tool again.`;
         },
       };
-      const relay = FEATURES.relay && ai.relay ? apiBase(state.settings) : '';
-      await runAgent({ provider, key, model, relay, effort: 'low', system: DIAGRAM_SYSTEM, prompt: `Design a flow diagram for: ${brief.trim()}`, tools: [tool], maxSteps: 2, signal: ctrl.signal });
+      await runAgent({ model, settings: state.settings, system: DIAGRAM_SYSTEM, prompt: `Design a flow diagram for: ${brief.trim()}`, tools: [tool], maxSteps: 2, signal: ctrl.signal });
       if (!result) throw new Error('the model answered without a diagram; try again or rephrase the brief');
-      const t = { id: null, kind: 'diagram', family: 'mine', group: 'My diagrams', title: result.title, summary: `Designed with ${PROVIDERS[provider].label} from: ${brief.trim()}`, tags: ['AI', 'Flow'], ...result };
+      const t = { id: null, kind: 'diagram', family: 'mine', group: 'My diagrams', title: result.title, summary: `Designed with Omnistack from: ${brief.trim()}`, tags: ['AI', 'Flow'], ...result };
       setMade(t);
     } catch (e2) {
       setErr(e2.message);
@@ -186,12 +179,9 @@ function DiagramDesigner({ state, initial, onOpen, onKeep }) {
 
   return (
     <form className="tpl-ai" onSubmit={design}>
-      <p className="muted small">Describe a process; your own AI key designs a flow diagram (start, steps, decisions with Yes/No branches, data stores, end). It opens on a Whiteboard you can annotate, and you can keep it as one of your templates.</p>
+      <p className="muted small">Describe a process; Omnistack designs a flow diagram (start, steps, decisions with Yes/No branches, data stores, end). It opens on a Whiteboard you can annotate, and you can keep it as one of your templates.</p>
       <div className="row small">
-        <select value={provider} onChange={(e) => setProvider(e.target.value)} aria-label="AI provider" data-testid="tpl-ai-provider">
-          {Object.entries(PROVIDERS).map(([p, m]) => <option key={p} value={p}>{m.label}{getKey(p) ? '' : ' (no key)'}</option>)}
-        </select>
-        <span className="muted">{model}</span>
+        <span className="pill" data-testid="tpl-ai-provider">Omnistack · {model}</span>
       </div>
       <textarea rows={4} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="e.g. Loan application: submit, credit check, auto-approve under 10k, manual review above, notify the applicant" data-testid="tpl-ai-brief" />
       <div className="chips">

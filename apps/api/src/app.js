@@ -16,13 +16,17 @@
  *   GET  /api/workspaces/:id               read
  *   PUT  /api/workspaces/:id               update (x-omni-token, optional If-Match version)
  *   DELETE /api/workspaces/:id             delete (x-omni-token)
- *   ANY  /api/ai/relay/:provider/*         BYOK pass-through to Anthropic / OpenAI / xAI / Gemini
  *   POST /api/mcp/relay?url=               pass-through to a public MCP server (SSRF-guarded)
  *   POST /api/kaggle/relay/:service/:method  Kaggle API pass-through (your token, never stored)
  *   PUT  /api/kaggle/relay/upload?url=       file upload to a Kaggle signed URL
- *   GET  /api/omnistack                    Omnistack: what this server can do
- *   POST /api/omnistack                    multimodal: text + images, audio, video, PDFs -> one answer
- *   POST|GET|DELETE /api/omnistack/vault   short-lived encrypted key vault (x-omni-vault)
+ *   GET  /api/omnistack                    Omnistack: what this server offers, connected or not
+ *   GET  /api/omnistack/health|usage       the Kaggle Omnistack server's health, the key's credits
+ *   POST /api/omnistack                    text + images, audio, video in -> text, image, audio, video out
+ *   GET  /api/omnistack/jobs/:id           an answer still in the Kaggle GPU queue
+ *   POST|GET|DELETE /api/omnistack/vault   short-lived encrypted vault for the Omnistack URL + key
+ *   GET  /api/web/search?q=                web search for the app's agents (cached, rate-limited)
+ *   GET  /api/web/read?url=                a public page as plain text
+ *   GET  /api/discover?url=|q=             MCP / UTCP endpoints at a link, or in the MCP registry
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -53,6 +57,7 @@ import { WorkspaceStore } from './store.js';
 import { rateLimit } from './ratelimit.js';
 import { relayRouters } from './relay.js';
 import { omnistackRouter } from './omnistack/index.js';
+import { webRouter } from './web.js';
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -211,7 +216,7 @@ function serveWeb(app, webDir) {
   });
 }
 
-export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrigins = process.env.CORS_ORIGIN || '*', webDir = null, store, relayFetch, relayResolve, relay = process.env.RELAY_ENABLED !== 'false', omnistack = {} } = {}) {
+export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrigins = process.env.CORS_ORIGIN || '*', webDir = null, store, relayFetch, relayResolve, relay = process.env.RELAY_ENABLED !== 'false', omnistack = {}, web = {} } = {}) {
   const app = express();
   const ws = store || new WorkspaceStore(dataDir);
   const started = Date.now();
@@ -228,13 +233,14 @@ export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrig
   });
   const origins = parseOrigins(corsOrigins);
   app.use('/api', rateLimit({ windowMs: 60_000, max: Number(process.env.RATE_LIMIT || 240) }));
-  // AI + MCP pass-through relays (own CORS + raw bodies), before the JSON API middleware
+  // MCP + Kaggle pass-through relays (own CORS + raw bodies), before the JSON API middleware
   const relays = relayRouters({ origins, enabled: relay, ...(relayFetch ? { fetchImpl: relayFetch } : {}), ...(relayResolve ? { resolve: relayResolve } : {}) });
-  app.use('/api/ai/relay', relays.ai);
   app.use('/api/mcp/relay', relays.mcp);
   app.use('/api/kaggle/relay', relays.kaggle);
   // multimodal endpoint: own CORS (key headers) and body parsing (multipart uploads)
   app.use('/api/omnistack', omnistackRouter({ origins, ...omnistack }));
+  // the web for agents: search, read, discover MCP / UTCP endpoints (SSRF-guarded, never connects)
+  app.use('/api', webRouter({ origins, ...(relayFetch ? { fetchImpl: relayFetch } : {}), ...(relayResolve ? { resolve: relayResolve } : {}), ...web }));
   app.use(cors({ origin: origins, methods: ['GET', 'POST', 'PUT', 'DELETE'], allowedHeaders: ['Content-Type', 'x-omni-token', 'If-Match'], maxAge: 600 }));
   app.use(express.json({ limit: '12mb' }));
   app.use(express.text({ type: ['text/csv', 'text/plain'], limit: '12mb' }));

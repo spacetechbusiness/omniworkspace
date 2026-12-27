@@ -33,44 +33,6 @@ after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-test('AI relay: forwards to the fixed provider host with only allowlisted headers', async () => {
-  calls.length = 0;
-  const r = await fetch(`${base}/api/ai/relay/anthropic/v1/messages`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': 'sk-ant-test', 'anthropic-version': '2023-06-01', 'anthropic-beta': 'server-side-fallback-2026-07-01', cookie: 'session=secret', 'x-forwarded-for': '1.2.3.4', origin: 'https://omni.example' },
-    body: JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 10, messages: [] }),
-  });
-  assert.equal(r.status, 201);
-  assert.equal(r.headers.get('request-id'), 'req_1');
-  assert.equal(r.headers.get('x-internal'), null, 'upstream headers are allowlisted too');
-  assert.equal(r.headers.get('access-control-allow-origin'), 'https://omni.example');
-  assert.equal((await r.json()).echo.model, 'claude-opus-5-5');
-  assert.equal(calls[0].url, 'https://api.anthropic.com/v1/messages');
-  const h = calls[0].init.headers;
-  assert.equal(h['x-api-key'], 'sk-ant-test');
-  assert.equal(h['anthropic-beta'], 'server-side-fallback-2026-07-01');
-  assert.equal(h.cookie, undefined);
-  assert.equal(h['x-forwarded-for'], undefined);
-
-  await fetch(`${base}/api/ai/relay/openai/chat/completions`, { method: 'POST', headers: { authorization: 'Bearer sk-x', 'content-type': 'application/json' }, body: '{"a":1}' });
-  assert.equal(calls[1].url, 'https://api.openai.com/v1/chat/completions');
-  await fetch(`${base}/api/ai/relay/gemini/models?pageSize=200`, { headers: { 'x-goog-api-key': 'AIza' } });
-  assert.equal(calls[2].url, 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200');
-  assert.equal(calls[2].init.body, undefined);
-  await fetch(`${base}/api/ai/relay/grok/models`);
-  assert.equal(calls[3].url, 'https://api.x.ai/v1/models');
-
-  const bad = await fetch(`${base}/api/ai/relay/evil/v1/x`, { method: 'POST' });
-  assert.equal(bad.status, 404);
-  assert.equal(calls.length, 4, 'unknown providers are never fetched');
-});
-
-test('AI relay preflight allows provider headers', async () => {
-  const r = await fetch(`${base}/api/ai/relay/anthropic/v1/messages`, { method: 'OPTIONS', headers: { origin: 'https://omni.example', 'access-control-request-method': 'POST', 'access-control-request-headers': 'x-api-key,anthropic-version,content-type' } });
-  assert.equal(r.status, 204);
-  assert.match(r.headers.get('access-control-allow-headers'), /x-api-key/);
-});
-
 test('MCP relay: public https only, session header passes back, private hosts refused', async () => {
   calls.length = 0;
   const ok = await fetch(`${base}/api/mcp/relay?url=${encodeURIComponent('https://mcp.example.com/mcp')}`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer tok', 'mcp-protocol-version': '2025-06-18' }, body: '{"jsonrpc":"2.0","id":1,"method":"initialize"}' });
@@ -99,7 +61,7 @@ test('relay can be turned off', async () => {
   const s = await new Promise((r) => {
     const x = app.listen(0, () => r(x));
   });
-  const r = await fetch(`http://127.0.0.1:${s.address().port}/api/ai/relay/anthropic/v1/messages`, { method: 'POST', body: '{}' });
+  const r = await fetch(`http://127.0.0.1:${s.address().port}/api/mcp/relay?url=https%3A%2F%2Fmcp.example.com%2Fmcp`, { method: "POST", body: "{}" });
   assert.equal(r.status, 404);
   await new Promise((r2) => s.close(r2));
 });

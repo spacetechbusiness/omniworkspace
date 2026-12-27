@@ -36,7 +36,7 @@ export function buildOmniws(state, { edition = 'server', now = new Date() } = {}
       tasks: state.tasks || [],
       twin: state.twin ? { name: state.twin.name, mode: state.twin.mode, workWhilePresent: !!state.twin.workWhilePresent, speak: state.twin.speak !== false, jobs: (state.twin.jobs || []).map(({ pending, ...j }) => j) } : undefined, // the avatar photo is never exported
       aiComponents: state.aiComponents || [],
-      mcpServers: (state.mcpServers || []).map(({ id, name, url, enabled }) => ({ id, name, url, enabled })),
+      mcpServers: (state.mcpServers || []).filter((m) => !m.once).map(({ id, name, url, enabled, protocol }) => ({ id, name, url, enabled, ...(protocol ? { protocol } : {}) })),
       settings: { theme, apiUrl, handMode, ai },
       datasets: serializeDatasets(Object.keys(state.datasets || {})),
     },

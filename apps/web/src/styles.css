@@ -2194,6 +2194,230 @@ span.dot.on {
   gap: 6px;
   align-items: center;
 }
+/* Voice mode: the orb breathes while listening, spins while thinking, pulses while speaking */
+.voicemode .vm-orb {
+  position: relative;
+  margin: 10px auto 4px;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--accent) 55%, transparent), var(--panel-2) 70%);
+  box-shadow: 0 0 0 1px var(--line), 0 0 24px color-mix(in srgb, var(--accent) 30%, transparent);
+  flex: none;
+}
+.voicemode .vm-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+.voicemode .vm-orb.listening .vm-ring {
+  border-color: var(--accent-2);
+  animation: vm-breathe 2.4s ease-in-out infinite;
+}
+.voicemode .vm-orb.thinking .vm-ring {
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  animation: vm-spin 1s linear infinite;
+}
+.voicemode .vm-orb.speaking .vm-ring {
+  border-color: var(--accent);
+  animation: vm-breathe 0.7s ease-in-out infinite;
+}
+.voicemode .vm-status {
+  font-size: 11px;
+  text-align: center;
+  padding: 0 12px;
+  color: var(--text);
+}
+.voicemode .vm-media {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  margin-top: 6px;
+  border-radius: 8px;
+}
+.voicemode audio {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  height: 32px;
+}
+@keyframes vm-breathe {
+  50% {
+    transform: scale(1.08);
+    opacity: 0.6;
+  }
+}
+@keyframes vm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voicemode .vm-ring {
+    animation: none !important;
+  }
+}
+/* Sign talk */
+.signtalk .st-draft,
+.signtalk .st-target {
+  margin: 8px;
+  padding: 8px 10px;
+  min-height: 40px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.signtalk .st-word {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 22%, var(--panel-2));
+}
+.signtalk .st-pending {
+  color: var(--warn, var(--accent-2));
+}
+.signtalk .st-line {
+  margin: 0 10px;
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.signtalk .st-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 8px;
+}
+.signtalk .st-sign {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.signtalk .st-sign:hover {
+  border-color: var(--accent);
+}
+.signtalk .st-icon {
+  font-size: 22px;
+}
+.signtalk.mode-action .st-sign {
+  border-color: color-mix(in srgb, var(--accent-2) 50%, var(--line));
+}
+.signtalk .st-motions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 8px;
+}
+.signtalk .st-msg-tools {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+/* Live view */
+.liveview .lv-video {
+  width: 100%;
+  max-height: 46%;
+  object-fit: cover;
+  background: #000;
+  border-radius: 8px;
+  flex: none;
+}
+
+/* Glasses (HUD) mode: pure black is see-through on glasses displays; big, bright, few things */
+html.hud,
+html.hud body {
+  background: #000 !important;
+}
+html.hud .starfield,
+html.hud .orb,
+html.hud .hand-rail,
+html.hud .suggest {
+  display: none !important;
+}
+html.hud .shell {
+  font-size: 18px;
+  --panel: #000;
+  --panel-2: #0b0f14;
+  --line: #2a3340;
+  --text: #f4f8ff;
+  --muted: #a9b6c8;
+}
+html.hud .topbar .tb-btn:not(.hud-keep) {
+  min-width: 44px;
+  min-height: 44px;
+}
+/* the HUD bar has its own band at the top; the whole app sits below it, so nothing is covered */
+html.hud {
+  --hud-h: calc(74px + env(safe-area-inset-top));
+}
+html.hud .shell {
+  top: var(--hud-h);
+}
+html.hud .win.stacked {
+  height: calc(100dvh - var(--hud-h) - 52px - 46px - 56px);
+}
+.hud-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--hud-h, 74px);
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top) !important;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #000;
+  border-bottom: 1px solid #2a3340;
+  color: #f4f8ff;
+}
+.hud-line {
+  flex: 1;
+  font-size: 20px;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.hud-actions {
+  display: flex;
+  gap: 8px;
+}
+.hud-btn {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2px solid #3d4a5c;
+  background: #05080c;
+  color: #fff;
+  font-size: 24px;
+  cursor: pointer;
+}
+.hud-btn.on {
+  border-color: #4fd1ff;
+  box-shadow: 0 0 12px #4fd1ff;
+}
+.learn-steps li {
+  margin-bottom: 4px;
+}
 .studio-body {
   padding: 10px;
   flex: 1;

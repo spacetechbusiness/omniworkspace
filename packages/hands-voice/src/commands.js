@@ -210,6 +210,7 @@ export function parseCommand(text, ctx = {}) {
   if (/^(?:start |show |take |begin |replay )?(?:the |an |a )?(?:app )?tour$|^(?:show me around|how does this (?:app )?work|getting started|onboarding)$/.test(t)) return out('tour');
   const learn = /^(?:learn|teach me|how do i use|how to use|explain|show me how to use|tutorial(?: for| on)?)\s+(?:about )?(?:the )?(.+?)(?: feature| app)?$/.exec(t);
   if (learn) return out('learn', { topic: learn[1] });
+  if (/^(?:omnistack|voice mode) (?:help|guide|setup|set ?up)$|^(?:help|guide|setup|set ?up) (?:with |for )?(?:omnistack|voice mode)$|^(?:connect|set up|setup) omnistack$/.test(t)) return out('learn', { topic: 'omnistack' });
   if (/^(?:start |open |begin |play )?(?:the |a )?(?:mind gym|brain (?:exercise|training|game|gym)s?|memory (?:game|exercise)|gesture (?:exercise|game|training)s?|focus exercise)$/.test(t)) return out('mindgym');
   if (/^(?:show |open )?(?:the )?(?:gesture guide|hand gestures?|gestures list|list (?:of )?gestures)$/.test(t)) return out('learn', { topic: 'gestures' });
 
@@ -247,9 +248,19 @@ export function parseCommand(text, ctx = {}) {
   if (/\b(import|open|load|restore)\b.*\b(workspace file|omniws|backup|workspace from file)\b/.test(t)) return out('importws');
 
   // ---- AI: "ask ai …", "hey omni …", "computer, …"
-  const ask = /^(?:ask (?:the )?(?:ai|agent|computer|claude|gpt|grok|gemini)|hey omni|computer|agent)[,:]?\s+(.+)$/.exec(original.toLowerCase().trim());
+  const ask = /^(?:ask (?:the )?(?:ai|agent|computer|omnistack)|hey omni|computer|agent)[,:]?\s+(.+)$/.exec(original.toLowerCase().trim());
   if (ask) return out('ask', { prompt: original.trim().slice(original.trim().length - ask[1].length) });
   if (/^(?:open |show |new )?(?:ai studio|ai settings|ai components?|new ai component|mcp servers?|api keys?)$/.test(t)) return out('open', { kind: 'aistudio' });
+  // Live view: the camera and Omnistack's eyes ("what am I looking at", "read this")
+  if (/^(?:open |show |start |new )?(?:the )?(?:live view|live camera|camera view|vision mode|live vision)$/.test(t)) return out('open', { kind: 'liveview' });
+  if (/^(?:hey omni,? )?(?:what am i looking at|what(?:'s| is) in front of me|what do you see|what can you see|describe what you see|describe (?:this|the view|my view|what i see)|look at this|what is (?:this|that)(?: thing)?|read (?:this|that|it)(?: (?:out|aloud|to me))?|what does (?:this|that|it) say|translate (?:this|that)(?: sign| text| menu| page)?|identify (?:this|that))[?.!]*$/.test(t)) return out('look', { prompt: original.trim() });
+  // glasses (HUD) mode: a small, high-contrast, voice-first screen for smart glasses
+  if (/^(?:start |enter |turn on |switch to )?(?:glasses|hud|heads[- ]up|smart glasses) (?:mode|view|display)(?: on)?$/.test(t)) return out('hud', { on: true });
+  if (/^(?:exit|leave|stop|turn off|close) (?:the )?(?:glasses|hud|heads[- ]up) (?:mode|view)$|^(?:glasses|hud) (?:mode|view) off$|^normal (?:mode|view)$/.test(t)) return out('hud', { on: false });
+  // Sign talk: hand signs as messages and actions
+  if (/^(?:open |show |start |begin |launch |enter |new )?(?:the )?(?:sign talk|sign language|sign mode|signing|sign chat|hand talk|gesture talk|talk with (?:my )?hands)$/.test(t)) return out('open', { kind: 'signtalk' });
+  // Voice mode: a spoken conversation with Omnistack (before "start voice" = always listen)
+  if (/^(?:open |show |start |begin |launch |enter |new )?(?:the )?(?:voice mode|voice chat|voice conversation|talk mode|conversation mode)$|^(?:let'?s )?(?:talk|chat) (?:to|with) (?:omnistack|the ai|ai|the computer)$/.test(t)) return out('open', { kind: 'voicemode' });
 
   // ---- digital twin (AR avatar that works on tasks while you are away)
   const TWIN = '(?:my\\s+)?(?:digital\\s+|ar\\s+)?(?:twin|avatar|double|digital me|digital human|android)';
@@ -635,7 +646,7 @@ export function intentChannel(intent) {
 
 /** May this source run this intent? source: 'voice' | 'hands' | 'keyboard'. */
 /** Shell controls every channel may use (the user asked for hand, voice and finger-snap). */
-export const SHARED_INTENTS = new Set(['dock', 'dockside', 'launch', 'handsens', 'actionmode', 'meetapprove', 'meetreject', 'tour', 'mindgym', 'companion']);
+export const SHARED_INTENTS = new Set(['dock', 'dockside', 'launch', 'handsens', 'actionmode', 'meetapprove', 'meetreject', 'tour', 'mindgym', 'companion', 'hud']);
 
 export function allowedFor(intent, source) {
   if (source === 'keyboard' || SHARED_INTENTS.has(intent)) return true;
@@ -652,7 +663,11 @@ export const COMMAND_HELP = [
   ['schedule a meeting with Alex tomorrow at 3pm for 30 minutes  ·  weekly standup every monday at 9', 'calendar (recurring meetings are stored as AP rules)'],
   ['find a free slot tomorrow for 45 minutes  ·  my agenda today', 'scheduler'],
   ['add task send the report tomorrow  ·  complete task 2  ·  clear completed tasks', 'to-do tasks'],
-  ['ask ai summarise this week  ·  computer, plan my tomorrow', 'agentic AI with your own Claude / OpenAI / Grok / Gemini key'],
+  ['ask ai summarise this week  ·  computer, plan my tomorrow', 'agentic AI powered by Omnistack, your model on Kaggle'],
+  ['voice mode  ·  stop voice mode', 'talk with Omnistack: it answers with text, speech, pictures and video'],
+  ['what am I looking at  ·  read this  ·  translate this  ·  live view', 'the camera (glasses, phone or laptop) and Omnistack\'s eyes'],
+  ['glasses mode  ·  exit glasses mode', 'a small, high-contrast, voice-first screen for smart glasses'],
+  ['sign talk', 'hand signs become messages, and create / update / delete actions'],
   ['export workspace  ·  import workspace file', 'the whole app as one .omniws file'],
   ['new lattice box called Q3  ·  lock box Q3  ·  unlock box', 'lattice boxes (lock folds windows in, unlock unfolds them)'],
   ['open my twin  ·  assign send the report to my twin  ·  approve all  ·  twin works automatically', 'digital twin: your AR avatar works on tasks while you are away'],

@@ -106,6 +106,16 @@ function Learn({ topic, nonce, settings, executor }) {
       <article className="learn-body holo-in" key={l.id} data-testid="lesson">
         <h3>{l.title}</h3>
         <p>{l.what}</p>
+        {l.steps?.length > 0 && (
+          <>
+            <h4>Set up</h4>
+            <ol className="learn-steps" data-testid="lesson-steps">
+              {l.steps.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ol>
+          </>
+        )}
         {l.say.length > 0 && (
           <>
             <h4>Say</h4>

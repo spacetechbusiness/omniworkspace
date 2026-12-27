@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { isPresent, shouldStart, commandStep, welcomeBack } from '../../lib/twin.js';
-import { getKey } from '../../ai/keys.js';
 import { apiBase } from '../../lib/api.js';
 import { FEATURES } from '../../features.js';
 
@@ -92,21 +91,15 @@ export function TwinRunner({ executor }) {
       return update(job, { status: 'awaiting', pending: step.pending }, `Prepared “${job.plan.text}”. Waiting for your approval.`);
     }
     // AI plan (the AI code loads only when a twin actually needs it)
-    const provider = s.settings.ai?.provider || 'claude';
-    const key = getKey(provider);
-    if (!FEATURES.ai || !key) return update(job, { status: 'manual' }, 'No AI key, so I left this one for you.');
-    const [{ runAgent }, { workspaceTools, pickTools, DEFAULT_SYSTEM }, { PROVIDERS }] = await Promise.all([import('../../ai/agent.js'), import('../../ai/tools.js'), import('../../ai/providers.js')]);
-    update(job, { status: 'working' }, `Working with ${PROVIDERS[provider].label}`);
+    if (!FEATURES.ai || !apiBase(s.settings)) return update(job, { status: 'manual' }, 'Omnistack is not reachable here (no Omni API), so I left this one for you.');
+    const [{ runAgent }, { workspaceTools, pickTools, DEFAULT_SYSTEM }] = await Promise.all([import('../../ai/agent.js'), import('../../ai/tools.js')]);
+    update(job, { status: 'working' }, 'Working with Omnistack');
     try {
-      const relay = FEATURES.relay && s.settings.ai?.relay ? apiBase(s.settings) : '';
       const tools = pickTools(workspaceTools({ getState: () => ref.current, dispatch, executor }), ['workspace', 'data', 'office', 'planner']);
       let summary = '';
       await runAgent({
-        provider,
-        key,
-        relay,
-        model: s.settings.ai?.models?.[provider] || PROVIDERS[provider].model,
-        effort: s.settings.ai?.effort || 'medium',
+        settings: s.settings,
+        model: s.settings.ai?.models?.omnistack || 'auto',
         system: `${DEFAULT_SYSTEM}\nYou act as the user's digital twin while they are away.`,
         prompt: job.plan.prompt,
         tools,

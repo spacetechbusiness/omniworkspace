@@ -1,7 +1,7 @@
 /**
- * A short-lived key vault for the Omnistack API. Callers put their keys in once (AI provider keys,
- * a Kaggle token) and get back an opaque vault token; later requests send only that token in
- * x-omni-vault.
+ * A short-lived key vault for the Omnistack API. Callers put their Omnistack connection in once
+ * (the tunnel URL of their Kaggle Omnistack server and its omni_… API key) and get back an opaque
+ * vault token; later requests send only that token in x-omni-vault.
  *
  * Hidden by design:
  *   - each entry is sealed with AES-256-GCM under a fresh random 256-bit key that exists only
@@ -19,30 +19,19 @@ export const VAULT_HEADER = 'x-omni-vault';
 const PREFIX = 'ov1';
 const DEFAULT_TTL = 3600;
 const MAX_TTL = 86_400;
-const PROVIDERS = ['claude', 'openai', 'gemini', 'grok'];
-
 const str = (v, max = 400) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
 
-/** Keep only the fields the vault holds, as trimmed strings. */
+/** Keep only the fields the vault holds, as trimmed strings: {omnistack: {url?, key?}}. */
 export function cleanSecrets(input = {}) {
-  const keys = {};
-  for (const p of PROVIDERS) {
-    const k = str(input.keys?.[p]);
-    if (k) keys[p] = k;
-  }
-  const kg = input.kaggle || {};
-  const kaggle = {};
-  if (str(kg.token)) kaggle.token = str(kg.token);
-  if (str(kg.username, 100) && str(kg.key)) {
-    kaggle.username = str(kg.username, 100);
-    kaggle.key = str(kg.key);
-  }
-  const out = { keys };
-  if (Object.keys(kaggle).length) out.kaggle = kaggle;
-  return out;
+  const o = input.omnistack || {};
+  const omnistack = {};
+  const url = str(o.url, 300);
+  if (url && /^https?:\/\//i.test(url)) omnistack.url = url.replace(/\/+$/, '');
+  if (str(o.key)) omnistack.key = str(o.key);
+  return Object.keys(omnistack).length ? { omnistack } : {};
 }
 
-/** "sk-ant-…1234" */
+/** "omni_A…1234" */
 export function mask(k) {
   if (!k) return '';
   return k.length <= 10 ? '••••' : `${k.slice(0, 6)}…${k.slice(-4)}`;
@@ -50,10 +39,8 @@ export function mask(k) {
 
 /** What a vault holds, masked (for responses). */
 export function describeSecrets(sec) {
-  return {
-    keys: Object.fromEntries(Object.entries(sec.keys || {}).map(([p, k]) => [p, mask(k)])),
-    kaggle: sec.kaggle ? (sec.kaggle.token ? { token: mask(sec.kaggle.token) } : { username: sec.kaggle.username, key: mask(sec.kaggle.key) }) : null,
-  };
+  const o = sec.omnistack;
+  return { omnistack: o ? { url: o.url || null, key: o.key ? mask(o.key) : null } : null };
 }
 
 export class Vault {

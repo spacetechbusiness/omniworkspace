@@ -110,9 +110,119 @@ export class NativeSpeech {
   }
 }
 
+/**
+ * For browsers with no speech recognizer (smart-glasses browsers, Firefox, some webviews): record
+ * one phrase with the microphone and let a transcriber (Omnistack's Whisper, set by the app when
+ * it is connected) write it out. The phrase ends on a pause (SILENCE_MS under the level), after
+ * MAX_MS, or on stop(). Same surface as the others; each start() is one phrase (always-on restarts).
+ */
+const SILENCE_MS = 900;
+const MAX_MS = 12_000;
+const LEVEL = 0.018; // RMS that counts as speech
+let transcriber = null;
+/** fn(blob) -> Promise<string>, or null to turn the fallback off. */
+export function setTranscriber(fn) {
+  transcriber = fn;
+}
+export const hasTranscriber = () => !!transcriber;
+
+export class CloudSpeech {
+  constructor() {
+    this.lang = 'en-US';
+    this.interimResults = true;
+    this.continuous = false;
+    this.onstart = this.onresult = this.onend = this.onerror = null;
+    this._busy = false;
+  }
+
+  start() {
+    if (this._busy) throw new Error('already started');
+    this._busy = true;
+    this._keep = true;
+    if (!transcriber) {
+      // nothing can write the words out (Omnistack not connected): do not open the microphone
+      window.dispatchEvent(new CustomEvent('omni:voice-unavailable', { detail: { why: 'no-transcriber' } }));
+      setTimeout(() => this._finish(), 0);
+      return;
+    }
+    (async () => {
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      } catch (e) {
+        this.onerror?.({ error: e.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture' });
+        this._finish();
+        return;
+      }
+      this._stream = stream;
+      const rec = new MediaRecorder(stream);
+      const chunks = [];
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      this._rec = rec;
+      // a pause ends the phrase: the level of the microphone, read about 20 times a second
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const an = ctx.createAnalyser();
+      an.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Float32Array(an.fftSize);
+      let spoke = false;
+      let quietSince = performance.now();
+      const t0 = performance.now();
+      this._tick = setInterval(() => {
+        an.getFloatTimeDomainData(buf);
+        let s = 0;
+        for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+        const loud = Math.sqrt(s / buf.length) > LEVEL;
+        const now = performance.now();
+        if (loud) {
+          spoke = true;
+          quietSince = now;
+        }
+        if ((spoke && now - quietSince > SILENCE_MS) || now - t0 > MAX_MS || (!spoke && now - t0 > 6000)) this.stop();
+      }, 50);
+      rec.onstop = async () => {
+        clearInterval(this._tick);
+        ctx.close().catch(() => {});
+        stream.getTracks().forEach((t) => t.stop());
+        if (this._keep && spoke && chunks.length && transcriber) {
+          if (this.interimResults) this.onresult?.(result('…', false));
+          try {
+            const text = String((await transcriber(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))) || '').trim();
+            if (text) this.onresult?.(result(text, true));
+          } catch (e) {
+            this.onerror?.({ error: 'network', message: e.message });
+          }
+        }
+        this._finish();
+      };
+      rec.start(250);
+      this.onstart?.();
+    })();
+  }
+
+  _finish() {
+    if (!this._busy) return;
+    this._busy = false;
+    this.onend?.();
+  }
+
+  stop() {
+    clearInterval(this._tick);
+    if (this._rec && this._rec.state !== 'inactive') this._rec.stop();
+    else if (!this._rec) setTimeout(() => this._finish(), 0);
+  }
+
+  abort() {
+    this._keep = false;
+    this.stop();
+  }
+}
+
 /** The recognizer constructor for this device, or null when there is none. */
 export function recognizer() {
   if (typeof window === 'undefined') return null;
   if (isNativeApp()) return NativeSpeech;
-  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  const native = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (native) return native;
+  return typeof window.MediaRecorder === 'function' && navigator.mediaDevices?.getUserMedia ? CloudSpeech : null;
 }

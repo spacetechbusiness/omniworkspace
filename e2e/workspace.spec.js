@@ -83,20 +83,24 @@ test('cloud save + share link (server edition, real Render API)', async ({ page,
   await ctx.close();
 });
 
-test('AI: without a key the chat explains BYOK; a saved key is masked and never exported', async ({ page }) => {
+test('AI: the chat answers through Omnistack; a saved Omnistack URL and key are masked and never exported', async ({ page }) => {
   await open(page);
   await say(page, 'open ai studio');
   const studio = page.getByTestId('window-aistudio');
   await expect(studio).toBeVisible();
-  await say(page, 'ask ai how many windows are open');
-  await expect(page.getByTestId('ai-chat')).toContainText('No Claude (Anthropic) key yet');
+  // the API server has its own Omnistack settings (the e2e mock): the chat works with no key here
+  await say(page, 'ask ai write a short poem about the stars');
+  await expect(page.getByTestId('ai-chat')).toContainText('Omnistack (mock)', { timeout: 20_000 });
   // the chat opened on top of the studio: bring the studio forward, as a user would by tapping it
   await page.evaluate(() => window.__omni.dispatch({ type: 'focus', id: window.__omni.state().windows.find((w) => w.kind === 'aistudio').id }));
-  await studio.getByTestId('key-claude').fill('sk-ant-e2e-0000000000-ABCD');
-  await studio.getByRole('button', { name: 'Save' }).first().click();
-  await expect(studio.getByTestId('key-claude')).toHaveAttribute('placeholder', /saved sk-ant…ABCD/);
+  await studio.getByTestId('omnistack-url').fill('https://e2e-tunnel.ngrok-free.app');
+  await studio.getByTestId('key-omnistack').fill('omni_e2e_secret_ABCD');
+  await studio.getByTestId('omnistack-save').click();
+  await expect(studio.getByTestId('key-omnistack')).toHaveAttribute('placeholder', /saved omni_e…ABCD/);
   const { bytes } = await download(page, () => say(page, 'export workspace'));
-  expect(bytes.toString()).not.toContain('sk-ant-e2e');
+  const txt = bytes.toString();
+  expect(txt).not.toContain('omni_e2e_secret');
+  expect(txt).not.toContain('e2e-tunnel');
 });
 
 test('AI component builder + MCP server list (URL only, token kept local)', async ({ page }) => {

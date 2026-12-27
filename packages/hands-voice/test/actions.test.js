@@ -135,3 +135,24 @@ test('voice to action: "Alex and Sam" stays one clause; fillers drop', () => {
   const a = parseActions('take a note buy milk. set a timer for 5 minutes. open calendar');
   assert.deepEqual(a.map((x) => x.intent.intent), ['note', 'timer', 'open']);
 });
+
+test('voice mode, sign talk and omnistack help open by name; "start voice" still means always listen', () => {
+  for (const s of ['voice mode', 'start voice mode', 'talk to omnistack', "let's talk with the ai", 'open voice chat']) assert.deepEqual([parseCommand(s).intent, parseCommand(s).kind], ['open', 'voicemode'], s);
+  for (const s of ['sign talk', 'open sign language', 'start sign mode', 'talk with my hands']) assert.deepEqual([parseCommand(s).intent, parseCommand(s).kind], ['open', 'signtalk'], s);
+  for (const s of ['omnistack help', 'help with omnistack', 'connect omnistack', 'voice mode setup']) assert.deepEqual([parseCommand(s).intent, parseCommand(s).topic], ['learn', 'omnistack'], s);
+  assert.equal(parseCommand('start voice').intent, 'voice');
+  assert.equal(parseCommand('ask omnistack draw a cat').intent, 'ask');
+});
+
+test('fist and open hand are held signs too', () => {
+  for (const sign of ['fist', 'open']) assert.ok(SIGNS.includes(sign), sign);
+});
+
+test('live view, looking and glasses mode by voice', () => {
+  for (const s of ['what am i looking at', 'What am I looking at?', 'read this', 'translate this menu', 'what is that', 'describe what you see']) assert.equal(parseCommand(s).intent, 'look', s);
+  assert.equal(parseCommand('read this').prompt, 'read this');
+  assert.deepEqual([parseCommand('live view').intent, parseCommand('live view').kind], ['open', 'liveview']);
+  assert.deepEqual([parseCommand('glasses mode').intent, parseCommand('glasses mode').on], ['hud', true]);
+  assert.deepEqual([parseCommand('exit glasses mode').intent, parseCommand('exit glasses mode').on], ['hud', false]);
+  assert.ok(allowedFor('hud', 'voice') && allowedFor('hud', 'hands'));
+});

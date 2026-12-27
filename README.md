@@ -59,8 +59,15 @@ Inside `apps/web/src/packs/`: `core` (notepad, sticky, tasks, calendar), `omni_o
 
 ### Documents
 
+All of these are also a website, with search and pictures: **https://spacetechbusiness.github.io/omniworkspace-docs/** (built by `npm run build:docs`; the repository [omniworkspace-docs](https://github.com/spacetechbusiness/omniworkspace-docs) publishes it from these files, within 3 hours of a change or at once with "Run workflow").
+
 | Document | What it covers |
 |---|---|
+| [docs/how-to-use.md](docs/how-to-use.md) | step by step, with screenshots from a laptop and a phone |
+| [docs/omnistack.md](docs/omnistack.md) | connecting Omnistack (your Kaggle model), tiers, the REST API, troubleshooting |
+| [docs/devices-and-glasses.md](docs/devices-and-glasses.md) | how the app works on each device: laptops, Android, iPhone, iPad, the phone apps, Meta and other glasses, headsets |
+| [docs/agents-connectors.md](docs/agents-connectors.md) | the AI agents, web search, and MCP / UTCP connectors with your approval |
+| [docs/sign-talk.md](docs/sign-talk.md) / [docs/sign-talk-spec.md](docs/sign-talk-spec.md) | hand signs as messages and actions: how to use it, and the specification |
 | [docs/features.md](docs/features.md) | every feature, down to the small details: phrases, gestures, buttons, limits, per edition and pack (kept up to date with each change) |
 | [docs/purpose.md](docs/purpose.md) | why the product, each app and each feature exist, and their context |
 | [docs/architecture.md](docs/architecture.md) | block, component, class, sequence and deployment diagrams |

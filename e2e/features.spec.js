@@ -247,8 +247,8 @@ test('holo companion: summoned by voice, flies to the window it is working on', 
 test('not sure what you meant: the 3 likeliest readings to pick from; after 3 misses, simple phrases with how they sound', async ({ page }) => {
   await open(page);
   // the rules read nothing; the NAHM model is unsure, so it asks instead of guessing
-  // (two sticky readings, 44 % and 41 %: neither sure enough to run)
-  const r = await run(page, 'maybe stick that somewhere');
+  // (two sticky readings, 53 % and 44 %: neither sure enough to run; the bar is 55 %)
+  const r = await run(page, 'maybe a sticky thing');
   expect(r.refused).toBe(true);
   expect(r.clarify).toHaveLength(3);
   const bar = page.getByTestId('suggest');

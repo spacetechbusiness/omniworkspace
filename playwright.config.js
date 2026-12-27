@@ -16,6 +16,8 @@ import path from 'node:path';
 const API = 'http://127.0.0.1:8787';
 const WEB = 'http://127.0.0.1:4173';
 const LITE = 'http://127.0.0.1:4174';
+const OMNISTACK = 'http://127.0.0.1:8790';
+const OMNISTACK_KEY = 'omni_e2e_test';
 
 const DEVICES = {
   web: { ...devices['Desktop Chrome'] },
@@ -30,6 +32,11 @@ const functional = [
   ...['phone', 'iphone', 'ipad'].map((d) => ({ name: d, use: { ...DEVICES[d], baseURL: WEB }, testIgnore: /(lite|perf|zz-.*)\.spec/ })),
 ];
 const perf = ['web', 'phone', 'iphone', 'ipad'].map((d) => ({ name: `perf-${d}`, use: { ...DEVICES[d], baseURL: WEB }, testMatch: /perf\.spec/ }));
+// the screenshots in docs/screenshots/ (npm run docs:shots)
+const shots = [
+  { name: 'shots-web', use: { ...DEVICES.web, viewport: { width: 1440, height: 900 }, baseURL: WEB }, testMatch: /zz-screenshots\.spec/ },
+  { name: 'shots-phone', use: { ...DEVICES.phone, baseURL: WEB }, testMatch: /zz-screenshots\.spec/ },
+];
 // a performance run (--project=perf-*) gets one worker and its own results file
 const perfRun = process.argv.some((a) => /perf-/.test(a));
 
@@ -45,12 +52,19 @@ export default defineConfig({
     trace: 'retain-on-failure',
     acceptDownloads: true,
   },
-  projects: [...functional, ...perf],
+  projects: [...functional, ...perf, ...shots],
   webServer: [
+    {
+      // a stand-in for the Kaggle Omnistack notebook: same REST contract, canned answers
+      command: `node apps/api/src/omnistack/mock.js --port 8790 --key ${OMNISTACK_KEY}`,
+      url: `${OMNISTACK}/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
     {
       command: 'node apps/api/src/server.js',
       url: `${API}/api/health`,
-      env: { PORT: '8787', DATA_DIR: path.join(tmpdir(), 'omni-e2e-data'), CORS_ORIGIN: '*', RATE_LIMIT: '5000' },
+      env: { PORT: '8787', DATA_DIR: path.join(tmpdir(), 'omni-e2e-data'), CORS_ORIGIN: '*', RATE_LIMIT: '5000', OMNISTACK_URL: OMNISTACK, OMNISTACK_KEY, WEB_ENABLED: 'false' },
       reuseExistingServer: false,
       timeout: 30_000,
     },

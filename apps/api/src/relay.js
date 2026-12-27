@@ -1,10 +1,9 @@
 /**
- * Optional relays for browsers (server edition), for providers and MCP servers that refuse
+ * Optional relays for browsers (server edition), for MCP servers and the Kaggle API, which refuse
  * cross-origin requests. The relay is a pass-through: it never stores, logs or inspects keys or
- * bodies, forwards only an allowlist of headers, and talks only to fixed AI hosts or to public
- * MCP URLs (no private networks: SSRF guard).
+ * bodies, forwards only an allowlist of headers, and talks only to Kaggle or to public MCP URLs
+ * (no private networks: SSRF guard). Omnistack has its own route (omnistack/index.js).
  *
- *   ANY  /api/ai/relay/:provider/*   provider = anthropic | openai | grok | gemini
  *   POST /api/mcp/relay?url=<https MCP endpoint>
  *   POST /api/kaggle/relay/:service/:method      Kaggle API (api.kaggle.com/v1/<service>/<Method>)
  *   PUT  /api/kaggle/relay/upload?url=<signed>   a file to Kaggle's upload URL (Google Cloud Storage)
@@ -16,13 +15,6 @@ import cors from 'cors';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
-export const UPSTREAMS = {
-  anthropic: 'https://api.anthropic.com',
-  openai: 'https://api.openai.com/v1',
-  grok: 'https://api.x.ai/v1',
-  gemini: 'https://generativelanguage.googleapis.com/v1beta',
-};
-const AI_HEADERS = ['content-type', 'accept', 'authorization', 'x-api-key', 'anthropic-version', 'anthropic-beta', 'x-goog-api-key'];
 const MCP_HEADERS = ['content-type', 'accept', 'authorization', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id'];
 const KAGGLE_HEADERS = ['content-type', 'authorization'];
 export const KAGGLE_API = 'https://api.kaggle.com/v1';
@@ -59,7 +51,7 @@ export async function checkPublicUrl(raw, { allowHttp = false, resolve = lookup 
   } catch {
     throw Object.assign(new Error('url is not a valid URL'), { status: 400 });
   }
-  if (!(u.protocol === 'https:' || (allowHttp && u.protocol === 'http:'))) throw Object.assign(new Error('only https MCP URLs can be relayed'), { status: 400 });
+  if (!(u.protocol === 'https:' || (allowHttp && u.protocol === 'http:'))) throw Object.assign(new Error('only https URLs can be used'), { status: 400 });
   if (u.username || u.password) throw Object.assign(new Error('credentials in the URL are not allowed; use a bearer token'), { status: 400 });
   const host = u.hostname.replace(/^\[|\]$/g, '');
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal') || host.endsWith('.local')) throw Object.assign(new Error('private hosts cannot be relayed'), { status: 403 });
@@ -86,17 +78,16 @@ async function forward(res, fetchImpl, url, init) {
   }
 }
 
-/** Mount with app.use('/api/ai/relay', ai) and app.use('/api/mcp/relay', mcp). */
+/** Mount with app.use('/api/mcp/relay', mcp) and app.use('/api/kaggle/relay', kaggle). */
 export function relayRouters({ origins = '*', fetchImpl = (...a) => fetch(...a), enabled = process.env.RELAY_ENABLED !== 'false', allowHttp = process.env.RELAY_ALLOW_HTTP === 'true', resolve } = {}) {
   const base = () => {
     const r = express.Router();
-    // preflights here must allow the provider headers (x-api-key, anthropic-*, mcp-*): reflect them
+    // preflights here must allow the MCP headers (mcp-*): reflect them
     r.use(cors({ origin: origins, methods: ['GET', 'POST', 'PUT', 'DELETE'], exposedHeaders: ['mcp-session-id', 'request-id', 'retry-after'], maxAge: 600 }));
     r.use((req, res, next) => (enabled ? next() : res.status(404).json({ error: 'relay disabled' })));
     r.use(express.raw({ type: () => true, limit: '12mb' }));
     return r;
   };
-  const ai = base();
   const mcp = base();
   const kaggle = base();
 
@@ -117,15 +108,6 @@ export function relayRouters({ origins = '*', fetchImpl = (...a) => fetch(...a),
     return forward(res, fetchImpl, `${KAGGLE_API}/${service}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'omni-workspace', ...pick(req.headers, KAGGLE_HEADERS) }, body });
   });
 
-  ai.all('/:provider/*rest', (req, res) => {
-    const base = UPSTREAMS[req.params.provider];
-    if (!base) return res.status(404).json({ error: `unknown provider ${req.params.provider}` });
-    const rest = [].concat(req.params.rest).join('/');
-    const q = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
-    const body = ['GET', 'HEAD'].includes(req.method) || !Buffer.isBuffer(req.body) || !req.body.length ? undefined : req.body;
-    return forward(res, fetchImpl, `${base}/${rest}${q}`, { method: req.method, headers: pick(req.headers, AI_HEADERS), body });
-  });
-
   mcp.all('/', async (req, res) => {
     if (!['POST', 'GET', 'DELETE'].includes(req.method)) return res.status(405).json({ error: 'method not allowed' });
     try {
@@ -136,5 +118,5 @@ export function relayRouters({ origins = '*', fetchImpl = (...a) => fetch(...a),
       return res.status(e.status || 400).json({ error: e.message });
     }
   });
-  return { ai, mcp, kaggle };
+  return { mcp, kaggle };
 }

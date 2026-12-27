@@ -195,9 +195,10 @@ export function classifyPose(lm, aspect = 1) {
 
 /**
  * Held signs (each held ~12 frames, hand still, not pinching). The app maps them to actions:
- * thumbs up/down are approve/undo; the others open the core apps or listen once.
+ * thumbs up/down are approve/undo; the others open the core apps or listen once. Fist and open
+ * hand are signs too, but only Sign talk gives them a meaning (an open hand is also "let go").
  */
-export const SIGNS = ['thumbs-up', 'thumbs-down', 'peace', 'three', 'horns', 'pinky', 'call'];
+export const SIGNS = ['thumbs-up', 'thumbs-down', 'peace', 'three', 'horns', 'pinky', 'call', 'fist', 'open'];
 
 /**
  * Swipe: an open hand that travels fast across the camera (a quarter of the frame inside
@@ -638,7 +639,7 @@ export const HAND_MODES = ['select', 'move', 'zoom', 'scroll', 'draw'];
  *   scrollStart/scrollMove/scrollEnd {x, y, dy} scroll mode: rows / chart range under the cursor
  *   strokeStart/strokeMove/strokeEnd {x, y, t} draw mode: ink
  *   stretchStart/stretch/stretchEnd {a, b}     two pinching hands (any mode but draw)
- *   sign {name}                          a held sign (SIGNS): thumbs-up, thumbs-down, peace, three, horns, pinky, call
+ *   sign {name}                          a held sign (SIGNS): thumbs-up, thumbs-down, peace, three, horns, pinky, call, fist, open
  *   swipe {dir}                          an open hand swiped left / right / up / down
  *   clap {}                              two hands clapped
  *   snap {hand, x, y}                    a finger snap seen by the camera (no microphone)

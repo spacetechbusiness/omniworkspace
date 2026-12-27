@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useStore } from '../../state/store.jsx';
-import { PROVIDERS, listModels } from '../../ai/providers.js';
+import { PROVIDERS } from '../../ai/providers.js';
+import { health, status } from '../../ai/omnistack.js';
 import { loadSecrets, setKey, getKey, setMcpToken, getMcpToken, forgetAll, mask, saveSecrets } from '../../ai/keys.js';
 import { McpClient } from '../../ai/mcp.js';
-import { COMPONENT_TEMPLATES, TOOL_GROUPS, DEFAULT_SYSTEM } from '../../ai/tools.js';
+import { COMPONENT_TEMPLATES, TOOL_GROUPS, DEFAULT_SYSTEM, connectorFrom, utcpTools } from '../../ai/tools.js';
+import { discover, discoverQuery, candidateKey, webReady } from '../../ai/web.js';
 import { apiBase } from '../../lib/api.js';
 import { FEATURES } from '../../features.js';
 
@@ -11,9 +13,9 @@ let n = 0;
 const id = (p) => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;
 
 /**
- * AI Studio: bring your own keys (Claude, OpenAI, Grok, Gemini), connect MCP servers, and build
- * custom AI components (name + provider + model + instructions + which tools it may use).
- * Keys stay in this browser and are never exported.
+ * AI Studio: connect Omnistack (the owner's model on Kaggle: its tunnel URL and omni_… key), connect
+ * MCP servers, and build custom AI components (name + tier + instructions + which tools it may use).
+ * The URL and key stay in this browser and are never exported.
  */
 export function AIStudioApp({ executor }) {
   const [tab, setTab] = useState('keys');
@@ -21,8 +23,8 @@ export function AIStudioApp({ executor }) {
     <div className="app aistudio">
       <nav className="tabs" role="tablist">
         {[
-          ['keys', 'Keys & models'],
-          ['mcp', 'MCP servers'],
+          ['keys', 'Omnistack'],
+          ['mcp', 'Connectors'],
           ['components', 'AI components'],
         ].map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`studio-${k}`}>
@@ -43,72 +45,72 @@ function Keys() {
   const { state, dispatch } = useStore();
   const ai = state.settings.ai || {};
   const [secrets, setSecrets] = useState(loadSecrets);
-  const [drafts, setDrafts] = useState({});
-  const [models, setModels] = useState({});
+  const [url, setUrl] = useState(getKey('omnistackUrl'));
+  const [draft, setDraft] = useState('');
   const [msg, setMsg] = useState('');
+  const [tiers, setTiers] = useState(null);
   const setAi = (patch) => dispatch({ type: 'settings', settings: { ai: { ...ai, ...patch } } });
-  const relay = FEATURES.relay && ai.relay ? apiBase(state.settings) : '';
+  const tier = ai.models?.omnistack || 'auto';
 
-  const save = (p) => {
-    setKey(p, drafts[p] || '', secrets.remember);
-    setDrafts({ ...drafts, [p]: '' });
+  const save = () => {
+    const u = url.trim().replace(/\/+$/, '');
+    if (u && !/^https?:\/\//i.test(u)) return setMsg('The Omnistack URL starts with https:// (the tunnel URL the notebook prints).');
+    setKey('omnistackUrl', u, secrets.remember);
+    if (draft) setKey('omnistack', draft.trim(), secrets.remember);
+    setDraft('');
     setSecrets(loadSecrets());
-    setMsg(`${PROVIDERS[p].label} key saved ${secrets.remember ? 'on this device' : 'for this tab only'}.`);
+    setMsg(`Omnistack connection saved ${secrets.remember ? 'on this device' : 'for this tab only'}.`);
   };
-  const fetchModels = async (p) => {
-    setMsg(`Listing ${PROVIDERS[p].label} models…`);
+  const test = async () => {
+    setMsg('Asking Omnistack…');
     try {
-      const list = await listModels(p, { key: getKey(p), relay });
-      setModels({ ...models, [p]: list });
-      setMsg(`${list.length} models.`);
+      const st = await status(state.settings);
+      const h = await health(state.settings);
+      setTiers(h.tiers || []);
+      setMsg(`Connected${st.connected?.from === 'server' ? ' (through this API server\'s own Omnistack settings)' : ''}: ${h.status}, tiers ${(h.tiers || []).join(', ') || 'none'}${h.loaded ? `, ${h.loaded} loaded` : ''}, ${h.queued ?? 0} queued.`);
     } catch (e) {
-      setMsg(`${PROVIDERS[p].label}: ${e.message}`);
+      setMsg(`Omnistack: ${e.message}`);
     }
   };
 
   return (
     <div className="studio-keys">
-      <p className="muted small">Your own API keys. They stay in this browser ({secrets.remember ? 'localStorage' : 'sessionStorage, cleared when the tab closes'}), go only to the provider{FEATURES.relay ? ' or your own relay' : ''}, and are never saved into workspaces or .omniws files.</p>
+      <p className="muted small">
+        Every AI answer in this app comes from <b>Omnistack</b>, your model on Kaggle. Run the notebook <a href={PROVIDERS.omnistack.keyUrl} target="_blank" rel="noreferrer">omnistack-2-rest-api</a>, then paste the tunnel URL it prints and an <code>omni_…</code> API key. Requests go from this browser to the Omni API, which forwards them to Omnistack. The URL and key stay in this browser ({secrets.remember ? 'localStorage' : 'sessionStorage, cleared when the tab closes'}) and are never saved into workspaces or .omniws files. Leave them empty when the API server has its own Omnistack settings.
+      </p>
       <label className="row small">
-        <input type="checkbox" checked={!!secrets.remember} onChange={(e) => { const s = { ...loadSecrets(), remember: e.target.checked }; saveSecrets(s); setSecrets(loadSecrets()); }} data-testid="keys-remember" /> Remember keys on this device
+        <input type="checkbox" checked={!!secrets.remember} onChange={(e) => { const s2 = { ...loadSecrets(), remember: e.target.checked }; saveSecrets(s2); setSecrets(loadSecrets()); }} data-testid="keys-remember" /> Remember on this device
       </label>
-      {Object.entries(PROVIDERS).map(([p, meta]) => (
-        <fieldset key={p} className={`provider${ai.provider === p ? ' current' : ''}`}>
-          <legend>
-            <label>
-              <input type="radio" name="provider" checked={ai.provider === p} onChange={() => setAi({ provider: p })} data-testid={`provider-${p}`} /> {meta.label}
-            </label>
-          </legend>
-          <div className="row">
-            <input type="password" autoComplete="off" placeholder={secrets.keys?.[p] ? `saved ${mask(secrets.keys[p])}` : meta.keyHint} value={drafts[p] || ''} onChange={(e) => setDrafts({ ...drafts, [p]: e.target.value })} aria-label={`${meta.label} API key`} data-testid={`key-${p}`} />
-            <button className="btn" disabled={!drafts[p]} onClick={() => save(p)}>Save</button>
-            <a className="tool" href={meta.keyUrl} target="_blank" rel="noreferrer">Get a key</a>
-          </div>
-          <div className="row">
-            <input list={`models-${p}`} placeholder="model id" value={ai.models?.[p] ?? meta.model} onChange={(e) => setAi({ models: { ...(ai.models || {}), [p]: e.target.value.trim() } })} aria-label={`${meta.label} model`} data-testid={`model-${p}`} />
-            <datalist id={`models-${p}`}>
-              {[...new Set([...(meta.models || []), ...(models[p] || [])])].map((m) => <option key={m} value={m} />)}
-            </datalist>
-            <button className="tool" disabled={!secrets.keys?.[p]} onClick={() => fetchModels(p)}>List models</button>
-          </div>
-        </fieldset>
-      ))}
+      <fieldset className="provider current">
+        <legend>Omnistack (Kaggle)</legend>
+        <div className="row">
+          <input className="grow" type="url" placeholder="https://….ngrok-free.app" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Omnistack URL" data-testid="omnistack-url" />
+        </div>
+        <div className="row">
+          <input className="grow" type="password" autoComplete="off" placeholder={secrets.keys?.omnistack ? `saved ${mask(secrets.keys.omnistack)}` : 'omni_… API key'} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="Omnistack API key" data-testid="key-omnistack" />
+          <button className="btn" onClick={save} data-testid="omnistack-save">Save</button>
+          <button className="tool" onClick={test} data-testid="omnistack-test">Test connection</button>
+        </div>
+        <div className="row small">
+          <label>
+            Tier{' '}
+            <select value={tier} onChange={(e) => setAi({ models: { ...(ai.models || {}), omnistack: e.target.value } })} data-testid="omnistack-tier">
+              {PROVIDERS.omnistack.models.map((t) => <option key={t} value={t}>{t}{tiers && t !== 'auto' && !tiers.includes(t) ? ' (not running)' : ''}</option>)}
+            </select>
+          </label>
+          <span className="muted">auto = light on a CPU session, high on a GPU session</span>
+        </div>
+      </fieldset>
       <div className="row">
-        <label className="small">
-          Effort (Claude){' '}
-          <select value={ai.effort || 'medium'} onChange={(e) => setAi({ effort: e.target.value })}>
-            {['low', 'medium', 'high', 'xhigh', 'max'].map((x) => <option key={x}>{x}</option>)}
-          </select>
-        </label>
         {FEATURES.relay && (
           <label className="small">
-            <input type="checkbox" checked={!!ai.relay} onChange={(e) => setAi({ relay: e.target.checked })} /> Send through my Omni API relay
+            <input type="checkbox" checked={!!ai.relay} onChange={(e) => setAi({ relay: e.target.checked })} /> Send MCP calls through my Omni API relay
           </label>
         )}
         <span className="spacer" />
-        <button className="tool danger" onClick={() => { forgetAll(); setSecrets(loadSecrets()); setMsg('All keys and tokens forgotten.'); }}>Forget all keys</button>
+        <button className="tool danger" onClick={() => { forgetAll(); setSecrets(loadSecrets()); setUrl(''); setMsg('All keys and tokens forgotten.'); }}>Forget all keys</button>
       </div>
-      {msg && <p className="statusline" role="status">{msg}</p>}
+      {msg && <p className="statusline" role="status" data-testid="omnistack-status">{msg}</p>}
     </div>
   );
 }
@@ -141,6 +143,11 @@ function Mcp() {
   const test = async (srv) => {
     setStatus((s) => ({ ...s, [srv.id]: 'connecting…' }));
     try {
+      if (srv.protocol === 'utcp') {
+        const tools = await utcpTools(srv, { relay });
+        setStatus((s) => ({ ...s, [srv.id]: `${tools.length} callable tools: ${tools.slice(0, 6).map((t) => t.name).join(', ')}` }));
+        return;
+      }
       const url = relay ? `${relay}/api/mcp/relay?url=${encodeURIComponent(srv.url)}` : srv.url;
       const c = new McpClient({ url, token: getMcpToken(srv.id), name: srv.name });
       const tools = await c.listTools();
@@ -152,12 +159,14 @@ function Mcp() {
 
   return (
     <div className="studio-mcp">
-      <p className="muted small">Custom MCP links (Streamable HTTP). AI components that include “MCP” may call their tools; each call that changes something asks you first. Tokens stay in this browser.</p>
+      <Discover />
+      <h4>Connected</h4>
+      <p className="muted small">MCP servers (Streamable HTTP) and UTCP manuals (tools that call their own HTTP APIs). AI components that include “MCP” may call their tools; each call that changes something asks you first. Tokens stay in this browser.</p>
       <ul className="mcp-list">
         {state.mcpServers.map((m) => (
           <li key={m.id}>
             <label>
-              <input type="checkbox" checked={m.enabled !== false} onChange={(e) => dispatch({ type: 'mcpServer', server: { id: m.id, enabled: e.target.checked } })} /> <strong>{m.name}</strong>
+              <input type="checkbox" checked={m.enabled !== false} onChange={(e) => dispatch({ type: 'mcpServer', server: { id: m.id, enabled: e.target.checked } })} /> <strong>{m.name}</strong> <span className="pill small">{(m.protocol || 'mcp').toUpperCase()}{m.once ? ' · this session' : ''}</span>
             </label>
             <code className="small">{m.url}</code>
             <span className="spacer" />
@@ -176,6 +185,93 @@ function Mcp() {
       </form>
       {status.form && <p className="error">{status.form}</p>}
     </div>
+  );
+}
+
+/**
+ * Find MCP servers and UTCP manuals from a link (the site, its docs, or the endpoint) or from words
+ * (the public MCP registry). Finding connects nothing: each result asks Connect, Connect once (this
+ * session only, never saved) or Don't connect (remembered, so it is not offered again).
+ */
+function Discover() {
+  const { state, dispatch } = useStore();
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [list, setList] = useState(null);
+  const [msg, setMsg] = useState('');
+  const [tokens, setTokens] = useState({});
+  const declined = new Set(state.settings.connectorsDeclined || []);
+  const have = new Set(state.mcpServers.map((m) => candidateKey({ kind: m.protocol || 'mcp', url: m.url })));
+
+  const find = async (e) => {
+    e.preventDefault();
+    if (!q.trim()) return;
+    setBusy(true);
+    setMsg('Looking…');
+    try {
+      const r = await discover(discoverQuery(q), { settings: state.settings });
+      setList(r.candidates);
+      const hidden = r.candidates.filter((c) => declined.has(candidateKey(c))).length;
+      setMsg(r.candidates.length ? `Found ${r.candidates.length}${hidden ? ` (${hidden} you chose not to connect are hidden)` : ''}. Nothing is connected until you choose.` : 'No MCP or UTCP endpoints found. Try the provider\'s docs page, or other words.');
+    } catch (err) {
+      setMsg(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const connect = (c, once) => {
+    const server = connectorFrom(c, { once });
+    dispatch({ type: 'mcpServer', server });
+    if (tokens[c.url]) setMcpToken(server.id, tokens[c.url]);
+    setMsg(`Connected ${server.name}${once ? ' for this session' : ''}. Turn on “MCP” in an AI component to use its tools.`);
+  };
+  const refuse = (c) => {
+    dispatch({ type: 'settings', settings: { connectorsDeclined: [...new Set([...(state.settings.connectorsDeclined || []), candidateKey(c)])].slice(-200) } });
+    setMsg(`Not connected: ${c.name}. It will not be offered again (forget the list below to undo).`);
+  };
+  const shown = (list || []).filter((c) => !declined.has(candidateKey(c)));
+
+  return (
+    <section className="discover" data-testid="discover">
+      <h4>Discover</h4>
+      <p className="muted small">Paste a link (a site, an API's docs, an MCP endpoint or a UTCP manual), or words such as “github” or “weather”. The Omni API looks for MCP and UTCP endpoints there, or in the public MCP registry. {webReady(state.settings) ? '' : 'This needs the Omni API (server edition).'}</p>
+      <form className="row" onSubmit={find}>
+        <input className="grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="https://example.com or “weather”" aria-label="Link or words" data-testid="discover-q" />
+        <button className="btn" type="submit" disabled={busy} data-testid="discover-find">{busy ? 'Looking…' : 'Find'}</button>
+      </form>
+      {msg && <p className="statusline small" role="status" data-testid="discover-status">{msg}</p>}
+      <ul className="mcp-list">
+        {shown.map((c) => {
+          const k = candidateKey(c);
+          return (
+            <li key={k} className="candidate" data-testid="discover-item">
+              <div>
+                <span className="pill small">{c.kind.toUpperCase()}</span> <strong>{c.name}</strong> {c.version && <span className="muted small">{c.version}</span>}
+                <div><code className="small">{c.url}</code></div>
+                {c.description && <div className="small">{c.description}</div>}
+                {c.tools?.length > 0 && <div className="muted small">tools: {c.tools.slice(0, 8).join(', ')}{c.toolCount > 8 ? '…' : ''}</div>}
+                <div className="muted small">found via {c.source}{c.auth && c.auth !== 'none' ? ` · needs ${c.auth === 'oauth' ? 'a sign-in (OAuth is not supported yet; a token may work)' : 'a token or key'}` : ''}{c.supported === false ? ' · old SSE transport: not supported' : ''}</div>
+              </div>
+              {have.has(k) ? (
+                <span className="muted small">connected</span>
+              ) : (
+                <div className="row small">
+                  {c.auth && c.auth !== 'none' && <input type="password" autoComplete="off" placeholder="token / key (optional)" value={tokens[c.url] || ''} onChange={(e) => setTokens({ ...tokens, [c.url]: e.target.value })} aria-label={`Token for ${c.name}`} />}
+                  <button className="btn" disabled={c.supported === false} onClick={() => connect(c, false)} data-testid="discover-connect">Connect</button>
+                  <button className="tool" disabled={c.supported === false} onClick={() => connect(c, true)} data-testid="discover-once">Connect once</button>
+                  <button className="tool" onClick={() => refuse(c)} data-testid="discover-no">Don't connect</button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {declined.size > 0 && (
+        <p className="muted small">
+          {declined.size} chosen not to connect. <button className="tool" onClick={() => dispatch({ type: 'settings', settings: { connectorsDeclined: [] } })} data-testid="discover-forget">Forget that list</button>
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -201,11 +297,13 @@ function Components({ executor }) {
           <input className="grow" placeholder="Component name" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} data-testid="comp-name" />
         </div>
         <div className="row small">
-          <select value={edit.provider} onChange={(e) => setEdit({ ...edit, provider: e.target.value })} aria-label="Provider">
-            <option value="">Default provider ({PROVIDERS[ai.provider || 'claude'].label})</option>
-            {Object.entries(PROVIDERS).map(([p, m]) => <option key={p} value={p}>{m.label}</option>)}
-          </select>
-          <input placeholder="model (blank = default)" value={edit.model} onChange={(e) => setEdit({ ...edit, model: e.target.value.trim() })} />
+          <label>
+            Omnistack tier{' '}
+            <select value={PROVIDERS.omnistack.models.includes(edit.model) ? edit.model : ''} onChange={(e) => setEdit({ ...edit, provider: '', model: e.target.value })} aria-label="Omnistack tier">
+              <option value="">default ({ai.models?.omnistack || 'auto'})</option>
+              {PROVIDERS.omnistack.models.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
         </div>
         <div className="comp-brief">
           <label>

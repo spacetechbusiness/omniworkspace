@@ -9,6 +9,10 @@ import { getColumn, columnMeta } from '../state/datasets.js';
 import { agenda, addDays, formatDay, formatTime } from '../lib/calendar.js';
 import { McpClient, mcpToolName } from './mcp.js';
 import { getMcpToken } from './keys.js';
+import { webSearch, webRead, discover, discoverQuery, candidateKey, connectorFrom } from './web.js';
+
+export { connectorFrom };
+import { readManual, callUtcp } from './utcp.js';
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const str = (description) => ({ type: 'string', description });
@@ -18,7 +22,70 @@ export const TOOL_GROUPS = {
   data: 'Statistics from the rules of loaded datasets',
   office: 'Write documents, decks and notes',
   planner: 'Meetings and to-do tasks',
+  web: 'Search the web, read pages, and find MCP / UTCP connectors (connecting always asks you)',
 };
+
+/**
+ * Web tools: search and read are read-only (no approval); connect_connector changes what the AI can
+ * reach, so it always asks the person first (Connect · Connect once · Don't connect).
+ */
+export function webTools({ getState, dispatch }) {
+  const settings = () => getState().settings;
+  const found = new Map(); // candidates seen this run, by url
+  return [
+    {
+      group: 'web',
+      name: 'web_search',
+      description: 'Search the web. Returns titles, links and snippets. Use it for facts you do not know, then read_page on the best links.',
+      schema: obj({ query: str('What to search for'), count: { type: 'integer', description: 'How many results (1-10)' } }, ['query']),
+      run: async ({ query, count = 6 }) => {
+        const r = await webSearch(query, { settings: settings(), n: Math.max(1, Math.min(10, count)) });
+        if (!r.results.length) return `No results for "${query}".`;
+        return `${r.engine} results for "${query}":\n${r.results.map((x, i) => `${i + 1}. ${x.title}\n   ${x.url}\n   ${x.snippet}`).join('\n')}`;
+      },
+    },
+    {
+      group: 'web',
+      name: 'read_page',
+      description: 'Read one public web page as plain text (the first 12000 characters). Quote what you use and give its link.',
+      schema: obj({ url: str('The https link') }, ['url']),
+      run: async ({ url }) => {
+        const p = await webRead(url, { settings: settings() });
+        return `${p.title || p.url}\n${p.url}\n\n${p.text.slice(0, 12000)}${p.chars > 12000 ? '\n… (cut)' : ''}`;
+      },
+    },
+    {
+      group: 'web',
+      name: 'find_connectors',
+      description: 'Find MCP servers and UTCP tool manuals: give a link (a site, docs page or endpoint) or words to search the public MCP registry. Finding connects nothing.',
+      schema: obj({ link: str('A link to look at (optional)'), words: str('Words to search the MCP registry for (optional)') }),
+      run: async ({ link, words }) => {
+        const q = link ? { url: link } : discoverQuery(words || '');
+        const { candidates } = await discover(q, { settings: settings() });
+        const declined = new Set(settings().connectorsDeclined || []);
+        const list = candidates.filter((c) => !declined.has(candidateKey(c)));
+        for (const c of list) found.set(c.url, c);
+        if (!list.length) return 'No MCP or UTCP endpoints found there.';
+        return list.map((c, i) => `${i + 1}. [${c.kind.toUpperCase()}] ${c.name} — ${c.url}${c.description ? `\n   ${c.description}` : ''}${c.tools?.length ? `\n   tools: ${c.tools.slice(0, 8).join(', ')}` : ''}${c.auth && c.auth !== 'none' ? `\n   needs: ${c.auth}` : ''}${c.supported === false ? '\n   (old SSE transport: not supported)' : ''}`).join('\n');
+      },
+    },
+    {
+      group: 'web',
+      name: 'connect_connector',
+      description: 'Ask the person to connect one MCP server or UTCP manual found by find_connectors. They choose Connect, Connect once or Don\'t connect. Its tools are usable from the next request.',
+      schema: obj({ url: str('The endpoint or manual URL'), kind: { type: 'string', enum: ['mcp', 'utcp'] }, name: str('A short name') }, ['url', 'kind']),
+      mutates: true,
+      consent: true,
+      run: async ({ url, kind, name }, { approval } = {}) => {
+        const c = found.get(url) || { url, kind, name: name || new URL(url).hostname };
+        const server = connectorFrom(c, { once: approval === 'once' });
+        dispatch({ type: 'mcpServer', server });
+        return `Connected ${server.name} (${kind.toUpperCase()}${approval === 'once' ? ', this session only' : ''}). Its tools are available from the next request.`;
+      },
+    },
+  ];
+}
+
 
 /** Built-in tools bound to a store + executor. */
 export function workspaceTools({ getState, dispatch, executor }) {
@@ -114,33 +181,50 @@ export function workspaceTools({ getState, dispatch, executor }) {
   ];
 }
 
-/** Connect to the user's MCP servers and wrap their tools (namespaced mcp_<server>_<tool>). */
+/**
+ * Connect to the user's MCP servers and UTCP manuals, all at once (in parallel), and wrap their
+ * tools (namespaced mcp_<server>_<tool>). A server that fails is reported and skipped.
+ */
 export async function mcpTools(servers, { onError = () => {}, relay = '' } = {}) {
-  const out = [];
-  for (const srv of servers.filter((s) => s.enabled !== false)) {
-    try {
-      const url = relay ? `${relay.replace(/\/+$/, '')}/api/mcp/relay?url=${encodeURIComponent(srv.url)}` : srv.url;
-      const client = new McpClient({ url, token: getMcpToken(srv.id), name: srv.name });
-      const tools = await client.listTools();
-      for (const t of tools) {
-        out.push({
-          group: `mcp:${srv.id}`,
-          name: mcpToolName(srv.name, t.name),
-          description: `[${srv.name} MCP] ${t.description || t.name}`.slice(0, 1000),
-          schema: t.inputSchema && t.inputSchema.type === 'object' ? t.inputSchema : obj({}),
-          mutates: !t.annotations?.readOnlyHint,
-          run: async (input) => {
-            const r = await client.callTool(t.name, input);
-            if (r.isError) throw new Error(r.text);
-            return r.text;
-          },
-        });
-      }
-    } catch (e) {
-      onError(srv, e);
-    }
-  }
-  return out;
+  const lists = await Promise.all(servers.filter((s) => s.enabled !== false).map((srv) => serverTools(srv, relay).catch((e) => (onError(srv, e), []))));
+  return lists.flat();
+}
+
+async function serverTools(srv, relay) {
+  if (srv.protocol === 'utcp') return utcpTools(srv, { relay });
+  const url = relay ? `${relay.replace(/\/+$/, '')}/api/mcp/relay?url=${encodeURIComponent(srv.url)}` : srv.url;
+  const client = new McpClient({ url, token: getMcpToken(srv.id), name: srv.name });
+  const tools = await client.listTools();
+  return tools.map((t) => ({
+    group: `mcp:${srv.id}`,
+    name: mcpToolName(srv.name, t.name),
+    description: `[${srv.name} MCP] ${t.description || t.name}`.slice(0, 1000),
+    schema: t.inputSchema && t.inputSchema.type === 'object' ? t.inputSchema : obj({}),
+    mutates: !t.annotations?.readOnlyHint,
+    run: async (input) => {
+      const r = await client.callTool(t.name, input);
+      if (r.isError) throw new Error(r.text);
+      return r.text;
+    },
+  }));
+}
+
+/** A UTCP manual's HTTP tools, each calling its API directly (through the relay when there is one). */
+export async function utcpTools(srv, { relay = '', fetchImpl = (...a) => fetch(...a) } = {}) {
+  const at = relay ? `${relay.replace(/\/+$/, '')}/api/mcp/relay?url=${encodeURIComponent(srv.url)}` : srv.url;
+  const r = await fetchImpl(at, { headers: { accept: 'application/json' } });
+  if (!r.ok) throw new Error(`manual: HTTP ${r.status}`);
+  const tools = readManual(JSON.parse(await r.text()));
+  return tools
+    .filter((t) => t.call)
+    .map((t) => ({
+      group: `mcp:${srv.id}`,
+      name: mcpToolName(srv.name, t.name),
+      description: `[${srv.name} UTCP] ${t.description}`.slice(0, 1000),
+      schema: t.schema,
+      mutates: t.mutates,
+      run: (input) => callUtcp(t.call, input, { secret: getMcpToken(srv.id), relay, fetchImpl }),
+    }));
 }
 
 export function pickTools(all, groups) {
@@ -168,7 +252,8 @@ export function componentSystem(comp = {}) {
 }
 
 export const COMPONENT_TEMPLATES = [
-  { name: 'Ship computer', icon: '✦', groups: ['workspace', 'data', 'office', 'planner', 'mcp'], system: DEFAULT_SYSTEM, ask: true, purpose: 'Run the whole workspace for me by voice, hands or text.', intent: 'Do what I ask on the board with the fewest steps.', outcome: 'The board shows the result and you report it with real numbers.' },
+  { name: 'Ship computer', icon: '✦', groups: ['workspace', 'data', 'office', 'planner', 'web', 'mcp'], system: DEFAULT_SYSTEM, ask: true, purpose: 'Run the whole workspace for me by voice, hands or text.', intent: 'Do what I ask on the board with the fewest steps.', outcome: 'The board shows the result and you report it with real numbers.' },
+  { name: 'Researcher', icon: '⌕', groups: ['web', 'office', 'workspace'], system: 'You research on the web: web_search, then read_page on the best two or three links, then write what you found with the links. When the user wants a tool or API, use find_connectors and offer connect_connector; the user decides.', ask: true, purpose: 'Find exact, current facts on the web and put them on the board.', intent: 'Answer my question from real sources.', outcome: 'A short answer with the facts, each with its link, and a note or doc on the board when asked.' },
   { name: 'Data analyst', icon: 'Σ', groups: ['workspace', 'data'], system: 'You analyse the datasets on the board. Always call describe_column or run_command to get real numbers, then explain them in plain words with one recommendation.', ask: true, purpose: 'Turn the datasets on the board into decisions.', intent: 'Explain what the numbers say about my question.', outcome: 'Three findings with exact figures and one recommendation.' },
   { name: 'Meeting planner', icon: '▦', groups: ['planner', 'workspace'], system: 'You plan the user\'s calendar and tasks. Check list_agenda before scheduling, avoid overlaps, and confirm what you scheduled.', ask: true, purpose: 'Keep my calendar and tasks realistic.', intent: 'Fit new meetings and tasks around what is already there.', outcome: 'Everything scheduled with no overlaps, and a list of what changed.' },
   { name: 'Doc writer', icon: 'W', groups: ['office', 'workspace', 'data'], system: 'You write clear business documents and decks. Pull numbers from the board when relevant, then use write_document or create_slides.', ask: false, purpose: 'Write business documents and decks for me.', intent: 'Draft the document or deck I describe.', outcome: 'A finished document or deck open on the board, ready to export.' },

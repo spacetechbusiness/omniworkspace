@@ -1,5 +1,5 @@
 /**
- * Agentic loop over any provider adapter. The model sees the workspace through tools (built-in
+ * Agentic loop over the Omnistack adapter (providers.js). The model sees the workspace through tools (built-in
  * and MCP); tools that change things can require the user's approval first. The loop is bounded
  * (maxSteps) and every step is reported through onEvent for the chat transcript.
  */
@@ -7,14 +7,17 @@ import { createAdapter } from './providers.js';
 
 /**
  * @param {object} o
- * @param {string} o.provider  'claude' | 'openai' | 'grok' | 'gemini'
+ * @param {string} [o.provider]  'omnistack' (the only one)
+ * @param {object} [o.settings]  app settings (the API base Omnistack goes through)
+ * @param {string} [o.model]     an Omnistack tier: auto | light | medium | high | best
  * @param {Array<{name, description, schema, mutates?, run(input): Promise<string>}>} o.tools
- * @param {(call) => Promise<boolean>} [o.approve] asked before a mutating tool runs
+ * @param {(call, tool) => Promise<boolean|'once'>} [o.approve] asked before a mutating tool runs (and
+ *   always before a consent tool: connecting a server); 'once' = allowed for this session only
  * @param {(ev) => void} [o.onEvent] {type: 'text'|'call'|'result'|'denied'|'refusal'|'done'|'error'}
  */
-export async function runAgent({ provider, key, model, system, prompt, tools = [], approve, onEvent = () => {}, maxSteps = 8, adapter, relay, effort, signal }) {
+export async function runAgent({ provider = 'omnistack', model, system, prompt, tools = [], approve, onEvent = () => {}, maxSteps = 8, adapter, settings, signal }) {
   const byName = new Map(tools.map((t) => [t.name, t]));
-  const a = adapter || createAdapter(provider, { key, model, system, tools, relay, effort });
+  const a = adapter || createAdapter(provider, { model, system, tools, settings });
   a.user(prompt);
   let final = '';
   for (let step = 0; step < maxSteps; step++) {
@@ -36,38 +39,38 @@ export async function runAgent({ provider, key, model, system, prompt, tools = [
       onEvent({ type: 'done', stop: r.stop, steps: step + 1 });
       return { text: final, stop: r.stop, adapter: a };
     }
-    const results = [];
-    for (const call of r.calls) {
+    // read-only calls of one step run at the same time (faster); anything that changes the board,
+    // or needs the person's consent, runs one at a time in the order the model asked
+    const one = async (call) => {
       const tool = byName.get(call.name);
       onEvent({ type: 'call', call });
-      if (!tool) {
-        results.push({ ...call, output: `Unknown tool ${call.name}`, isError: true });
-        continue;
-      }
-      if (call.input?.__invalid !== undefined) {
-        results.push({ ...call, output: 'Arguments were not valid JSON; call again with a JSON object.', isError: true });
-        continue;
-      }
+      if (!tool) return { ...call, output: `Unknown tool ${call.name}`, isError: true };
+      if (call.input?.__invalid !== undefined) return { ...call, output: 'Arguments were not valid JSON; call again with a JSON object.', isError: true };
       const problem = validate(tool.schema, call.input);
-      if (problem) {
-        results.push({ ...call, output: `Invalid arguments: ${problem}`, isError: true });
-        continue;
-      }
-      if (tool.mutates && approve && !(await approve(call, tool))) {
-        onEvent({ type: 'denied', call });
-        results.push({ ...call, output: 'The user declined this action. Ask before trying something else.', isError: true });
-        continue;
+      if (problem) return { ...call, output: `Invalid arguments: ${problem}`, isError: true };
+      let approval = true;
+      // consent tools (connecting a new server) always ask, even when the component does not
+      if ((tool.mutates && approve) || tool.consent) {
+        approval = approve ? await approve(call, tool) : false;
+        if (!approval) {
+          onEvent({ type: 'denied', call });
+          return { ...call, output: tool.consent ? "The user chose Don't connect. Do not ask again for this one." : 'The user declined this action. Ask before trying something else.', isError: true };
+        }
       }
       try {
-        const out = await tool.run(call.input || {});
+        const out = await tool.run(call.input || {}, { approval });
         const text = typeof out === 'string' ? out : JSON.stringify(out);
-        results.push({ ...call, output: text.length > 20000 ? `${text.slice(0, 20000)}… [truncated ${text.length - 20000} chars]` : text });
         onEvent({ type: 'result', call, output: text });
+        return { ...call, output: text.length > 20000 ? `${text.slice(0, 20000)}… [truncated ${text.length - 20000} chars]` : text };
       } catch (e) {
-        results.push({ ...call, output: `Error: ${e.message}`, isError: true });
         onEvent({ type: 'result', call, output: `Error: ${e.message}`, isError: true });
+        return { ...call, output: `Error: ${e.message}`, isError: true };
       }
-    }
+    };
+    const results = new Array(r.calls.length);
+    const quick = r.calls.map((c, i) => [c, i]).filter(([c]) => !byName.get(c.name)?.mutates && !byName.get(c.name)?.consent);
+    await Promise.all(quick.map(async ([c, i]) => (results[i] = await one(c))));
+    for (const [c, i] of r.calls.map((x, j) => [x, j])) if (!results[i]) results[i] = await one(c);
     a.results(results);
   }
   onEvent({ type: 'done', stop: 'max_steps', steps: maxSteps });

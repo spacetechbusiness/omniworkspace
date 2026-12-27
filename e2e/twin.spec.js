@@ -41,11 +41,12 @@ test('auto mode: the twin completes tasks on its own while you are away', async 
   await say(page, 'add task think about the hiring plan');
   await say(page, 'give all tasks to my twin');
   await page.evaluate(() => window.__omni.presence('away'));
-  await expect.poll(async () => (await state(page)).twin.jobs.map((j) => j.status).sort().join(), { timeout: 15_000 }).toBe('done,manual');
+  await expect.poll(async () => (await state(page)).twin.jobs.map((j) => j.status).sort().join(), { timeout: 15_000 }).toBe('done,done');
   const s = await state(page);
   expect(s.windows.some((w) => w.kind === 'sticky')).toBe(true);
   expect(s.tasks.find((t) => t.title === 'new sticky note').done).toBe(true);
-  expect(s.tasks.find((t) => t.title === 'think about the hiring plan').done).toBe(false); // no AI key: left for the person
+  // a task with no command behind it goes to Omnistack (the e2e mock), so the twin finishes it too
+  expect(s.tasks.find((t) => t.title === 'think about the hiring plan').done).toBe(true);
 });
 
 test('approve all by voice', async ({ page }) => {

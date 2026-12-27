@@ -163,3 +163,17 @@ Numbered in the order they happened. "Test bug" means the code was right and the
       - AR studio and the apps-menu test timed out after 3 minutes as the first two tests, while the dev server was starting; they passed in about 10 s on rerun.
       - Rerun of all 6 on web, phone, iPhone and iPad: 12/12.
     - e2e run 2 (final code): **256 passed, 2 failed**, 4 skipped. The shared-link test on Android phone hit the focus ping-pong above (fixed); the microphone snap test missed its first snap under load. Rerun of `share.spec.js` + `snap.spec.js` twice on 4 devices: **40/40**.
+55. Omnistack only, voice mode, Sign talk, agents and connectors, Live view and glasses mode, devices spec, docs website (2026-12-27).
+    - **e2e now runs against a mock Omnistack**: `playwright.config.js` starts `apps/api/src/omnistack/mock.js` on port 8790 (key `omni_e2e_test`) and gives the API `OMNISTACK_URL` / `OMNISTACK_KEY`; `WEB_ENABLED=false` keeps web search off the internet. New `e2e/omnistack.spec.js`: voice to action through Omnistack, Voice mode (text and a picture), Sign talk (message, then ✊ + 👍 deletes the target), glasses mode (`?hud=1`, voice on/off, ✕), Live view with Chromium's fake camera (skipped on WebKit).
+    - Unit: **203/203** (multiomni 37, hands-voice 57, office-writers 8, api 30, web 71).
+    - e2e (full, `npm run test:e2e`): **268 passed, 8 failed**, 6 skipped. Two tests, on all 4 devices:
+      - Twin auto mode expected "think about the hiring plan" to be left for the person ("no AI key"). With Omnistack now on the server, the twin finishes it. That is the intended behaviour; test updated to `done,done`.
+      - "Not sure what you meant": the new lexicon phrases (voice mode, sign talk, live view) retrained NAHM, and `maybe stick that somewhere` became a sure sticky (61 %). Test fix: `maybe a sticky thing` (two sticky readings, 53 % and 44 %, under the 55 % bar).
+      - Rerun of both on 4 devices: **8/8**.
+    - **Bugs found by the new tests and screenshots, fixed:**
+      - Sign talk had no target right after opening (it only remembered windows focused after it was mounted). It now falls back to the top-most other window.
+      - Glasses mode: the HUD bar covered the top bar and the stack view's filter chips. The bar now has its own band and the app sits below it.
+      - AI chat showed an empty "plan:" line when the planner returned no tasks. A plan is now shown only when it splits the work.
+      - Safari records `audio/mp4`; Omnistack speech now names the file `speech.m4a` (was always `.webm`).
+    - `e2e/omnistack.spec.js` after the fixes, 4 devices: 16 passed, 2 skipped; one run had the voice-to-action test time out while closing the browser under load, and it passed 4/4 when repeated (`--repeat-each=2`, web and phone).
+    - Screenshots: `npm run docs:shots` (`e2e/zz-screenshots.spec.js`, projects `shots-web` 1440 × 900 and `shots-phone` Pixel 7): 18 passed, 28 pictures in `docs/screenshots/`.

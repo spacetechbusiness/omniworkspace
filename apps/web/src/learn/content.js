@@ -89,9 +89,57 @@ export const LESSONS = [
     id: 'ai',
     title: 'AI pack',
     pack: 'ai',
-    what: 'An AI chat and agent with your own Claude, OpenAI, Grok or Gemini key (kept in this browser only), AI Studio for components and MCP servers, and Kaggle notebooks and competitions.',
-    say: ['add ai pack', 'ask ai summarise this week', 'computer, plan my tomorrow', 'open kaggle'],
+    what: 'An AI chat and agent powered by Omnistack, your own multimodal model on Kaggle (its URL and key stay in this browser), Voice mode that answers with text, pictures, speech and video, AI Studio for the Omnistack connection, components and MCP servers, and Kaggle notebooks and competitions.',
+    say: ['add ai pack', 'ask ai summarise this week', 'computer, plan my tomorrow', 'voice mode', 'open kaggle'],
     hands: [],
+  },
+  {
+    id: 'omnistack',
+    title: 'Omnistack and Voice mode',
+    pack: 'ai',
+    what: 'Omnistack is your own multimodal model, running in a Kaggle notebook. The app reaches it through its own Omni API (browser → Omni API → Omnistack tunnel → Kaggle GPU), so the browser never calls Kaggle. It powers AI chat, Voice mode (talk; it answers with text, speech, pictures and video) and voice to action (a sentence the rules cannot read is turned into app commands; anything that removes or rejects still needs you to say it). The full guide is docs/omnistack.md.',
+    steps: [
+      'On Kaggle, run notebook omnistack-1-multimodal once (it builds the server and publishes the model).',
+      'Run notebook omnistack-2-rest-api: it starts the server and prints a public tunnel URL (https://…) and an omni_… API key.',
+      'Here, open AI Studio → Omnistack, paste the URL and the key, press Save, then Test: it should say connected and list the tiers.',
+      'Pick a tier: auto, light and medium run on CPU (text, speech); high and best need the GPU (pictures, video, bigger models).',
+      'Say “voice mode” and talk. Say “draw …” for a picture, “make a video of …” for a video, “stop voice mode” to end.',
+      'For voice to action, turn it on (clap, or “voice to action on”) and say things like “remind me to call the plumber”.',
+      'The URL and key stay in this browser only: never in a share link, an export or the cloud. A server owner can set OMNISTACK_URL and OMNISTACK_KEY instead.',
+    ],
+    say: ['voice mode', 'talk to omnistack', 'open ai studio', 'ask omnistack what can you make', 'stop voice mode'],
+    hands: [],
+  },
+  {
+    id: 'glasses',
+    title: 'Glasses, phones and Live view',
+    pack: 'ai',
+    what: 'The same app runs in a laptop browser, on Android and iPhone / iPad (browser or app), and on smart glasses that run web apps (Meta Ray-Ban Display, glasses and headsets with a browser such as Android XR). Glasses mode is a small, high-contrast, voice-first screen; Live view sends what the camera sees to Omnistack: “what am I looking at”, “read this”, “translate this”, or Live, which looks again only when the view changes. Where the browser has no speech recognizer, Omnistack writes out what you say. Glasses with no display (Ray-Ban Meta) work as the microphone and speaker of your phone. The full guide is docs/devices-and-glasses.md.',
+    steps: [
+      'On glasses that run web apps, add this app by its address with ?hud=1 at the end (in the Meta AI app: Developer mode → add web app by URL).',
+      'Or say “glasses mode” on any device; “exit glasses mode” goes back.',
+      'Connect Omnistack (AI Studio → Omnistack): it answers, sees through the camera and, if the browser cannot, writes out your speech.',
+      'Say “what am I looking at”, “read this” or “translate this”; or open Live view and press ● Live.',
+      'Audio-only glasses: pair them with your phone, open the app there; the glasses are the microphone and speaker.',
+    ],
+    say: ['glasses mode', 'what am I looking at', 'read this', 'translate this', 'live view', 'exit glasses mode'],
+    hands: [],
+  },
+  {
+    id: 'signtalk',
+    title: 'Sign talk: talk and work with your hands',
+    pack: 'ai',
+    what: 'Communicate with no voice and no keyboard. In message mode each held sign is a word (✋ hello, 👍 yes, 👎 no, ✊ wait, ✌ thank you, 🖖 help, 🤘 great, ☝︎ sorry, 🤙 call me); swipe up and the words become one message (Omnistack writes the sentence when it is connected, else the rules join the words), which is read aloud and can go on a sticky or be run as a command. Clap for action mode: the same signs create (✌), update (🖖), read (🤘), remove (☝︎ folds away), delete (✊, then 👍 to confirm or 👎 to cancel) on the focused window. The full guide is docs/sign-talk.md.',
+    steps: [
+      'Turn the camera on (the 📷 switch) and say or type “sign talk”.',
+      'Hold a sign still for about half a second: its word appears in the draft. Swipe left to take a word back, down to clear.',
+      'Swipe up to send: the message appears, read aloud. 📌 puts it on a sticky; ▶ runs it as a command.',
+      'Clap (two open hands together) for action mode. Swipe left / right to pick the target window.',
+      '✌ creates, 🖖 writes the draft into a note or sticky (or edits by voice), 🤘 reads it out, ☝︎ folds it away, ✊ deletes after 👍.',
+      'While Sign talk is on, signs do not do their usual shortcuts; press “● Signs here” to give them back.',
+    ],
+    say: ['sign talk', 'open sign talk', 'learn about sign talk'],
+    hands: ['Hold a sign still about half a second', 'Swipe up = send · left = back · down = clear', 'Clap = message ↔ action mode', '✊ then 👍 = delete · 👎 = cancel'],
   },
   {
     id: 'ar',
@@ -154,6 +202,7 @@ export const GESTURE_GUIDE = [
   ['Clap two open hands', 'Voice to action on / off'],
   ['Snap your fingers', 'Open or fold the apps menu'],
   ['Hover the orb', 'Unfold the apps'],
+  ['Hold ✊ fist / ✋ open hand', 'Only in Sign talk: “wait” / “hello” (messages), delete / stop (actions)'],
 ];
 
 const INDEX = new Map();
@@ -162,6 +211,9 @@ const ALIAS = { meeting: 'calendar', meetings: 'calendar', schedule: 'calendar',
 
 /** "calendar", "the meetings feature", "gestures" -> lesson id (or null). O(words). */
 export function lessonFor(topic) {
+  if (/\b(?:glasses|hud|live view|camera view|meta glasses|smart glasses)\b/i.test(String(topic || ''))) return 'glasses';
+  if (/\b(?:sign talk|sign language|signing|hand talk|non ?verbal)\b/i.test(String(topic || ''))) return 'signtalk';
+  if (/\b(?:omnistack|voice mode|voice chat|kaggle model|tunnel)\b/i.test(String(topic || ''))) return 'omnistack';
   const words = String(topic || '').toLowerCase().split(/[^a-z]+/).filter(Boolean);
   for (const w of words) if (ALIAS[w]) return ALIAS[w];
   for (const w of words) if (INDEX.has(w)) return INDEX.get(w);

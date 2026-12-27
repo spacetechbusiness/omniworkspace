@@ -22,6 +22,9 @@ const SIZES = {
   lattice: [340, 300],
   ai: [520, 620],
   aistudio: [720, 600],
+  voicemode: [520, 640],
+  signtalk: [520, 640],
+  liveview: [560, 640],
   twin: [640, 620],
   ar3d: [720, 600],
   templates: [820, 600],
@@ -31,7 +34,7 @@ const SIZES = {
   assistant: [480, 560],
   vlattice: [860, 620],
 };
-const TITLES = { sheet: 'Sheets', chart: 'Chart', analysis: 'Analysis', doc: 'Docs', slides: 'Slides', calendar: 'Calendar', tasks: 'Tasks', whiteboard: 'Whiteboard', sticky: 'Sticky note', note: 'Notepad', import: 'Import data', assistant: 'Assistant', lattice: 'Lattice box', ai: 'AI', aistudio: 'AI Studio', twin: 'Digital twin', ar3d: 'AR studio', templates: 'Templates', kaggle: 'Kaggle', vlattice: 'Virtual lattice' };
+const TITLES = { sheet: 'Sheets', chart: 'Chart', analysis: 'Analysis', doc: 'Docs', slides: 'Slides', calendar: 'Calendar', tasks: 'Tasks', whiteboard: 'Whiteboard', sticky: 'Sticky note', note: 'Notepad', import: 'Import data', assistant: 'Assistant', lattice: 'Lattice box', ai: 'AI', aistudio: 'AI Studio', voicemode: 'Voice mode', signtalk: 'Sign talk', liveview: 'Live view', twin: 'Digital twin', ar3d: 'AR studio', templates: 'Templates', kaggle: 'Kaggle', vlattice: 'Virtual lattice' };
 export { APP_META };
 
 let wid = 0;
@@ -43,7 +46,7 @@ export const initialState = {
   focusId: null,
   nextZ: 1,
   datasets: {},
-  settings: { theme: 'universe', hands: false, voice: false, snap: false, apiUrl: '', handMode: 'select', handSens: 'medium', layout: 'board', stackCat: 'all', launched: false, dock: false, dockSide: 'left', dockGroups: {}, packs: {}, voiceAction: false, ai: { provider: 'claude', models: { claude: 'claude-opus-5-5' }, effort: 'medium', relay: false } },
+  settings: { theme: 'universe', hands: false, voice: false, snap: false, apiUrl: '', handMode: 'select', handSens: 'medium', layout: 'board', stackCat: 'all', launched: false, dock: false, dockSide: 'left', dockGroups: {}, packs: {}, voiceAction: false, ai: { provider: 'omnistack', models: { omnistack: 'auto' }, effort: 'medium', relay: false } },
   aiComponents: [],
   mcpServers: [],
   meetings: [],
@@ -314,7 +317,7 @@ export function restoreSaved(saved) {
     st.packs = Object.fromEntries(Object.entries(st.packs && typeof st.packs === 'object' ? st.packs : {}).filter(([k, v]) => OPTIONAL_PACKS.includes(k) && v === true));
     Object.assign(st.packs, packsFor(saved.windows || []));
     st.voiceAction = st.voiceAction === true;
-    st.ai = { ...initialState.settings.ai, ...(saved.settings?.ai || {}) };
+    st.ai = { ...initialState.settings.ai, ...(saved.settings?.ai || {}), provider: 'omnistack' }; // Omnistack is the only AI now
     return { windows: saved.windows || [], camera: saved.camera || initialState.camera, settings: st, datasets, meetings: [...(saved.meetings || [])].sort((p, q) => p.start - q.start), tasks: saved.tasks || [], twin: { ...initialState.twin, ...(saved.twin || {}), jobs: (saved.twin?.jobs || []).map((j) => (j.status === 'working' ? { ...j, status: 'queued' } : j)) }, aiComponents: saved.aiComponents || [], mcpServers: saved.mcpServers || [], cloud: saved.cloud || null, nextZ: (saved.windows || []).reduce((z, w) => Math.max(z, w.z + 1), 1) };
   }
 }
@@ -331,7 +334,7 @@ export function workspaceDoc(s) {
     camera: s.camera,
     settings: { theme: s.settings.theme, apiUrl: s.settings.apiUrl },
     aiComponents: s.aiComponents,
-    mcpServers: s.mcpServers.map(({ id, name, url, enabled }) => ({ id, name, url, enabled })),
+    mcpServers: s.mcpServers.filter((m) => !m.once).map(({ id, name, url, enabled, protocol }) => ({ id, name, url, enabled, ...(protocol ? { protocol } : {}) })),
     meetings: s.meetings,
     tasks: s.tasks,
     twin: s.twin,

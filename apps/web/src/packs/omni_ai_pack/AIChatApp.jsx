@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
-import { runAgent } from '../../ai/agent.js';
-import { workspaceTools, mcpTools, pickTools, COMPONENT_TEMPLATES, componentSystem } from '../../ai/tools.js';
-import { getKey } from '../../ai/keys.js';
+import { parseCommand } from '@omni/hands-voice';
+import { runTeam } from '../../ai/team.js';
+import { workspaceTools, webTools, mcpTools, pickTools, COMPONENT_TEMPLATES, componentSystem } from '../../ai/tools.js';
+import { candidateKey } from '../../ai/web.js';
 import { PROVIDERS } from '../../ai/providers.js';
 import { apiBase } from '../../lib/api.js';
 import { FEATURES } from '../../features.js';
@@ -11,15 +12,14 @@ const DEFAULT_COMPONENT = { id: null, ...COMPONENT_TEMPLATES[0] };
 
 /**
  * An AI component in a window: chat with an agent that can operate the workspace (and the user's
- * MCP servers) through tools. Uses the user's own key; mutating actions ask first when the
- * component says so.
+ * MCP servers) through tools. The model is Omnistack (the owner's, on Kaggle) through the Omni API;
+ * mutating actions ask first when the component says so.
  */
 export function AIChatApp({ win, executor }) {
   const { state, dispatch } = useStore();
   const comp = state.aiComponents.find((c) => c.id === win.props.componentId) || DEFAULT_COMPONENT;
   const ai = state.settings.ai || {};
-  const provider = comp.provider || ai.provider || 'claude';
-  const model = comp.model || ai.models?.[provider] || PROVIDERS[provider].model;
+  const model = PROVIDERS.omnistack.models.includes(comp.model) ? comp.model : ai.models?.omnistack || PROVIDERS.omnistack.model;
   const [input, setInput] = useState('');
   const [log, setLog] = useState(win.props.log || []);
   const [busy, setBusy] = useState(false);
@@ -37,40 +37,47 @@ export function AIChatApp({ win, executor }) {
 
   const ask = async (prompt) => {
     if (!prompt.trim() || busy) return;
-    const key = getKey(provider);
     push({ role: 'user', text: prompt });
-    if (!key) {
-      push({ role: 'error', text: `No ${PROVIDERS[provider].label} key yet. Open AI Studio → Keys and paste your own key (it stays in this browser).` });
-      return;
-    }
     setBusy(true);
     const ctrl = new AbortController();
     stop.current = ctrl;
     try {
       const relay = FEATURES.relay && ai.relay ? apiBase(stateRef.current.settings) : '';
-      const builtin = workspaceTools({ getState: () => stateRef.current, dispatch, executor });
+      const getState = () => stateRef.current;
+      const builtin = [...workspaceTools({ getState, dispatch, executor }), ...webTools({ getState, dispatch })];
       const mcp = FEATURES.mcp && comp.groups?.includes('mcp') ? await mcpTools(stateRef.current.mcpServers, { relay, onError: (srv, e) => push({ role: 'error', text: `MCP ${srv.name}: ${e.message}` }) }) : [];
       const tools = pickTools([...builtin, ...mcp], comp.groups || ['workspace']);
-      const r = await runAgent({
-        provider,
-        key,
+      const ask = (call, tool) => new Promise((resolve) => setPending({ call, tool, resolve }));
+      const r = await runTeam({
+        request: prompt,
         model,
-        relay,
-        effort: comp.effort || ai.effort || 'medium',
+        settings: stateRef.current.settings,
         system: componentSystem(comp),
-        prompt,
         tools,
         signal: ctrl.signal,
-        approve: comp.ask === false ? null : (call) => new Promise((resolve) => setPending({ call, resolve })),
+        // the rules first: a plain command runs at once, with no model call
+        fast: win.props.team === false ? null : async (text) => {
+          // only a short, single command: anything longer is for the agents
+          if (text.split(/\s+/).length > 8 || /\b(and|then|also)\b/i.test(text)) return null;
+          const i = parseCommand(text, { columns: [] });
+          if (!i || ['none', 'dictate', 'ask', 'clarify', 'help'].includes(i.intent) || (i.confidence ?? 1) < 0.9) return null;
+          const out = await executor.run({ ...i, source: 'typed' });
+          return `Done by the rules (no model needed): ${String(out ?? i.intent)}`;
+        },
+        // connecting a server always asks; other changes ask when the component says so
+        approve: (call, tool) => (tool?.consent || comp.ask !== false ? ask(call, tool) : Promise.resolve(true)),
         onEvent: (e) => {
-          if (e.type === 'text') push({ role: 'ai', text: e.text, model: e.model });
-          else if (e.type === 'call') push({ role: 'tool', text: `${e.call.name}(${JSON.stringify(e.call.input)})` });
-          else if (e.type === 'result') push({ role: 'result', text: e.output.length > 400 ? `${e.output.slice(0, 400)}…` : e.output, error: e.isError });
-          else if (e.type === 'denied') push({ role: 'result', text: 'declined', error: true });
+          const who = e.agent && e.agent !== 'agent' ? `[${e.agent}] ` : '';
+          if (e.type === 'text') push({ role: 'ai', text: `${who}${e.text}`, model: e.model });
+          else if (e.type === 'plan') push({ role: 'tool', text: `plan: ${e.tasks.map((t, i) => `${i + 1}. ${t.role}: ${t.text}`).join('  ')}` });
+          else if (e.type === 'note') push({ role: 'result', text: `${who}${e.text}` });
+          else if (e.type === 'call') push({ role: 'tool', text: `${who}${e.call.name}(${JSON.stringify(e.call.input)})` });
+          else if (e.type === 'result') push({ role: 'result', text: `${who}${e.output.length > 400 ? `${e.output.slice(0, 400)}…` : e.output}`, error: e.isError });
+          else if (e.type === 'denied') push({ role: 'result', text: `${who}declined`, error: true });
           else if (e.type === 'refusal') push({ role: 'error', text: `The model declined (${e.category}).` });
         },
       });
-      if (r.stop === 'max_steps') push({ role: 'error', text: 'Stopped after 8 steps; ask again to continue.' });
+      if (r.via === 'team') push({ role: 'result', text: `Agent team: ${r.tasks.length} tasks in ${(r.ms / 1000).toFixed(1)} s` });
     } catch (e) {
       push({ role: 'error', text: e.message });
     } finally {
@@ -103,7 +110,10 @@ export function AIChatApp({ win, executor }) {
           <option value="">Ship computer</option>
           {state.aiComponents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <span className="pill">{PROVIDERS[provider].label.split(' ')[0]} · {model || 'pick a model'}</span>
+        <span className="pill" data-testid="ai-engine">Omnistack · {model}</span>
+        <label className="small" title="Rules first, then a team of agents: research in parallel, then the board work">
+          <input type="checkbox" checked={win.props.team !== false} onChange={(e) => dispatch({ type: 'props', id: win.id, props: { team: e.target.checked } })} data-testid="ai-team" /> Team
+        </label>
         <span className="spacer" />
         <button className="tool" onClick={() => setLog([])}>Clear</button>
         <button className="tool" onClick={() => executor.run({ intent: 'open', kind: 'aistudio' })}>Studio</button>
@@ -113,7 +123,19 @@ export function AIChatApp({ win, executor }) {
         {log.map((m, i) => (
           <li key={i} className={`msg ${m.role}${m.error ? ' err' : ''}`}>{m.text}</li>
         ))}
-        {pending && (
+        {pending && pending.tool?.consent && (
+          <li className="msg approve consent" data-testid="ai-consent">
+            <div>
+              Connect <b>{pending.call.input.name || pending.call.input.url}</b> ({String(pending.call.input.kind).toUpperCase()})?
+              <div className="small"><code>{pending.call.input.url}</code></div>
+              <div className="muted small">Its tools become usable by AI components that include MCP; each tool that changes something still asks first. Its token, if any, stays in this browser.</div>
+            </div>
+            <button className="btn" onClick={() => { pending.resolve(true); setPending(null); }} data-testid="consent-connect">Connect</button>
+            <button className="tool" onClick={() => { pending.resolve('once'); setPending(null); }} data-testid="consent-once">Connect once</button>
+            <button className="tool" onClick={() => { const k = candidateKey(pending.call.input); const d = stateRef.current.settings.connectorsDeclined || []; dispatch({ type: 'settings', settings: { connectorsDeclined: [...new Set([...d, k])].slice(-200) } }); pending.resolve(false); setPending(null); }} data-testid="consent-no">Don't connect</button>
+          </li>
+        )}
+        {pending && !pending.tool?.consent && (
           <li className="msg approve" data-testid="ai-approve">
             Allow <code>{pending.call.name}</code> {JSON.stringify(pending.call.input)}?
             <button className="btn" onClick={() => { pending.resolve(true); setPending(null); }}>Allow</button>

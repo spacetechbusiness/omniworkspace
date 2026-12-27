@@ -6,6 +6,9 @@ import { FullscreenView } from './board/Window.jsx';
 import { StackView } from './board/StackView.jsx';
 import { Launch } from './shell/Launch.jsx';
 import { Starfield } from './shell/Starfield.jsx';
+import { setTranscriber } from './input/speech.js';
+import { ask as askOmnistack, omnistackReady } from './ai/omnistack.js';
+import { HudBar } from './shell/HudBar.jsx';
 import { TopBar } from './shell/TopBar.jsx';
 import { Orb } from './shell/Orb.jsx';
 import { HandRail } from './shell/HandRail.jsx';
@@ -37,7 +40,7 @@ export function App() {
   const executor = useMemo(() => createExecutor(() => ref.current, dispatch), [dispatch]);
   const [palette, setPalette] = useState(false);
   const fileRef = useRef(null);
-  const { theme, launched, hands, snap } = state.settings;
+  const { theme, launched, hands, snap, hud } = state.settings;
 
   // NAHM: train the intent model when the browser is idle after launch (no pause on the first unusual sentence)
   useEffect(() => {
@@ -47,9 +50,37 @@ export function App() {
   // theme + edition + device classes on <html>
   useEffect(() => {
     const el = document.documentElement;
-    el.className = `theme-${theme} edition-${EDITION}${matchMedia('(pointer: coarse)').matches ? ' touch' : ''}${el.classList.contains('busy') ? ' busy' : ''}`;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#eef2f8' : '#05070f');
-  }, [theme]);
+    el.className = `theme-${theme} edition-${EDITION}${matchMedia('(pointer: coarse)').matches ? ' touch' : ''}${hud ? ' hud' : ''}${el.classList.contains('busy') ? ' busy' : ''}`;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', hud ? '#000000' : theme === 'light' ? '#eef2f8' : '#05070f');
+  }, [theme, hud]);
+
+  // ?hud=1 or ?glasses=1: opened as a smart-glasses web app (Meta Ray-Ban Display, Android XR and
+  // other glasses browsers): glasses mode, straight to the board (no launch screen)
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('hud') === '1' || q.get('glasses') === '1') dispatch({ type: 'settings', settings: { hud: true, launched: true, hudPrevLayout: ref.current.settings.layout || 'board', layout: 'stack' } });
+  }, [dispatch]);
+
+  // voice on devices with no speech recognizer (glasses browsers, Firefox): Omnistack writes out what
+  // the microphone heard, when it is connected
+  const aiReady = FEATURES.ai && packOn(state.settings, 'ai') && omnistackReady(state.settings);
+  useEffect(() => {
+    setTranscriber(
+      aiReady
+        ? (blob) => askOmnistack({ text: 'Transcribe this speech exactly. Reply with the words only.', outputs: ['text'], files: [new File([blob], `speech.${/mp4|aac/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : 'webm'}`, { type: blob.type || 'audio/webm' })], tier: 'auto', settings: ref.current.settings, extra: { max_tokens: 200 } }).then((r) => r.text)
+        : null,
+    );
+  }, [aiReady]);
+  useEffect(() => {
+    let told = false;
+    const on = () => {
+      if (told) return;
+      told = true;
+      dispatch({ type: 'toast', kind: 'info', text: 'This browser has no speech recognizer. Connect Omnistack (AI Studio → Omnistack) and it will write out what you say.' });
+    };
+    window.addEventListener('omni:voice-unavailable', on);
+    return () => window.removeEventListener('omni:voice-unavailable', on);
+  }, [dispatch]);
 
   // keyboard: Ctrl/⌘+K palette, Esc leaves full screen, Ctrl+Z / Ctrl+Shift+Z undo / redo
   useEffect(() => {
@@ -162,6 +193,7 @@ export function App() {
       {!launched && <Launch executor={executor} />}
       {launched && (
         <div className={`shell${stacked ? ' stacked' : ''} dock-at-${state.settings.dockSide || 'left'}${state.settings.dock ? ' dock-shown' : ''}${hands && FEATURES.hands ? ' hands-on' : ''}`} data-testid="shell">
+          {hud && <HudBar executor={executor} />}
           <TopBar executor={executor} onPalette={() => setPalette(true)} />
           {stacked ? <StackView executor={executor} /> : <Board executor={executor} />}
           {hands && FEATURES.hands && <HandRail executor={executor} />}

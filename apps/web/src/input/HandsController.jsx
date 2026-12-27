@@ -41,7 +41,7 @@ export function signAction(name, s, { paletteOpen = false } = {}) {
   }
 }
 
-const SIGN_TEXT = { 'thumbs-up': 'thumbs up', 'thumbs-down': 'thumbs down', peace: 'two fingers', three: 'three fingers', horns: 'index + little finger', pinky: 'little finger', call: 'call sign', 'swipe-left': 'swipe left', 'swipe-right': 'swipe right', 'swipe-up': 'swipe up', 'swipe-down': 'swipe down', clap: 'clap' };
+const SIGN_TEXT = { 'thumbs-up': 'thumbs up', 'thumbs-down': 'thumbs down', peace: 'two fingers', three: 'three fingers', horns: 'index + little finger', pinky: 'little finger', call: 'call sign', fist: 'fist', open: 'open hand', 'swipe-left': 'swipe left', 'swipe-right': 'swipe right', 'swipe-up': 'swipe up', 'swipe-down': 'swipe down', clap: 'clap' };
 
 const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -225,7 +225,9 @@ export function HandsController({ executor, palette, closePalette }) {
           const name = e.type === 'sign' ? e.name : e.type === 'swipe' ? `swipe-${e.dir}` : 'clap';
           window.dispatchEvent(new CustomEvent('omni:sign', { detail: { name } }));
           if (window.__omniGym && e.type === 'sign' && name !== 'thumbs-down') break; // the mind gym reads the signs
+          if (window.__omniSignTalk && s.windows.some((w) => w.id === window.__omniSignTalk)) break; // Sign talk reads every sign and motion
           const act = signAction(name, s, { paletteOpen: !!paletteRef.current });
+          if (!act) break; // fist and open hand mean something only in Sign talk
           let result = 'nothing';
           if (act?.close === 'palette') {
             closePalette();

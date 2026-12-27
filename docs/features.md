@@ -28,7 +28,7 @@ Last updated: 2026-12-27
 16. [Office pack](#office-pack)
 17. [Exports and file formats](#exports-and-file-formats)
 18. [Data engine](#data-engine)
-19. [AI pack: AI chat, AI Studio, MCP, Kaggle](#ai-pack-ai-chat-ai-studio-mcp-kaggle)
+19. [AI pack: Omnistack, AI chat, Voice mode, Sign talk, Live view, AI Studio, Kaggle](#ai-pack-omnistack-ai-chat-voice-mode-sign-talk-live-view-ai-studio-kaggle)
 20. [AR pack: AR studio and holo companion](#ar-pack-ar-studio-and-holo-companion)
 21. [Assist pack: digital twin and Assistant](#assist-pack-digital-twin-and-assistant)
 22. [Virtual pack: virtual lattice](#virtual-pack-virtual-lattice)
@@ -642,7 +642,7 @@ Lower levels also need a firmer pinch, more frames to accept a pose, and a small
   - a Slides deck (one slide per section);
   - or a Whiteboard diagram.
 - **Design with AI**:
-  - Provider choice (Claude, OpenAI, Grok, Gemini; "(no key)" when missing).
+  - Runs on Omnistack (a pill shows "Omnistack · {tier}").
   - A brief box with 5 idea chips.
   - "Design diagram" (with "Stop"); the model is asked for 5 to 25 steps.
   - Result: "Open on a whiteboard" or "Keep as my template". Up to 100 own templates, kept in this browser.
@@ -739,59 +739,86 @@ The data engine (`packages/multiomni`) stores columns as short rules (arithmetic
 | Honest limits | A built-in table says which results are exact and which are estimates, and where normal structures win (`/api/guarantees`). |
 | Workers | CSV encoding runs in a Web Worker, off the main thread. |
 
-## AI pack: AI chat, AI Studio, MCP, Kaggle
+## AI pack: Omnistack, AI chat, Voice mode, Sign talk, Live view, AI Studio, Kaggle
 
-Bring your own key: Claude (Anthropic), OpenAI, Grok (xAI) or Gemini (Google). AI is not in the Lite edition.
+Every AI answer comes from **Omnistack**, your own model on Kaggle, through the Omni API. There are no other AI providers. Setup: [omnistack.md](omnistack.md). Agents, web search and connectors: [agents-connectors.md](agents-connectors.md). Each device: [devices-and-glasses.md](devices-and-glasses.md). Step by step with pictures: [how-to-use.md](how-to-use.md). AI is not in the Lite edition.
+
+### Omnistack connection
+
+- **AI Studio → Omnistack**: the tunnel URL that notebook `omnistack-2-rest-api` prints, and an `omni_…` API key. "Save", "Test" (shows the model's health and queue), a tier picker (auto, light, medium, high, best).
+- Leave both empty when the API server has its own `OMNISTACK_URL` / `OMNISTACK_KEY`.
+- The URL and key stay in this browser ("remember on this device", or this tab only), shown masked, and are never in workspaces, .omniws files, cloud saves or share links.
+- Credits per answer: text 1, audio 2, image 5, video 20. A busy model returns a job; the app shows "thinking" and checks again until it is done (up to 10 minutes).
+- Help in the app: say **"omnistack help"** (Assistant → Learn → Omnistack, with numbered steps).
+
+### Voice to action
+
+- With **voice to action** on (top bar), a sentence becomes one or more actions. The rules read it first, on the device.
+- When the rules find nothing (or only dictation), the sentence goes to Omnistack, which answers with command lines. Only safe, known commands run; anything else is listed as "not run: why". The result says "Did N things (read by Omnistack)". Time limit 60 s.
+- "undo that" undoes the whole batch.
 
 ### AI chat (✺)
 
-- Window title "AI · {component}". Component picker: "Ship computer" (default) or your own components.
-- A pill shows provider and model, or "pick a model". Buttons "Clear" and "Studio".
-- Ask about the board, e.g. "summarise revenue by region and write a one-page doc". The AI acts through the same commands you use.
+- Window title "AI · {component}". Component picker: "Ship computer" (default), "Researcher", or your own components. Pill "Omnistack · {tier}". Buttons "Clear" and "Studio".
+- **Fast path:** a short command (at most 8 words, one action, sure reading) runs at once with no AI call.
+- **Agents:** anything else goes to an Omnistack agent with tools. Tick **Team** to let Omnistack split the request into up to 4 tasks: research agents run in parallel with web tools, board agents then use their findings. Each line shows which agent wrote it.
+- Read-only tool calls in one step run in parallel; changes run in order.
 - **Approval:** any action that changes something shows "Allow `{tool}` {input}?" with "Allow" / "Decline", unless the component's "ask before changes" is off.
+- **Connecting a tool** always shows the connector card: name, address, protocol, tools, and **Connect** / **Connect once** / **Don't connect**.
 - "Send" becomes "Stop" while it works.
-- Limits:
-  - Stops after 8 steps ("Stopped after 8 steps; ask again to continue.").
-  - Tool output to the model is cut at 20,000 characters.
-  - The last 60 messages are kept with the window (and so in .omniws files).
-- No key: "No {provider} key yet. Open AI Studio → Keys and paste your own key (it stays in this browser)."
-- Refusals show "The model declined (…)."
+- Limits: 8 steps ("Stopped after 8 steps; ask again to continue."); tool output cut at 20,000 characters; the last 60 messages are kept with the window.
 - **What the AI can do:**
-  - read the board (`get_workspace`: windows, datasets, meetings in the next 14 days, open tasks);
-  - run any Omni command (`run_command`);
-  - get exact column statistics (`describe_column`);
-  - write a document (`write_document`);
-  - create a slide deck (`create_slides`);
-  - add a sticky note (`add_sticky_note`);
-  - list the agenda (`list_agenda`, 1–90 days);
-  - plus tools from your MCP servers.
+  - read the board (`get_workspace`), run any Omni command (`run_command`), column statistics (`describe_column`), write a document (`write_document`), make slides (`create_slides`), add a sticky note (`add_sticky_note`), list the agenda (`list_agenda`);
+  - search the web (`web_search`), read a page (`read_page`), find connectors (`find_connectors`), connect one after you approve (`connect_connector`);
+  - tools from your MCP servers and UTCP manuals.
+
+### Voice mode (◉)
+
+- Say **"voice mode"** or "talk to omnistack". A conversation by voice, like a phone call: tap the orb or **🎙 Start**, talk, and Omnistack answers aloud. Orb states: idle, listening, thinking, speaking. Tap the orb while it speaks to interrupt.
+- Answers can be **text, a picture, speech or a video**: "🔊 Speech" on/off; "🖼 Picture" and "🎬 Video": auto (when you ask for one, e.g. "draw me…", "show me a video of…"), always, never.
+- Attach up to 4 files (pictures, audio, video, PDF, text). Or type instead of talking.
+- While Voice mode is listening, everything you say goes to it, not to the commands. Say "end the conversation", "stop voice mode", "goodbye" or "that's all" to finish.
+- The last 8 turns are sent as context. The text of the conversation is kept with the window (pictures and audio are not saved).
+
+### Sign talk (✋)
+
+- Say **"sign talk"**. Hand signs become words and messages, or actions on a window. Full guide: [sign-talk.md](sign-talk.md); specification: [sign-talk-spec.md](sign-talk-spec.md).
+- **Message mode:** each sign adds a word (✋ hello, 👍 yes, 👎 no, ✊ wait, ✌ thank you, 3 fingers help, 🤘 great, pinky sorry, 🤙 call me); swipe up sends; Omnistack turns the words into a sentence (or the rules do).
+- **Action mode** (clap, or "⚙ Action mode"): on the target window, ✌ create, 3 fingers update, 🤘 read, pinky remove (minimise), ✊ delete (asks; 👍 within 8 s confirms, 👎 cancels), ✋ stop. Swipe left / right changes the target.
+- Each message: 🔊 read aloud, 📌 Sticky, ▶ Do it (runs it as a command).
+- While "● Signs here" is on, signs go to Sign talk instead of their usual shortcuts.
+
+### Live view (👁)
+
+- Say **"what am I looking at"**, "read this", "translate this to Spanish", "describe what you see", or "live view". The camera frame goes to Omnistack and the answer is shown and spoken.
+- **Look**, **Read**, **● Live** (looks again by itself every 2.5 s, but only when the view has changed), 🔊.
+- Frames are at most 768 px, JPEG; each answer shows the frame size and the time taken. One look at a time.
+
+### Glasses mode
+
+- Say **"glasses mode"** (or open the app with `?hud=1` / `?glasses=1`). Black background (see-through on glasses), large high-contrast text, one window at a time, and a HUD bar: the last thing heard, **🎙 Talk**, **👁 Look**, **✕ Exit**. "exit glasses mode" or "normal mode" goes back.
+- Made for Meta Ray-Ban Display and other glasses with a browser. See [devices-and-glasses.md](devices-and-glasses.md).
 
 ### AI Studio (⚙)
 
-**"Keys & models"**
+**"Omnistack"**: the connection above. "Remember keys on this device" (on by default). "Forget all keys" wipes the Omnistack key, Kaggle credentials and connector tokens.
 
-- One block per provider: a radio button to make it the default, a key field ("Save", "Get a key"), a model field and "List models" (live list from the provider).
-- Default Claude model: claude-opus-5-5 (suggestions claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-2). OpenAI, Grok and Gemini need a model picked ("List models").
-- "Effort (Claude)": low, medium (default), high, xhigh, max.
-- "Remember keys on this device" (on by default; off keeps keys for this tab only).
-- Server edition: "Send through my Omni API relay" (for providers that block browser calls).
-- "Forget all keys" wipes AI keys, Kaggle credentials and MCP tokens.
+**"Connectors"** (not in Lite)
 
-**"MCP servers"** (not in Lite)
-
-- Add a Streamable HTTP MCP server: name, URL ("https://…/mcp"), optional bearer token, "Add server".
-- Each server: enable checkbox, URL, "Test" (shows "N tools: …" or "failed: …"), "Remove".
-- MCP tools are used only by components that include the "mcp" group. Each call that changes something asks first, unless the server marks the tool read-only.
-- If the server does not allow the page's origin, use the relay (Server edition).
+- **Discover:** paste a link or words ("weather", "github"). The Omni API looks for MCP and UTCP endpoints at the link (and its `/.well-known/` files) or in the public MCP registry. Each result: protocol, name, version, tools, auth, and **Connect** / **Connect once** / **Don't connect**. Nothing connects until you choose. "Forget that list" clears the ones you said no to.
+- Add one by hand: name, URL, optional bearer token, "Add server".
+- Each connector: protocol pill (MCP / UTCP), enable checkbox, URL, "Test" ("N tools: …" or "failed: …"), "Remove".
+- MCP uses Streamable HTTP, protocol 2025-06-18 with version negotiation. UTCP manuals describe tools as HTTP calls. Both go through the Omni API relay.
 
 **"AI components"**
 
-- Build your own AI window: icon, name, provider, model, **Purpose**, **Intent**, **Outcome** (it checks itself against the outcome), instructions, tool groups (workspace, data, office, planner, mcp), "ask before changes".
+- Build your own AI window: icon, name, **Purpose**, **Intent**, **Outcome** (it checks itself against the outcome), instructions, tool groups (workspace, data, office, planner, mcp, web), "ask before changes".
 - Start from "New component" or a template:
 
   | Template | Icon | Tool groups | Asks before changes |
   |---|---|---|---|
-  | Ship computer | ✦ | workspace, data, office, planner, mcp | Yes |
+  | Ship computer | ✦ | workspace, data, office, planner, mcp, web | Yes |
+  | Researcher | ⌕ | web, office, workspace | Yes |
   | Data analyst | Σ | workspace, data | Yes |
   | Meeting planner | ▦ | planner, workspace | Yes |
   | Doc writer | W | office, workspace, data | No |
@@ -993,7 +1020,7 @@ Short hand-sign exercises. It is a training game; it makes no medical or health 
 | Feature | How to use it | Details |
 |---|---|---|
 | Automatic local save | Always | The board (windows and their contents, view, meetings, tasks, twin, AI components, MCP server list, settings, datasets as rules) is saved in this browser 0.4 s after each change. |
-| Remembered settings | Always | Theme, camera on/off, always-on voice, hand mode, hand sensitivity, layout, menu side, packs, voice to action, AI provider and model. Finger snap (mic) always starts off; the launch screen shows on every visit. |
+| Remembered settings | Always | Theme, camera on/off, always-on voice, hand mode, hand sensitivity, layout, menu side, packs, voice to action, glasses mode, Omnistack tier, connectors you said no to. Finger snap (mic) always starts off; the launch screen shows on every visit. |
 | Save | "save", menu "Save" | Server edition with an API: saves to the cloud ("Saved to cloud. Say "share" for a link." or "Saved to cloud (version N)."). Without an API URL: "Saved locally …". Client and Lite: "Saved in this browser. Say "export workspace" for a portable .omniws file." |
 | Save conflict | Automatic | If someone saved a newer cloud version: "Someone else saved a newer version; reload it from the share link first." |
 | Lifetime link | "share", "share QR code", "share lifetime link", menu "Share link" (Server) | The board travels inside the link (after `#`, compressed), so it never expires and is not stored on any server. Every edition can make and open one. The link is copied to the clipboard. Up to 100,000 characters; larger boards use the cloud link or a .omniws file. |
@@ -1025,48 +1052,47 @@ The API (`apps/api`, Express 5) runs on Render. It can also serve the built web 
 | `GET /api/workspaces/:id` | Read a saved workspace. |
 | `PUT /api/workspaces/:id` | Update (needs `x-omni-token`; optional `If-Match` version, 409 on conflict). |
 | `DELETE /api/workspaces/:id` | Delete (needs `x-omni-token`). |
-| `ANY /api/ai/relay/:provider/*` | Pass-through to Anthropic, OpenAI, xAI or Gemini with your own key. |
 | `POST /api/mcp/relay?url=` | Pass-through to a public https MCP server. Private networks are blocked. |
 | `POST /api/kaggle/relay/:service/:method` | Pass-through to the Kaggle API with your token. |
 | `PUT /api/kaggle/relay/upload?url=` | File upload to a Kaggle signed URL (Kaggle and Google hosts only). |
-| `GET /api/omnistack` | What Omnistack can do: providers, what each reads, ffmpeg, limits. |
-| `POST /api/omnistack` | Multimodal: text plus images, audio, video, PDFs and text files → one answer, with the text found in images and video frames, transcripts, a summary and the modalities used. |
-| `POST /api/omnistack/vault` | Store your keys for a short time → a vault token for `x-omni-vault`. |
+| `GET /api/omnistack` | Whether Omnistack is connected (from the caller or the server), output kinds, tiers, credits, limits. |
+| `GET /api/omnistack/health` | The Kaggle server's health: loaded tier, queue. |
+| `GET /api/omnistack/usage` | Credits used this minute and today. |
+| `POST /api/omnistack` | `{text, outputs: [text, image, audio, video], tier, files}` → one answer. 202 with a job id when the model is busy. |
+| `GET /api/omnistack/jobs/:id` | A queued answer, when it is ready. |
+| `POST /api/omnistack/vault` | Store your Omnistack URL and key for a short time → a vault token for `x-omni-vault`. |
 | `GET /api/omnistack/vault` | What the vault holds (masked) and until when. |
 | `DELETE /api/omnistack/vault` | Wipe the vault now. |
+| `GET /api/web/search?q=` | Web search (Brave, SearXNG, DuckDuckGo, Wikipedia). |
+| `GET /api/web/read?url=` | The readable text of a public page. |
+| `GET /api/discover?url=` or `?q=` | MCP servers and UTCP manuals at a link, or in the MCP registry. |
 
 **Omnistack details**
 
-- Limits: 8 files, 40 MB each, 64 MB in total, 100,000 characters of text, 40 pictures, 12 frames per video.
-- What each provider reads:
-  - Claude: images and PDFs.
-  - OpenAI: images and PDFs.
-  - Grok: images.
-  - Gemini: images, PDFs, audio and video.
-- Video becomes timed frames plus a transcript of its sound. Audio becomes a transcript (OpenAI Whisper or Gemini).
-- Keys come per request in headers (`x-claude-key`, `x-openai-key`, `x-gemini-key`, `x-grok-key`, or `x-ai-provider` + `x-ai-key`) or from the vault.
-- A Kaggle token loads a configurable omnistack model card from Kaggle, which becomes the assistant's instructions.
-- 30 requests a minute by default.
+- The Omni API forwards to your Kaggle Omnistack server (its tunnel URL) with your `omni_…` key. URL and key come per request (`x-omnistack-url`, `x-omnistack-key`), from the vault, or from the server (`OMNISTACK_URL`, `OMNISTACK_KEY`).
+- A URL sent by a caller must be public https (private networks are blocked). The server's own `OMNISTACK_URL` is trusted as set.
+- 30 requests a minute by default (`OMNISTACK_RATE_LIMIT`). Full details: [omnistack.md](omnistack.md).
 
 **Server security**
 
 - Security headers on every response; CORS limited by `CORS_ORIGIN`.
 - Workspace write tokens are stored only as hashes.
-- Relays and Omnistack can be turned off (`RELAY_ENABLED=false`, `OMNISTACK_ENABLED=false`).
+- Relays, Omnistack and web search can be turned off (`RELAY_ENABLED=false`, `OMNISTACK_ENABLED=false`, `WEB_ENABLED=false`).
 
 ## Privacy
 
 | Topic | What happens |
 |---|---|
-| AI keys | Stay in this browser's storage ("remember on this device", or this tab only). They go only to the provider, or to your own relay if you turn it on. Shown masked. "Forget all keys" removes them. They are not encrypted in the browser. |
-| MCP tokens, Kaggle credentials | Kept with the AI keys in this browser only. |
+| Omnistack URL and key | Stay in this browser's storage ("remember on this device", or this tab only). They go only to the Omni API, which forwards them to your Omnistack server. Shown masked. "Forget all keys" removes them. They are not encrypted in the browser. |
+| Connector tokens, Kaggle credentials | Kept with the Omnistack key in this browser only. Connectors are never connected without your choice (Connect / Connect once / Don't connect). |
 | Never in exports | API keys and MCP tokens are never written into the saved workspace, .omniws files, cloud saves or share links. Any field named like a key, token, secret, password or authorization is removed from .omniws files and links. MCP servers are exported as name, URL and on/off only. |
 | Share links | Carry only the board (windows, view, meetings, tasks, datasets). Settings, AI components, MCP servers and the twin are never in a link. The board part of a lifetime link is after `#`, which browsers never send to a server. |
 | Camera | Hand tracking runs on this device; no video frames leave it. |
-| Microphone | Snap detection runs on this device. Speech recognition uses the browser's or the phone's recognizer, which may use the vendor's service. |
+| Microphone | Snap detection runs on this device. Speech recognition uses the browser's or the phone's recognizer, which may use the vendor's service. Where there is none, a phrase is recorded only after you start voice, and sent once to your Omnistack to be written out. |
+| Live view | A frame is sent to your Omnistack only when you look (or, in Live, when the view changes). Frames are not stored by the app. |
 | Twin avatar | Only the hologram picture is kept, on this device. The original photo is discarded and the avatar is never exported. |
 | Relays | Pass requests through without storing, logging or inspecting keys or bodies, and forward only a fixed list of headers. |
-| Omnistack vault | Keys are sealed with AES-256-GCM under a key that exists only in your vault token, kept in memory only, never on disk. They expire after 1 hour by default (at most 24 hours), are gone on restart, and are never echoed back. |
+| Omnistack vault | The Omnistack URL and key are sealed with AES-256-GCM under a key that exists only in your vault token, kept in memory only, never on disk. They expire after 1 hour by default (at most 24 hours), are gone on restart, and are never echoed back. |
 | Live feeds | Requests send no cookies and no referrer. |
 
 ## Performance features
@@ -1082,14 +1108,15 @@ The API (`apps/api`, Express 5) runs on Render. It can also serve the built web 
 | Cheap background | The dot grid is one small bitmap moved on the GPU. The starfield runs at 30 fps (20 on touch) with fewer stars on small screens. |
 | Background encoding | CSV encoding runs in a Web Worker. |
 | Rules, not rows | Datasets, recurring meetings, ink and AR depth are stored as rules, so saves, links and exports stay small. |
-| Offline shell | A service worker keeps the app shell working offline once visited. API calls, AI providers, MCP servers and the hand model are never cached. |
+| Offline shell | A service worker keeps the app shell working offline once visited. API calls, Omnistack, MCP servers and the hand model are never cached. |
 | API warm-up | The app pings the API at startup so the first save does not wait for a sleeping server. |
 
 ## Platforms
 
 | Platform | Details |
 |---|---|
-| Web | Chrome, Edge and Safari. Voice needs a browser with speech recognition; without one the 🎙 and ∞ buttons are hidden and the Microphone switch says "speech not supported in this browser". |
+| Web | Chrome, Edge, Safari and Firefox. Voice uses the browser's speech recognition; where there is none (Firefox, some phone and glasses browsers) Omnistack writes out what you say, and without Omnistack either the app says voice is not available here. |
+| Glasses and headsets | Meta Ray-Ban Display (web app, glasses mode), Ray-Ban Meta / Oakley Meta as the phone's microphone and speaker, Android XR, Vision Pro, Quest and others: see [devices-and-glasses.md](devices-and-glasses.md). |
 | Install as an app | The web app has a manifest (standalone or full screen) and works offline once visited. |
 | Phones and tablets | One finger pans, two fingers pinch-zoom. Windows never open bigger than the screen. Fit uses smaller margins on narrow screens. The apps menu closes after picking an app on narrow screens. The tour card sits at the bottom. |
 | Android and iPhone apps | The web app inside a Capacitor shell (app id `com.andrometocs.omniworkspace`), with the device camera, microphone and the device's own speech recognizer. A phrase counts as finished when the recognizer stops or the words stop changing for 1.1 s. The setup script adds the camera, microphone and speech permissions. Uses the Render API. |
@@ -1106,6 +1133,7 @@ The API (`apps/api`, Express 5) runs on Render. It can also serve the built web 
 | `#w=…` | A lifetime share link. |
 | `?nolive` | Use the simulated feed instead of live feeds in the virtual lattice. |
 | `?fakehands` | Test mode: hand frames come from scripts instead of the camera. |
+| `?hud=1`, `?glasses=1` | Start in glasses mode. |
 
 ## Removed
 

@@ -17,7 +17,8 @@ import { omniwsText, OMNIWS_MIME } from '../lib/omniws.js';
 import { lifetimeLink, shareBase, takeShareBackup, LINK_MAX } from '../lib/sharelink.js';
 import { EDITION, FEATURES, gate } from '../features.js';
 import { planJob, newJob } from '../lib/twin.js';
-import { getKey } from '../ai/keys.js';
+import { omnistackReady, ask as askOmnistack } from '../ai/omnistack.js';
+import { actionPrompt, readCommands, toActions } from './omnicommands.js';
 
 const TEXT_APPS = new Set(['note', 'doc', 'sticky']);
 
@@ -61,6 +62,8 @@ export const SIMPLE_PHRASES = [
   { say: 'sticky note', sounds: 'STIK-ee · noht' },
   { say: 'help', sounds: 'help' },
 ];
+/** How long voice to action waits for Omnistack before doing what the rules can. */
+const OMNISTACK_ACTION_MS = 60_000;
 /** Actions that remove or reject something: a guess by the model never runs them, it asks first. */
 const RISKY = new Set(['unschedule', 'meetreject', 'taskdelete', 'close', 'closeall', 'clear', 'reset', 'twinreject', 'undo']);
 const concrete = (i) => i && !['dictate', 'none'].includes(i.intent) && !(i.intent === 'ask' && (i.confidence ?? 1) < 0.7);
@@ -238,7 +241,7 @@ export function createExecutor(getState, dispatch) {
           say('No open tasks to hand over.', 'info');
           return 'nothing assigned';
         }
-        const hasAI = FEATURES.ai && !!getKey(state.settings.ai?.provider || 'claude');
+        const hasAI = FEATURES.ai && omnistackReady(state.settings);
         for (const t of picked) dispatch({ type: 'twinJob', job: newJob(t, planJob(t, { columns: ctx.columns, hasAI })) });
         openOrFocus('twin', {}, undefined);
         const msg = `Assigned ${picked.length} task${picked.length === 1 ? '' : 's'} to ${state.twin.name} (${state.twin.mode === 'auto' ? 'completes on its own' : 'waits for your approval'}).`;
@@ -288,12 +291,36 @@ export function createExecutor(getState, dispatch) {
         if (intent.kind === 'slides') props = { title: 'Untitled deck', slides: [{ title: 'Untitled deck', subtitle: 'Made in Omni Workspace', body: '' }] };
         if (intent.kind === 'lattice') return run({ intent: 'lattice', name: null });
         if (intent.kind === 'ai') props = { componentId: state.aiComponents[0]?.id || null };
-        if (['calendar', 'tasks', 'assistant', 'import', 'aistudio', 'twin', 'ar3d', 'templates', 'kaggle'].includes(intent.kind)) {
+        if (intent.kind === 'liveview') {
+          openOrFocus('liveview', {}, undefined);
+          return 'opened live view';
+        }
+        if (intent.kind === 'voicemode') {
+          // opened by voice: the conversation starts at once (a nonce, so asking again restarts it)
+          openOrFocus('voicemode', intent.source === 'voice' ? { autostart: Date.now() } : {}, undefined);
+          return 'opened voice mode';
+        }
+        if (['calendar', 'tasks', 'assistant', 'import', 'aistudio', 'signtalk', 'twin', 'ar3d', 'templates', 'kaggle'].includes(intent.kind)) {
           openOrFocus(intent.kind, {}, undefined);
           return `opened ${intent.kind}`;
         }
         dispatch({ type: 'open', kind: intent.kind, props });
         return `opened ${intent.kind}`;
+      }
+      case 'look': {
+        // one look through the camera: Live view takes the question and answers it
+        openOrFocus('liveview', { ask: intent.prompt || 'What am I looking at?', nonce: Date.now() }, undefined);
+        return 'looking';
+      }
+      case 'hud': {
+        const s = state.settings;
+        if (intent.on === false) {
+          dispatch({ type: 'settings', settings: { hud: false, layout: s.hudPrevLayout || 'board' } });
+          return 'glasses mode off';
+        }
+        dispatch({ type: 'settings', settings: { hud: true, hudPrevLayout: s.hud ? s.hudPrevLayout : s.layout || 'board', layout: 'stack' } });
+        say('Glasses mode: say a command, “what am I looking at”, or “exit glasses mode”.', 'info');
+        return 'glasses mode on';
       }
       case 'minimize':
         if (!intent.all && !ctx.focus) return 'nothing focused';
@@ -990,11 +1017,42 @@ export function createExecutor(getState, dispatch) {
    * like runText, all written to the "Voice actions" notepad. Returns {actions, results}.
    * Cost: O(n) to parse the sentence, then one action each; the batch diff is O(w + m + t).
    */
+  /**
+   * A sentence the rules found no actions in, read by Omnistack (when the AI pack is on and the Omni
+   * API is there): its command lines go back through parseCommand. null = not available or nothing.
+   */
+  async function omnistackActions(text, ctx) {
+    const s = getState();
+    if (!FEATURES.ai || !packOn(s.settings, 'ai') || !omnistackReady(s.settings)) return null;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), OMNISTACK_ACTION_MS);
+    window.dispatchEvent(new CustomEvent('omni:work', { detail: { on: true, text } }));
+    say('Asking Omnistack what to do…', 'info');
+    try {
+      const r = await askOmnistack({ text: actionPrompt(text), outputs: ['text'], tier: s.settings.ai?.models?.omnistack || 'auto', settings: s.settings, signal: ctrl.signal, extra: { max_tokens: 200 } });
+      const out = toActions(readCommands(r.text), { columns: ctx.columns, risky: RISKY });
+      return out.actions.length ? out : null;
+    } catch (e) {
+      say(`Omnistack could not read it (${e.name === 'AbortError' ? 'no answer in time' : e.message}).`, 'info');
+      return null;
+    } finally {
+      clearTimeout(t);
+      window.dispatchEvent(new CustomEvent('omni:work', { detail: { on: false } }));
+    }
+  }
+
   async function runActions(text, source = 'voice') {
     const s0 = getState();
     const ctx = activeContext(s0);
-    const actions = parseActions(text, { columns: ctx.columns });
-    if (actions.length <= 1 && (!actions.length || actions[0].intent.intent === 'dictate')) return runText(text, source);
+    let actions = parseActions(text, { columns: ctx.columns });
+    let via = '';
+    let dropped = [];
+    if (actions.length <= 1 && (!actions.length || actions[0].intent.intent === 'dictate')) {
+      const o = await omnistackActions(text, ctx);
+      if (!o) return runText(text, source);
+      ({ actions, dropped } = o);
+      via = ' (read by Omnistack)';
+    }
     const before = { w: new Set(s0.windows.map((w) => w.id)), m: new Set(s0.meetings.map((m) => m.id)), t: new Set(s0.tasks.map((t) => t.id)) };
     const lines = [];
     const results = [];
@@ -1023,8 +1081,9 @@ export function createExecutor(getState, dispatch) {
       tasks: s1.tasks.filter((t) => !before.t.has(t.id)).map((t) => t.id),
     };
     // the log notepad: one entry per sentence
+    for (const d of dropped) lines.push(`${d.clause}  →  not run: ${d.why}`);
     const stamp = formatTime(Date.now());
-    const entry = `[${stamp}] "${text.trim()}"\n${lines.map((l) => `   ${l}`).join('\n')}`;
+    const entry = `[${stamp}] "${text.trim()}"${via}\n${lines.map((l) => `   ${l}`).join('\n')}`;
     const log = s1.windows.find((w) => w.kind === 'note' && w.props.voiceLog);
     if (log) dispatch({ type: 'props', id: log.id, props: { text: `${log.props.text || ''}${log.props.text ? '\n\n' : ''}${entry}` } });
     else {
@@ -1033,7 +1092,7 @@ export function createExecutor(getState, dispatch) {
       lastBatch.windows.push(id);
     }
     window.dispatchEvent(new CustomEvent('omni:work', { detail: { on: false } }));
-    const msg = `Did ${actions.length} things: ${actions.map((a) => a.intent.intent).join(', ')}. Say "undo that" to take them back.`;
+    const msg = `Did ${actions.length} thing${actions.length === 1 ? '' : 's'}${via}: ${actions.map((a) => a.intent.intent).join(', ')}. Say "undo that" to take them back.`;
     say(msg, 'success');
     return { actions, results, result: msg };
   }
@@ -1051,7 +1110,18 @@ export function createExecutor(getState, dispatch) {
   }
 
   /** What the microphone heard: a batch in voice-to-action mode, else one command. */
-  const runVoice = (text) => (getState().settings.voiceAction ? runActions(text, 'voice') : runText(text, 'voice'));
+  /**
+   * A spoken sentence. While a Voice mode conversation is live, what is said goes to that window
+   * (it is talk for Omnistack, not commands); otherwise it runs as a command (or actions).
+   */
+  const runVoice = (text) => {
+    const live = getState().windows.find((w) => w.kind === 'voicemode' && w.props.live && !w.minimized);
+    if (live) {
+      window.dispatchEvent(new CustomEvent('omni:voicemode-heard', { detail: { id: live.id, text } }));
+      return Promise.resolve({ result: 'to voice mode' });
+    }
+    return getState().settings.voiceAction ? runActions(text, 'voice') : runText(text, 'voice');
+  };
 
   /** Space actions from the hands rail (already hands-owned, no parsing). */
   const hand = (intent) => run(intent).then((result) => {

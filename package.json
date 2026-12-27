@@ -25,10 +25,13 @@
     "test:perf": "node -e \"require('fs').rmSync('e2e-perf.json',{force:true})\" && playwright test --project=perf-web --project=perf-phone --project=perf-iphone --project=perf-ipad",
     "test:report": "node scripts/test-report.mjs",
     "test:all": "npm test && npm run test:e2e && npm run test:perf && npm run test:report",
-    "bench": "npm run bench -w @omni/multiomni"
+    "bench": "npm run bench -w @omni/multiomni",
+    "build:docs": "node scripts/build-docs.mjs",
+    "docs:shots": "playwright test --project=shots-web --project=shots-phone"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.1"
+    "@playwright/test": "^1.66.1",
+    "marked": "^16.4.2"
   },
   "engines": {
     "node": ">=20"

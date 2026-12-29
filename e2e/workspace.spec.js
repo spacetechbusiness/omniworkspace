@@ -26,7 +26,7 @@ test('lattice box: lock folds windows away, passcode unlock unfolds them on a la
   await expect(page.getByTestId('window-note')).toBeVisible();
 });
 
-test('lattice finger key unlocks by tapping fingers in order; voice lock is refused (space action)', async ({ page }) => {
+test('lattice finger key unlocks by tapping fingers in order; voice unlock is refused (hands only)', async ({ page }) => {
   await open(page);
   await say(page, 'open notepad');
   await say(page, 'new lattice box called keys');

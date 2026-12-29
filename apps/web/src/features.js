@@ -6,7 +6,7 @@
  *   client  Static only (Netlify, GitHub Pages): everything runs in the browser; files and
  *           .omniws exports instead of the cloud; AI calls go straight to the provider.
  *   lite    The essentials: office apps, planner, whiteboard, notes, camera hands, the AR
- *           digital twin, voice + keyboard + snap. No AI, no data engine windows; lattice boxes
+ *           digital twin, voice + keyboard. No AI, no data engine windows; lattice boxes
  *           still lock/unlock. (The twin runs command-style tasks without AI.)
  */
 const env = (typeof import.meta !== 'undefined' && import.meta.env) || {};

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { COMMAND_HELP, HAND_INTENTS } from '@omni/hands-voice';
+import { COMMAND_HELP } from '@omni/hands-voice';
 import { useStore } from '../../state/store.jsx';
 import { LESSONS, GESTURE_GUIDE, lessonFor } from '../../learn/content.js';
 import { GYM_SIGNS, SIGN_ICON, SIGN_NAME, rng, makeSequence, scoreAnswer, nextSpan, mirrorPattern, calibration, breathTarget } from '../../learn/mindgym.js';
@@ -69,7 +69,7 @@ export function AssistantApp({ win, executor }) {
               ))}
             </tbody>
           </table>
-          <p className="muted small">Hands own space ({[...HAND_INTENTS].join(', ')}); voice owns meaning. Held signs are shortcuts.</p>
+          <p className="muted small">Hands move space (aim, grab, carry, stretch, flick between screens); voice can say anything, by name. Only 👍 and 👎 are held signs.</p>
         </>
       )}
       {tab === 'gym' && <MindGym />}

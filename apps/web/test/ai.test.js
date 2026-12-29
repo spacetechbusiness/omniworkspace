@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAdapter, buildPrompt, parseCalls, compact, PROVIDERS } from '../src/ai/providers.js';
+import { createAdapter, buildPrompt, parseCalls, compact, PROVIDERS, BYOK_PROVIDERS, providerOf, pickLatest, relayBase } from '../src/ai/providers.js';
 import { runAgent, validate } from '../src/ai/agent.js';
 import { McpClient, parseSSE, mcpToolName } from '../src/ai/mcp.js';
 
@@ -31,10 +31,88 @@ function fakeAsk(replies) {
   return { prompts, askImpl };
 }
 
-test('Omnistack is the only provider; tiers are its models', () => {
-  assert.deepEqual(Object.keys(PROVIDERS), ['omnistack']);
+test('providers: Omnistack plus your own keys for Claude, OpenAI, Gemini and Grok', () => {
+  assert.deepEqual(Object.keys(PROVIDERS), ['omnistack', 'claude', 'openai', 'gemini', 'grok']);
+  assert.deepEqual(BYOK_PROVIDERS, ['claude', 'openai', 'gemini', 'grok']);
   assert.deepEqual(PROVIDERS.omnistack.models, ['auto', 'light', 'medium', 'high', 'best']);
-  assert.throws(() => createAdapter('claude'), /unknown provider/);
+  assert.equal(PROVIDERS.claude.model, 'claude-opus-5-5');
+  assert.equal(providerOf({ ai: { provider: 'gemini' } }), 'gemini');
+  assert.equal(providerOf({ ai: { provider: 'nope' } }), 'omnistack');
+  assert.throws(() => createAdapter('nope', { key: 'k' }), /unknown provider/);
+  assert.throws(() => createAdapter('openai', { key: '' }), /Add your OpenAI key/);
+  assert.equal(relayBase('https://api.example/', 'claude'), 'https://api.example/api/ai/relay/anthropic');
+});
+
+test('"latest" is the newest chat model in the provider\'s own list', () => {
+  assert.equal(pickLatest('openai', ['gpt-4o', 'gpt-5.2', 'gpt-5.2-mini', 'gpt-5.2-2026-03-01', 'text-embedding-3-large', 'gpt-image-1', 'gpt-5.1', 'whisper-1']), 'gpt-5.2');
+  assert.equal(pickLatest('gemini', ['models/gemini-2.5-pro', 'models/gemini-3-flash', 'models/gemini-3-pro-preview', 'models/gemini-3-pro', 'models/text-embedding-004', 'models/imagen-4']), 'gemini-3-pro');
+  assert.equal(pickLatest('grok', ['grok-3', 'grok-4', 'grok-4-fast', 'grok-2-image', 'grok-4-0709']), 'grok-4');
+  assert.equal(pickLatest('claude', ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-opus-5']), 'claude-opus-5-5');
+  assert.equal(pickLatest('openai', ['text-embedding-3-small']), null);
+});
+
+test('OpenAI / Grok adapter: "latest" resolved once, tools as functions, results back', async () => {
+  const f = fakeFetch((url, init, n) => {
+    if (url.endsWith('/models')) return { json: { data: [{ id: 'grok-3' }, { id: 'grok-4' }] } };
+    if (n === 2) return { json: { model: 'grok-4', choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'run_command', arguments: '{"command":"open calendar"}' } }] } }] } };
+    return { json: { model: 'grok-4', choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Done.' } }] } };
+  });
+  const a = createAdapter('grok', { key: 'xai-test', model: 'latest', system: 'Be brief.', tools: TOOLS, fetchImpl: f });
+  a.user('open my calendar');
+  const r1 = await a.step();
+  assert.deepEqual(r1.calls, [{ id: 'c1', name: 'run_command', input: { command: 'open calendar' } }]);
+  assert.equal(f.seen[1].url, 'https://api.x.ai/v1/chat/completions');
+  assert.equal(f.seen[1].body.model, 'grok-4');
+  assert.equal(f.seen[1].init.headers.authorization, 'Bearer xai-test');
+  assert.equal(f.seen[1].body.tools[0].function.name, 'get_workspace');
+  a.results([{ id: 'c1', name: 'run_command', output: 'ran open calendar' }]);
+  const r2 = await a.step();
+  assert.equal(r2.text, 'Done.');
+  assert.equal(r2.stop, 'end');
+  assert.deepEqual(f.seen[2].body.messages.at(-1), { role: 'tool', tool_call_id: 'c1', content: 'ran open calendar' });
+  assert.equal(f.seen.filter((x) => x.url.endsWith('/models')).length, 1, 'the model list is asked once');
+});
+
+test('Gemini adapter: schema made Gemini-safe, function calls and responses', async () => {
+  const f = fakeFetch((url, init, n) => {
+    if (n === 1) return { json: { candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ functionCall: { name: 'get_workspace', args: {} } }] } }] } };
+    return { json: { candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text: 'Two windows.' }] } }] } };
+  });
+  const a = createAdapter('gemini', { key: 'AIza-test', model: 'gemini-3-pro', tools: TOOLS, fetchImpl: f });
+  a.user('how many windows?');
+  const r1 = await a.step();
+  assert.match(f.seen[0].url, /\/models\/gemini-3-pro:generateContent$/);
+  assert.equal(f.seen[0].init.headers['x-goog-api-key'], 'AIza-test');
+  assert.equal('additionalProperties' in f.seen[0].body.tools[0].functionDeclarations[0].parameters, false);
+  assert.equal(r1.calls[0].name, 'get_workspace');
+  a.results([{ id: r1.calls[0].id, name: 'get_workspace', output: '{"windows":2}' }]);
+  const r2 = await a.step();
+  assert.equal(r2.text, 'Two windows.');
+  assert.deepEqual(f.seen[1].body.contents.at(-1).parts[0].functionResponse, { name: 'get_workspace', response: { result: '{"windows":2}' } });
+});
+
+test('Claude adapter: Opus 5.5 with effort and refusal fallbacks; a refusal stops the turn', async () => {
+  const calls = [];
+  const replies = [
+    { model: 'claude-opus-5-5', stop_reason: 'tool_use', content: [{ type: 'text', text: 'Opening.' }, { type: 'tool_use', id: 't1', name: 'run_command', input: { command: 'open calendar' } }] },
+    { model: 'claude-opus-5-5', stop_reason: 'refusal', stop_details: { category: 'cyber' }, content: [] },
+  ];
+  const create = async (p) => (calls.push(structuredClone(p)), replies.shift());
+  const client = { messages: { create }, beta: { messages: { create } } };
+  const a = createAdapter('claude', { client, system: 'Be brief.', tools: TOOLS, effort: 'high' });
+  a.user('open my calendar');
+  const r1 = await a.step();
+  assert.equal(calls[0].model, 'claude-opus-5-5');
+  assert.deepEqual(calls[0].output_config, { effort: 'high' });
+  assert.deepEqual(calls[0].betas, ['server-side-fallback-2026-07-01']);
+  assert.equal(calls[0].fallbacks, 'default');
+  assert.equal(calls[0].tools[0].input_schema.type, 'object');
+  assert.deepEqual(r1.calls, [{ id: 't1', name: 'run_command', input: { command: 'open calendar' } }]);
+  a.results([{ id: 't1', name: 'run_command', output: 'ran' }]);
+  const r2 = await a.step();
+  assert.equal(r2.stop, 'refusal');
+  assert.equal(r2.refusal, 'cyber');
+  assert.equal(calls[1].messages.at(-1).content[0].tool_use_id, 't1');
 });
 
 test('prompt: system, the tools with their arguments, the conversation, the request; only new results', () => {

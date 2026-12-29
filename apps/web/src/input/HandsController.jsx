@@ -1,51 +1,44 @@
 import { useEffect, useRef, useState } from 'react';
-import { HandEngine, ComfortModel, twoHandAnchor, twoHandTransform } from '@omni/hands-voice';
+import { HandEngine, ComfortModel, HandGate, twoHandAnchor, twoHandTransform } from '@omni/hands-voice';
+import { getCrew, onCrew, noteWho } from '../lib/crew.js';
 import { useStore } from '../state/store.jsx';
 import { createGlide } from './glide.js';
 
 /**
- * Held signs and motions -> what they do, read in context (the NAHM gesture context): the same
- * thumbs up approves a meeting waiting for review, else the twin, else closes the palette.
- * O(1) per event.
+ * Held signs and motions -> what they do, read in context. Only these act outside Sign talk:
+ *   thumbs up    approve what waits (a meeting to review, the twin's work), else close the palette
+ *   thumbs down  undo
+ *   flick left / right (open hand, fast, sideways)   previous / next screen, or window when the
+ *                page has one screen
+ * Every other hand shape (two fingers, horns, fist, …) does nothing here, so a hand passing through
+ * a shape on its way to another can never open, close or move anything. O(1) per event.
  */
 export function signAction(name, s, { paletteOpen = false } = {}) {
   const pendingMeeting = s.meetings.some((m) => m.status === 'pending');
   const twinAwaiting = s.twin.jobs.some((j) => j.status === 'awaiting');
+  const screensHere = (s.screens || []).filter((sc) => sc.pageId === (s.screens || []).find((x) => x.id === s.screenId)?.pageId).length;
   switch (name) {
     case 'thumbs-up':
-      return pendingMeeting ? { intent: 'meetapprove' } : twinAwaiting ? { event: 'omni:twin-approve' } : paletteOpen ? { close: 'palette' } : { intent: 'confirm' };
+      return pendingMeeting ? { intent: 'meetapprove' } : twinAwaiting ? { event: 'omni:twin-approve' } : paletteOpen ? { close: 'palette' } : null;
     case 'thumbs-down':
       return { intent: 'undo' };
-    case 'peace':
-      return { intent: 'open', kind: 'sticky' };
-    case 'three':
-      return { intent: 'open', kind: 'tasks' };
-    case 'horns':
-      return { intent: 'open', kind: 'note' };
-    case 'pinky':
-      return { intent: 'open', kind: 'calendar' };
-    case 'call':
-      return { event: 'omni:listen-once' };
     case 'swipe-left':
-      return { intent: 'focus', dir: 'prev' };
+      return screensHere > 1 ? { intent: 'screen', op: 'prev', level: 'screen' } : { intent: 'focus', dir: 'prev' };
     case 'swipe-right':
-      return { intent: 'focus', dir: 'next' };
-    case 'swipe-up':
-      return { intent: 'arrange', mode: 'grid' };
-    case 'swipe-down':
-      return { intent: 'minimize' };
-    case 'clap':
-      return { intent: 'actionmode', on: !s.settings.voiceAction };
+      return screensHere > 1 ? { intent: 'screen', op: 'next', level: 'screen' } : { intent: 'focus', dir: 'next' };
     default:
       return null;
   }
 }
 
-const SIGN_TEXT = { 'thumbs-up': 'thumbs up', 'thumbs-down': 'thumbs down', peace: 'two fingers', three: 'three fingers', horns: 'index + little finger', pinky: 'little finger', call: 'call sign', fist: 'fist', open: 'open hand', 'swipe-left': 'swipe left', 'swipe-right': 'swipe right', 'swipe-up': 'swipe up', 'swipe-down': 'swipe down', clap: 'clap' };
+const SIGN_TEXT = { 'thumbs-up': 'thumbs up', 'thumbs-down': 'thumbs down', 'swipe-left': 'flick left', 'swipe-right': 'flick right' };
 
 const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const PID = 7301; // pointerId of the synthetic hand pointer
+// a hand must look like a hand before it counts (fewer ghost hands in a busy room), and is followed
+// through fast moves once found
+const TRACKING = { runningMode: 'VIDEO', minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.5 };
 
 /**
  * Air-touch targets: visible buttons and [data-air] elements, cached for 200 ms. Each element keeps
@@ -92,6 +85,10 @@ const pointer = (type, x, y, extra = {}) => new PointerEvent(type, { clientX: x,
  * board actions. Grabs, drags and ink are synthetic pointer events, so windows, sheets and the
  * whiteboard respond exactly as to a mouse. The ComfortModel tunes dwell, tolerance, smoothing
  * and the input zone underneath; nothing about it is shown.
+ *
+ * Who may act: HandGate (persona.js) lets through only near hands, and in solo mode only the
+ * hands of the person at the helm (by their hand print, once taught), at most two. Everyone named
+ * in the crew in crew mode.
  */
 export function HandsController({ executor, palette, closePalette }) {
   const { state, dispatch } = useStore();
@@ -214,11 +211,6 @@ export function HandsController({ executor, palette, closePalette }) {
         case 'stretchEnd':
           anchor = null;
           break;
-        case 'snap':
-          // a finger snap the camera saw: same as a heard snap (no microphone needed)
-          executor.run({ intent: 'dock', toggle: true });
-          dispatch({ type: 'log', entry: { source: 'snap', text: 'finger snap (camera)', intent: 'dock', result: 'toggled apps' } });
-          break;
         case 'sign':
         case 'swipe':
         case 'clap': {
@@ -227,7 +219,7 @@ export function HandsController({ executor, palette, closePalette }) {
           if (window.__omniGym && e.type === 'sign' && name !== 'thumbs-down') break; // the mind gym reads the signs
           if (window.__omniSignTalk && s.windows.some((w) => w.id === window.__omniSignTalk)) break; // Sign talk reads every sign and motion
           const act = signAction(name, s, { paletteOpen: !!paletteRef.current });
-          if (!act) break; // fist and open hand mean something only in Sign talk
+          if (!act) break; // every other shape means something only in Sign talk
           let result = 'nothing';
           if (act?.close === 'palette') {
             closePalette();
@@ -245,6 +237,17 @@ export function HandsController({ executor, palette, closePalette }) {
             break;
           }
           dispatch({ type: 'log', entry: { source: 'hands', text: SIGN_TEXT[name] || name, intent: act?.intent || 'sign', result } });
+          break;
+        }
+        case 'handGone': {
+          // one of two hands left the frame: its cursor goes with it
+          if (grab && grabHand === e.hand) {
+            window.dispatchEvent(pointer('pointerup', 0, 0));
+            grab = null;
+            grabHand = null;
+          }
+          cursors.current[e.hand]?.remove();
+          delete cursors.current[e.hand];
           break;
         }
         case 'lost':
@@ -277,7 +280,13 @@ export function HandsController({ executor, palette, closePalette }) {
     const onUndo = () => eng.noteUndo(performance.now());
     window.addEventListener('omni:undo', onUndo);
 
-    const feed = (frames, t, aspect) => {
+    const gate = new HandGate({ crew: getCrew() });
+    const offCrew = onCrew((c) => gate.setCrew(c));
+    const feed = (all, t, aspect) => {
+      // teaching the app a hand (the crew dialog) sees every hand, near or not
+      window.__omniTeachHand?.(all, aspect);
+      const frames = gate.filter(all, t, aspect);
+      noteWho('hands', gate.lastWho);
       // the launch meter, the twin and the lattice see the first hand's landmarks
       if (frames.length) window.dispatchEvent(new CustomEvent('omni:hand-frame', { detail: { landmarks: frames[0].landmarks, t, aspect, count: frames.length } }));
       eng.update(frames, t);
@@ -303,23 +312,30 @@ export function HandsController({ executor, palette, closePalette }) {
           let lm;
           const numHands = 2;
           try {
-            lm = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands });
+            lm = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, ...TRACKING, numHands });
           } catch {
-            lm = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' }, runningMode: 'VIDEO', numHands });
+            lm = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' }, ...TRACKING, numHands });
           }
           if (!alive) return;
           setStatus('');
           let lastTs = -1;
+          let lastStamp = -1;
           const loop = () => {
             if (!alive) return;
+            raf = requestAnimationFrame(loop); // first: one bad frame must never stop the loop
+            if (v.readyState < 2 || !v.videoWidth || v.currentTime === lastTs) return; // the same frame twice wastes a detection
+            lastTs = v.currentTime;
+            // VIDEO mode rejects a timestamp that does not grow
             const now = performance.now();
-            if (v.readyState >= 2 && v.currentTime !== lastTs) {
-              lastTs = v.currentTime;
-              const r = lm.detectForVideo(v, now);
+            const stamp = now <= lastStamp ? lastStamp + 1 : now;
+            lastStamp = stamp;
+            try {
+              const r = lm.detectForVideo(v, stamp);
               const frames = (r.landmarks || []).map((landmarks, i) => ({ landmarks, handedness: r.handedness?.[i]?.[0]?.categoryName }));
-              feed(frames, now, v.videoWidth / v.videoHeight);
+              feed(frames, stamp, v.videoWidth / v.videoHeight);
+            } catch {
+              // a GPU or context hiccup skips this frame only
             }
-            raf = requestAnimationFrame(loop);
           };
           loop();
         } catch (e) {
@@ -339,6 +355,7 @@ export function HandsController({ executor, palette, closePalette }) {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('omni:undo', onUndo);
       delete window.__omniHands;
+      offCrew();
       glide.clear();
       for (const el of Object.values(cursors.current)) el.remove();
       cursors.current = {};

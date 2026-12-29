@@ -94,7 +94,7 @@ const DELETE_WORDS = { task: 'the first open task', default: 'this window' };
  *   {type: 'say', text}                       show (and maybe speak) a line
  *   {type: 'send', words}                     turn the draft into a message (the app asks Omnistack)
  *   {type: 'speak', text}                     read a message aloud
- *   {type: 'command', text}                   run text as a command (voice to action)
+ *   {type: 'command', text}                   run text as a command
  *   {type: 'op', op, target, text?}           an operation on the target window
  *   {type: 'focus', dir}                      previous / next window
  *   {type: 'listen'}                          listen once

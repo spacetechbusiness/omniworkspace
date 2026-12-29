@@ -17,7 +17,7 @@ export const run = (page, text, source = 'keyboard') => page.evaluate(([t, s]) =
 export const say = (page, text) => page.evaluate((t) => window.__omni.say(t), text);
 export const state = (page) => page.evaluate(() => {
   const s = window.__omni.state();
-  return { windows: s.windows, camera: s.camera, settings: s.settings, meetings: s.meetings, tasks: s.tasks, twin: s.twin, log: s.log, cloud: s.cloud, fullscreenId: s.fullscreenId, focusId: s.focusId };
+  return { windows: s.windows, camera: s.camera, settings: s.settings, meetings: s.meetings, tasks: s.tasks, twin: s.twin, log: s.log, cloud: s.cloud, fullscreenId: s.fullscreenId, focusId: s.focusId, pages: s.pages, screens: s.screens, screenId: s.screenId };
 });
 
 /** Wait for a download and return {name, bytes}. */

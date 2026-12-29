@@ -9,8 +9,8 @@ How Omni Workspace is tested, how each test was made, and every failure the test
 
 | Layer | What it proves | Where | Count |
 |---|---|---|---:|
-| Unit | the rules engine, parser, gestures (including the camera snap), snap detector, ergonomics, writers, API and relays, calendar, AI adapters, .omniws, lifetime share links, editions, twin, photo to 3D, templates and Kaggle are correct in isolation | `packages/*/test`, `apps/*/test` (`node --test`) | 127 (multiomni 37, hands-voice 31, office-writers 8, api 17, web 34) |
-| Functional end-to-end | the built app works for a person: launch, board, windows, hands, voice, finger snap (camera and microphone), Office exports, calendar, tasks, lattice box, .omniws, cloud save, lifetime share links and QR, AI BYOK, twin, AR studio, templates, stack view, Kaggle, touch | `e2e/*.spec.js` on 5 device projects | see [test-results.md](test-results.md) |
+| Unit | the rules engine, parser, gestures, ergonomics, writers, API and relays, calendar, AI adapters, .omniws, lifetime share links, editions, twin, photo to 3D, templates and Kaggle are correct in isolation | `packages/*/test`, `apps/*/test` (`node --test`) | 244 (multiomni 37, hands-voice 68, office-writers 8, api 42, web 89) |
+| Functional end-to-end | the built app works for a person: launch, board, windows, hands, voice, Office exports, calendar, tasks, lattice box, .omniws, cloud save, lifetime share links and QR, AI BYOK, twin, AR studio, templates, stack view, Kaggle, touch | `e2e/*.spec.js` on 5 device projects | see [test-results.md](test-results.md) |
 | Performance end-to-end | the built app stays fast: load, commands, 500-window board, data engine, hands cost, memory, DOM size | `e2e/perf.spec.js` on 4 device projects | 29 (+3 skipped by design) |
 | Real Office | Word, Excel and PowerPoint open the generated files | PowerShell COM, once per writer change (entry 10 below) | 3 apps |
 
@@ -28,8 +28,7 @@ Every end-to-end run starts the real API (`apps/api`, port 8787, temporary data 
 
 ## How the tests were made
 
-- **Synthetic hands.** `syntheticHand(pose, {x, y, size})` builds 21 MediaPipe-style landmarks for open, pinch, fist, point, thumbs-up/down, horns and the two finger-snap shapes (`snap-set`: thumb on the middle fingertip; `snap-release`: middle finger curled into the palm, thumb resting by the index finger), at any position and depth. The e2e helper `handAt` inverts the camera mirror and the ComfortModel's input zone, so a frame lands on an exact screen point; `hands(page, frames)` feeds frames 33 ms apart (a 30 fps camera) through `window.__omniHands`. Dwell, pinch-drag, two-hand stretch, thumbs-down undo and the deliberate hold on destructive controls are all driven this way, with gestures placed relative to the screen so the same test runs on a phone and a desktop.
-- **Synthetic audio.** The finger-snap detector is tested with generated sound: seeded room noise, a 12 ms-decay click, voiced speech at 180/360/540 Hz with a 4 Hz syllable envelope, a 70 Hz thump, hiss, a click at 0.4% level, double clicks 200 and 600 ms apart. `realsnap` is a 2.2 kHz ring that dies in about 15 ms (optionally over mains hum) and `plosive` is a vowel with a hard "t" burst inside it. For the microphone end to end, `e2e/snap.spec.js` writes these sounds to WAV files and plays them through Chromium's fake audio capture (`--use-file-for-fake-audio-capture`), so the real `getUserMedia` -> `AudioContext` -> `AnalyserNode` -> `SnapDetector` path runs. WebKit has no fake audio input, so those tests are skipped there.
+- **Synthetic hands.** `syntheticHand(pose, {x, y, size})` builds 21 MediaPipe-style landmarks for open, pinch, fist, point, thumbs-up/down and horns, at any position and depth. The e2e helper `handAt` inverts the camera mirror and the ComfortModel's input zone, so a frame lands on an exact screen point; `hands(page, frames)` feeds frames 33 ms apart (a 30 fps camera) through `window.__omniHands`. Dwell, pinch-drag, two-hand stretch, thumbs-down undo and the deliberate hold on destructive controls are all driven this way, with gestures placed relative to the screen so the same test runs on a phone and a desktop.
 - **Voice as text.** Speech recognition is a browser service, so voice is tested at the boundary: `window.__omni.say(text)` runs exactly what a recognised phrase runs, with the voice channel policy (voice gives meaning, hands own space).
 - **Fake transports.** AI providers and MCP servers are tested with a recording stand-in for the Anthropic SDK client and scripted `fetch` responses; the API relays with a fake upstream and fake DNS. No test sends a real key anywhere.
 - **File validators.** .docx/.xlsx/.pptx are unzipped in the test; every XML part must be well-formed, every content-type override and relationship target must exist, and the content is probed (headings, formulas, slide shapes). The same files were then opened in real Microsoft Office.
@@ -52,7 +51,7 @@ A failed end-to-end test keeps a trace: `npx playwright show-trace test-results/
 
 ## What is not covered
 
-- Real devices: emulation does not reproduce thermal throttling, GPU compositing, or the live camera (MediaPipe) and microphone (Web Speech, snap detector) pipelines. The logic behind them is tested with synthetic hand frames and synthetic audio; the live camera and microphone still need a manual check on a real phone, iPad and laptop.
+- Real devices: emulation does not reproduce thermal throttling, GPU compositing, or the live camera (MediaPipe) and microphone (Web Speech) pipelines. The logic behind them is tested with synthetic hand frames and with text in place of speech; the live camera and microphone still need a manual check on a real phone, iPad and laptop.
 - iOS frame rates: Playwright's WebKit on Windows has no GPU compositing, so iPhone/iPad frame rates are regression checks against that engine's measured ceiling (see quality-performance.md), not iPhone numbers.
 - Packaged native apps (Android/iOS, Capacitor in `apps/mobile`) are not part of these runs; they load the same build in the same engines. They are built in CI by `.github/workflows/mobile.yml` (Android debug APK, iOS simulator build), not on this machine (no Java or Android SDK). Locally, `cap add android` and the manifest patch (`scripts/mobile-native.mjs`) were checked. The native speech recognizer (`NativeSpeech` in `apps/web/src/input/speech.js`) has no automated test; it needs a check on a real phone.
 - Live AI providers: the AI layer is tested against fakes; a real key is needed for a live check, and none is stored in the repository.
@@ -186,3 +185,21 @@ Numbered in the order they happened. "Test bug" means the code was right and the
     - e2e: `e2e/keys.spec.js` (mint a key with the admin key, seal a token, test the connection through it, revoke) and the autonomy test in `e2e/omnistack.spec.js`: **8/8** on web, Android phone, iPhone and iPad. Regression `omnistack.spec.js` + `workspace.spec.js` on web: **11/11**. Screenshots `13-rest-api-console` and `14-key-setup` (desktop and phone) added; `10`–`12` retaken: 6/6.
     - Build: main chunk 498.72 kB (gzip 166.07).
     - Full unit run (`npm test`): first run 225/226: the NAHM "trains fast" check (under 3 s) took 8.7 s while the machine was busy; nothing in the training changed. Alone, and on the second full run: **226/226** (multiomni 37, hands-voice 59, office-writers 8, api 40, web 82).
+57. Voice and hands quality, BYOK for Claude / OpenAI / Grok / Gemini, voice to action removed, pages and screens, the bridge launch view, the crew filter (one person by default), and finger snaps removed (2026-12-29 to 2026-12-30).
+    - **Fail → fix during the work:**
+      - Removing the action-mode classes retrained NAHM, and "maybe a sticky thing" became a sure 71% reading. The clarify test now uses "a note stuff" (note 41 / open:note 38 / note:sticky 18).
+      - "close this window" parsed as a window named "this". `NOT_A_NAME` now covers "this / that / the current window" and "that one".
+      - `pickLatest` chose `gpt-5.2-2026-03-01` over `gpt-5.2` because the date counted as a version. `versionOf` strips dates.
+      - Flick e2e: the second sweep jumped the hand from 0.5 to 0.8 in one frame, which itself was a flick and started the cool-down. The test holds at the end position first.
+      - iPhone dock dwell opened Sticky instead of Notepad: `targetAt` returned the last target whose tolerance margin overlapped. A target that contains the cursor now wins, otherwise the nearest within tolerance (unit test added).
+      - Voice could unlock a finger-key lattice box once voice was allowed every intent. `NOT_BY_VOICE` (lock, unlock) refuses it.
+      - The crew question blocked many e2e tests; it is not asked under automation unless the URL has `?crew`.
+      - The crew "no names saved" check failed on the whole state (the log quotes what was said); it now checks the saved workspace in localStorage.
+    - Finger snaps removed at the user's request: the microphone detector (`snap.js`, `SnapController.jsx`), the camera `SnapGesture`, the ✧ button, the launch checkbox, `settings.snap` (dropped on load), `__omni.snap()`, `e2e/snap.spec.js` and 3 unit tests. The orb, hover and "show apps" open the apps menu.
+    - Unit (`npm test`): **244/244** (multiomni 37, hands-voice 68, office-writers 8, api 42, web 89).
+    - e2e full run on web, Android phone, iPhone and iPad (before the snap removal): **283 passed, 7 failed**, 6 skipped (38.5 min).
+      - `[phone] launch-board` lattice drag read the window right after `mouse.up`, before the drop was handled: it now polls until x and y sit on the 24-unit lattice.
+      - `[phone] snap.spec` (microphone snap): removed with the feature.
+      - 5 iPad tests at the end of the run timed out while the machine was loaded (office .xlsx download, sign talk, autonomous agents, .omniws export, cloud save). Rerun alone: **5/5**.
+    - e2e after the snap removal, the changed specs (launch-board, studio, features, hands, crew) on all 4 devices: **140/140** (14.9 min).
+    - Build: main chunk 535.98 kB (gzip 179.07); the Anthropic SDK is a separate lazy chunk (496.05 kB, gzip 108.68).

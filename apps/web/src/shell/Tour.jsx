@@ -10,10 +10,10 @@ const DONE = 'omni.tour.v1';
  */
 export const TOUR = [
   { at: null, title: 'Welcome aboard', body: 'Omni Workspace starts minimal: notepad, sticky notes, tasks and calendar. Everything else is a pack you add when you need it.' },
-  { at: 'orb', title: 'The orb: your apps', body: 'Tap it, hover it with a hand, snap your fingers or say "show apps". Apps are grouped by pack; "+ Office pack" and the others add more.' },
-  { at: 'talk', title: 'Talk to it', body: 'Hold Space or 🎙 and speak: "schedule a call with Sam tomorrow at 3 pm IST", "add task send the report", "take a note the vendor called".' },
-  { at: 'toggle-action', title: 'Voice to action ⚡', body: 'Turn it on and say whole sentences: "tomorrow I have a meeting with Priya at 3 and I need to send the slides before that". Each part is done and written in "Voice actions".' },
-  { at: 'toggle-hands', title: 'Hands ✋', body: 'Pinch to grab, open hand to let go, two hands to zoom. Signs: ✌ sticky, three fingers tasks, 🤘 notepad, little finger calendar, 🤙 listen once, 👍 approve, 👎 undo. Swipe to switch windows, clap for action mode.' },
+  { at: 'orb', title: 'The orb: your apps', body: 'Tap it, hover it with a hand or say "show apps". Apps are grouped by pack; "+ Office pack" and the others add more.' },
+  { at: 'talk', title: 'Talk to it', body: 'Hold Space or 🎙 and speak: "open calendar", "minimize notes", "full screen docs", "schedule a call with Sam tomorrow at 3 pm", "add task send the report".' },
+  { at: 'screens', title: 'Pages and screens', body: 'Each screen is its own board. "Add new screen", "add new page", "next screen", or the + buttons here. Flick an open hand sideways to change screen.' },
+  { at: 'toggle-hands', title: 'Hands ✋', body: 'Point to aim, pinch to grab and carry, open your hand to let go, pinch with both hands to stretch the board. Rest on a button to press it. 👍 approves, 👎 undoes. Nothing else needs learning.' },
   { at: 'menu', title: 'Packs and settings', body: 'Office, AI, AR, Assist and Virtual packs: add only what you use. Themes, hand sensitivity and the editions live here too.' },
   { at: null, title: 'Learn any time', body: 'Say "help", "learn about calendar", "gesture guide" or "mind gym" — the Assistant teaches every feature, and the mind gym trains memory and focus with hand sequences.' },
 ];

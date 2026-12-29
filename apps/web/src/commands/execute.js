@@ -2,13 +2,13 @@
  * One executor for every input: voice transcripts, the command palette, gesture shortcuts and the
  * assistant window all become intents (from @omni/hands-voice parseCommand) and land here.
  */
-import { parseCommand, allowedFor, intentChannel, HAND_MODES, parseActions, describeAction } from '@omni/hands-voice';
+import { parseCommand, allowedFor, HAND_MODES } from '@omni/hands-voice';
 import { PACK_BY_ID, OPTIONAL_PACKS, intentPack, packOf, packOn, packFromWords, availablePacks } from '../packs/index.js';
 import { trend, forecast, correlation, groupBy, histogram } from '@omni/multiomni';
 import { addCSVAsync, addVirtual, getColumn, columnMeta, getDataset, formatNumber, exportCSV, serializeDatasets, formatBytes } from '../state/datasets.js';
 import { salesCSV } from '../data/demo.js';
 import { api, apiBase } from '../lib/api.js';
-import { viewCenter, workspaceDoc } from '../state/store.jsx';
+import { viewCenter, workspaceDoc, whereAmI } from '../state/store.jsx';
 import { meetingFromIntent, findFreeSlot, resolveDay, agenda, addDays, formatTime, formatDay, startOfDay } from '../lib/calendar.js';
 import { download as saveFile } from '../lib/download.js';
 // the Office writers (docx, xlsx, pptx, ics) load on the first export, not with the app
@@ -17,8 +17,8 @@ import { omniwsText, OMNIWS_MIME } from '../lib/omniws.js';
 import { lifetimeLink, shareBase, takeShareBackup, LINK_MAX } from '../lib/sharelink.js';
 import { EDITION, FEATURES, gate } from '../features.js';
 import { planJob, newJob } from '../lib/twin.js';
-import { omnistackReady, ask as askOmnistack } from '../ai/omnistack.js';
-import { actionPrompt, readCommands, toActions } from './omnicommands.js';
+import { aiReady } from '../ai/providers.js';
+import { getCrew, setCrew, owner, nameOf, addPerson, whoFor } from '../lib/crew.js';
 
 const TEXT_APPS = new Set(['note', 'doc', 'sticky']);
 
@@ -41,7 +41,6 @@ export const appContext = (state, extra = {}) => ({
   focusKind: state.windows.find((w) => w.id === state.focusId)?.kind || null,
   pendingMeetings: state.meetings.filter((m) => m.status === 'pending').length,
   twinAwaiting: (state.twin?.jobs || []).some((j) => j.status === 'awaiting'),
-  actionMode: !!state.settings.voiceAction,
   ...extra,
 });
 /** Misunderstood sentences in a row before Omni stops guessing and asks for simple phrases. */
@@ -62,8 +61,6 @@ export const SIMPLE_PHRASES = [
   { say: 'sticky note', sounds: 'STIK-ee · noht' },
   { say: 'help', sounds: 'help' },
 ];
-/** How long voice to action waits for Omnistack before doing what the rules can. */
-const OMNISTACK_ACTION_MS = 60_000;
 /** Actions that remove or reject something: a guess by the model never runs them, it asks first. */
 const RISKY = new Set(['unschedule', 'meetreject', 'taskdelete', 'close', 'closeall', 'clear', 'reset', 'twinreject', 'undo']);
 const concrete = (i) => i && !['dictate', 'none'].includes(i.intent) && !(i.intent === 'ask' && (i.confidence ?? 1) < 0.7);
@@ -87,9 +84,6 @@ const download = (name, text, type = 'text/plain') => saveFile(name, text, type)
 export function createExecutor(getState, dispatch) {
   const say = (text, kind = 'info') => dispatch({ type: 'toast', text, kind });
   let resetAsked = 0; // "reset" arms a confirmation for 30 s; "confirm reset" then erases
-
-  // the last voice-to-action batch, so "undo that" or a thumbs down takes the whole batch back
-  let lastBatch = null;
   const packsInUse = (st) => {
     const need = {};
     for (const w of st.windows) {
@@ -112,6 +106,23 @@ export function createExecutor(getState, dispatch) {
     dispatch({ type: 'open', kind, props, title, id });
     return id;
   };
+
+  /** Bring a window forward and into the middle of the view (restoring it if it was minimized). */
+  const bringIntoView = (w) => {
+    if (w.min) dispatch({ type: 'restore', id: w.id });
+    dispatch({ type: 'focus', id: w.id });
+    const st = getState();
+    const z = st.camera.zoom;
+    dispatch({ type: 'camera', camera: { x: st.viewport.w / 2 - (w.x + w.w / 2) * z, y: st.viewport.h / 2 - (w.y + w.h / 2) * z } });
+  };
+
+  /** The window a spoken name means: the focused one of that kind, else the frontmost. */
+  const windowFor = ({ kind, name }) => {
+    const st = getState();
+    const pool = st.windows.filter((w) => !w.boxed && (kind ? w.kind === kind : String(w.title || '').toLowerCase().includes(String(name || '').toLowerCase())));
+    return pool.find((w) => w.id === st.focusId) || [...pool].sort((a, b) => (a.min === b.min ? b.z - a.z : a.min ? 1 : -1))[0] || null;
+  };
+  const appLabel = (kind) => ({ note: 'notepad', doc: 'docs', sheet: 'sheets', ai: 'AI chat', aistudio: 'AI Studio', voicemode: 'voice mode', signtalk: 'sign talk', liveview: 'live view', ar3d: 'AR studio', vlattice: 'virtual lattice' }[kind] || kind);
 
   const needColumn = (ctx, column) => {
     const col = column || ctx.column;
@@ -248,7 +259,7 @@ export function createExecutor(getState, dispatch) {
           say('No open tasks to hand over.', 'info');
           return 'nothing assigned';
         }
-        const hasAI = FEATURES.ai && omnistackReady(state.settings);
+        const hasAI = FEATURES.ai && aiReady(state.settings);
         for (const t of picked) dispatch({ type: 'twinJob', job: newJob(t, planJob(t, { columns: ctx.columns, hasAI })) });
         openOrFocus('twin', {}, undefined);
         const msg = `Assigned ${picked.length} task${picked.length === 1 ? '' : 's'} to ${state.twin.name} (${state.twin.mode === 'auto' ? 'completes on its own' : 'waits for your approval'}).`;
@@ -291,6 +302,14 @@ export function createExecutor(getState, dispatch) {
         dispatch({ type: 'settings', settings: { launched: true } });
         return 'engaged';
       case 'open': {
+        // "open calendar": the calendar you have, brought forward; "new calendar" makes another
+        if (intent.reuse) {
+          const have = windowFor({ kind: intent.kind });
+          if (have) {
+            bringIntoView(have);
+            return `showing ${appLabel(intent.kind)}`;
+          }
+        }
         const pk = packOf(intent.kind);
         if (pk && !packOn(state.settings, pk)) say(`${PACK_BY_ID[pk].label} switched on for ${intent.kind}. Say "remove ${pk} pack" to hide it again.`, 'info');
         let props = ['sheet', 'chart', 'analysis'].includes(intent.kind) && ctx.datasetId ? { datasetId: ctx.datasetId, column: ctx.column } : {};
@@ -332,6 +351,134 @@ export function createExecutor(getState, dispatch) {
         dispatch({ type: 'settings', settings: { hud: true, hudPrevLayout: s.hud ? s.hudPrevLayout : s.layout || 'board', layout: 'stack' } });
         say('Glasses mode: say a command, “what am I looking at”, or “exit glasses mode”.', 'info');
         return 'glasses mode on';
+      }
+      case 'window': {
+        // one app by name: close / minimize / maximize / full screen / restore / show
+        const w = windowFor(intent);
+        const what = intent.kind ? appLabel(intent.kind) : `"${intent.name}"`;
+        if (!w) {
+          if (intent.kind && ['focus', 'maximize', 'fullscreen', 'restore'].includes(intent.op)) {
+            // asked to show an app that is not open: open it, then do the rest
+            await run({ intent: 'open', kind: intent.kind, source: intent.source });
+            const made = windowFor(intent);
+            if (made && intent.op === 'maximize') dispatch({ type: 'maximize', id: made.id });
+            if (made && intent.op === 'fullscreen') dispatch({ type: 'fullscreen', id: made.id });
+            return `opened ${what}`;
+          }
+          say(`No ${what} window is open.`, 'info');
+          return 'not open';
+        }
+        switch (intent.op) {
+          case 'close':
+            dispatch({ type: 'close', id: w.id });
+            return `closed ${what}`;
+          case 'minimize':
+            dispatch({ type: 'minimize', id: w.id });
+            return `minimized ${what}`;
+          case 'maximize':
+            if (w.min) dispatch({ type: 'restore', id: w.id });
+            if (!w.restore) dispatch({ type: 'maximize', id: w.id });
+            dispatch({ type: 'focus', id: w.id });
+            return `maximized ${what}`;
+          case 'fullscreen':
+            dispatch({ type: 'fullscreen', id: w.id });
+            return `${what} full screen`;
+          default:
+            bringIntoView(w);
+            return `showing ${what}`;
+        }
+      }
+      case 'crew': {
+        // who is at the helm: one person (solo) by default; a named crew when that person allows it
+        const c = getCrew();
+        const names = (list) => list.map(nameOf).join(', ');
+        const tell = (msg) => {
+          say(msg, 'success');
+          return msg;
+        };
+        const find = (name) => c.people.find((p) => p.name.toLowerCase() === String(name).toLowerCase());
+        switch (intent.op) {
+          case 'on':
+            setCrew({ ...c, mode: 'crew' });
+            return tell(c.people.length > 1 ? `Crew mode: ${names(c.people)} can all use voice and hands.` : 'Crew mode on. Add people by name ("add persona Priya") so the app knows them; until then only the people near the device are heard.');
+          case 'off':
+            setCrew({ ...c, mode: 'solo' });
+            return tell(`Solo: only ${nameOf(owner(c))}, near the device, is heard and seen.`);
+          case 'who':
+            return tell(c.mode === 'solo' ? `${nameOf(owner(c))} is at the helm (solo).` : `${nameOf(owner(c))} is at the helm; crew: ${names(c.people)}.`);
+          case 'add': {
+            if (find(intent.name)) return tell(`${intent.name} is already in the crew.`);
+            const id = addPerson(intent.name);
+            window.dispatchEvent(new CustomEvent('omni:crew', { detail: { open: true, teach: id } }));
+            return tell(`Added ${intent.name}. Teach the app their hand and voice in Crew.`);
+          }
+          case 'handover': {
+            const p = find(intent.name) || getCrew().people.find((x) => x.id === addPerson(intent.name));
+            setCrew((cur) => ({ ...cur, ownerId: p.id }));
+            return tell(`${p.name} is at the helm now.`);
+          }
+          case 'name':
+            setCrew((cur) => ({ ...cur, people: cur.people.map((p) => (p.id === cur.ownerId ? { ...p, name: intent.name } : p)) }));
+            return tell(`Hello, ${intent.name}.`);
+          default:
+            window.dispatchEvent(new CustomEvent('omni:crew', { detail: { open: true } }));
+            return 'crew';
+        }
+      }
+      case 'screen': {
+        // pages hold screens; each screen is its own board of windows
+        const here = whereAmI(state);
+        const isPage = intent.level === 'page';
+        const tell = (msg) => {
+          say(msg, 'success');
+          return msg;
+        };
+        const where = () => {
+          const w = whereAmI(getState());
+          return `${w.page.name} › ${w.screen.name}`;
+        };
+        switch (intent.op) {
+          case 'add':
+            dispatch({ type: isPage ? 'pageAdd' : 'screenAdd', name: intent.name || undefined });
+            return tell(`New ${intent.level}: ${where()}`);
+          case 'next':
+          case 'prev': {
+            const step = intent.op === 'next' ? 1 : -1;
+            if (isPage) {
+              const p = state.pages[here.pageIndex + step];
+              if (!p) return tell(`No ${intent.op === 'next' ? 'next' : 'previous'} page. Say "add new page".`);
+              dispatch({ type: 'screenGo', id: state.screens.find((sc) => sc.pageId === p.id).id });
+            } else {
+              const sc = here.pageScreens[here.screenIndex + step];
+              if (!sc) return tell(`No ${intent.op === 'next' ? 'next' : 'previous'} screen on ${here.page.name}. Say "add new screen".`);
+              dispatch({ type: 'screenGo', id: sc.id });
+            }
+            return tell(where());
+          }
+          case 'go': {
+            const list = isPage ? state.pages : here.pageScreens;
+            const q = String(intent.name || '').toLowerCase();
+            const hit = intent.n ? list[intent.n - 1] : list.find((x) => x.name.toLowerCase() === q) || list.find((x) => x.name.toLowerCase().includes(q));
+            if (!hit) return tell(`No ${intent.level} ${intent.n || `"${intent.name}"`} (there ${list.length === 1 ? 'is' : 'are'} ${list.length}).`);
+            dispatch({ type: 'screenGo', id: isPage ? state.screens.find((sc) => sc.pageId === hit.id).id : hit.id });
+            return tell(where());
+          }
+          case 'rename':
+            if (!intent.name) return 'say the new name';
+            dispatch({ type: isPage ? 'pageRename' : 'screenRename', name: intent.name });
+            return tell(`Renamed: ${where()}`);
+          case 'remove': {
+            if (isPage ? state.pages.length < 2 : state.screens.length < 2) return tell(`This is the only ${intent.level}; it stays.`);
+            const n = isPage ? state.windows.length + state.screens.filter((sc) => sc.pageId === here.page.id && sc.id !== state.screenId).reduce((k, sc) => k + (sc.windows || []).length, 0) : state.windows.length;
+            dispatch({ type: isPage ? 'pageRemove' : 'screenRemove' });
+            return tell(`Removed the ${intent.level}${n ? `; its ${n} window${n === 1 ? '' : 's'} moved here` : ''}: ${where()}`);
+          }
+          case 'list':
+            window.dispatchEvent(new CustomEvent('omni:screens', { detail: { open: true } }));
+            return `${state.pages.length} page${state.pages.length === 1 ? '' : 's'}, ${state.screens.length} screen${state.screens.length === 1 ? '' : 's'}`;
+          default:
+            return 'unknown';
+        }
       }
       case 'minimize':
         if (!intent.all && !ctx.focus) return 'nothing focused';
@@ -471,7 +618,6 @@ export function createExecutor(getState, dispatch) {
         return `pan ${intent.dir}`;
       }
       case 'undo':
-        if (lastBatch && Date.now() - lastBatch.at < 120000) return undoBatch();
         dispatch({ type: 'undo' });
         return 'undo';
       case 'redo':
@@ -586,10 +732,6 @@ export function createExecutor(getState, dispatch) {
         say(`${PACK_BY_ID[id].label} removed. Say "add ${id} pack" to bring it back.`, 'success');
         return `${id} pack off`;
       }
-      case 'actionmode':
-        dispatch({ type: 'settings', settings: { voiceAction: !!intent.on, ...(intent.on ? { voice: true } : {}) } });
-        say(intent.on ? 'Voice to action on: say whole sentences, I will do each part and write it in "Voice actions".' : 'Voice to action off.', 'success');
-        return intent.on ? 'action mode on' : 'action mode off';
       case 'vfeed':
         openOrFocus('vlattice', { feed: intent.feed, nonce: Math.random() }, 'Virtual lattice');
         return `feed ${intent.feed}`;
@@ -1005,7 +1147,7 @@ export function createExecutor(getState, dispatch) {
         return { intent, result, refused: true };
       }
       if (!allowedFor(intent.intent, channel) && !(channel === 'voice' && intent.intent === 'dictate')) {
-        result = intentChannel(intent.intent) === 'hands' ? `"${text}" is a space action: use your hands (rail, pinch) or Ctrl+K.` : `"${text}" needs voice or Ctrl+K: hands move space, voice gives meaning.`;
+        result = channel === 'voice' ? `"${text}" is for your hands or Ctrl+K: a lattice box locks and unlocks only by hand (its finger key), never by voice.` : `"${text}" needs voice or Ctrl+K: hands move space; asking and making need words.`;
         say(result, 'info');
         dispatch({ type: 'log', entry: { source, text, intent: intent.intent, result, refused: true } });
         return { intent, result, refused: true };
@@ -1019,111 +1161,14 @@ export function createExecutor(getState, dispatch) {
       result = `error: ${e.message}`;
       say(result, 'error');
     }
-    dispatch({ type: 'log', entry: { source, text, intent: intent.intent, result: String(result ?? '') } });
+    const who = whoFor(source);
+    dispatch({ type: 'log', entry: { source, text, intent: intent.intent, result: String(result ?? ''), ...(who ? { who } : {}) } });
     return { intent, result };
   }
 
   /**
-   * Voice to action: one spoken sentence becomes a batch of actions (parseActions), each gated
-   * like runText, all written to the "Voice actions" notepad. Returns {actions, results}.
-   * Cost: O(n) to parse the sentence, then one action each; the batch diff is O(w + m + t).
-   */
-  /**
-   * A sentence the rules found no actions in, read by Omnistack (when the AI pack is on and the Omni
-   * API is there): its command lines go back through parseCommand. null = not available or nothing.
-   */
-  async function omnistackActions(text, ctx) {
-    const s = getState();
-    if (!FEATURES.ai || !packOn(s.settings, 'ai') || !omnistackReady(s.settings)) return null;
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), OMNISTACK_ACTION_MS);
-    window.dispatchEvent(new CustomEvent('omni:work', { detail: { on: true, text } }));
-    say('Asking Omnistack what to do…', 'info');
-    try {
-      const r = await askOmnistack({ text: actionPrompt(text), outputs: ['text'], tier: s.settings.ai?.models?.omnistack || 'auto', settings: s.settings, signal: ctrl.signal, extra: { max_tokens: 200 } });
-      const out = toActions(readCommands(r.text), { columns: ctx.columns, risky: RISKY });
-      return out.actions.length ? out : null;
-    } catch (e) {
-      say(`Omnistack could not read it (${e.name === 'AbortError' ? 'no answer in time' : e.message}).`, 'info');
-      return null;
-    } finally {
-      clearTimeout(t);
-      window.dispatchEvent(new CustomEvent('omni:work', { detail: { on: false } }));
-    }
-  }
-
-  async function runActions(text, source = 'voice') {
-    const s0 = getState();
-    const ctx = activeContext(s0);
-    let actions = parseActions(text, { columns: ctx.columns });
-    let via = '';
-    let dropped = [];
-    if (actions.length <= 1 && (!actions.length || actions[0].intent.intent === 'dictate')) {
-      const o = await omnistackActions(text, ctx);
-      if (!o) return runText(text, source);
-      ({ actions, dropped } = o);
-      via = ' (read by Omnistack)';
-    }
-    const before = { w: new Set(s0.windows.map((w) => w.id)), m: new Set(s0.meetings.map((m) => m.id)), t: new Set(s0.tasks.map((t) => t.id)) };
-    const lines = [];
-    const results = [];
-    window.dispatchEvent(new CustomEvent('omni:work', { detail: { on: true, text } }));
-    for (const a of actions) {
-      const intent = { ...a.intent, text: a.clause };
-      const locked = gate(intent, FEATURES) || (intentPack(intent.intent) && !packOn(getState().settings, intentPack(intent.intent)) ? `needs the ${PACK_BY_ID[intentPack(intent.intent)].label}` : null) || (!allowedFor(intent.intent, 'voice') ? 'a hands action' : null);
-      let r;
-      if (locked) r = `skipped (${locked})`;
-      else {
-        try {
-          r = await run({ ...intent, source: 'voice' });
-        } catch (e) {
-          r = `error: ${e.message}`;
-        }
-      }
-      results.push(r);
-      lines.push(`${describeAction(a)}  →  ${String(r ?? '').slice(0, 140)}`);
-      dispatch({ type: 'log', entry: { source, text: a.clause, intent: intent.intent, result: String(r ?? ''), batch: true } });
-    }
-    const s1 = getState();
-    lastBatch = {
-      at: Date.now(),
-      windows: s1.windows.filter((w) => !before.w.has(w.id)).map((w) => w.id),
-      meetings: s1.meetings.filter((m) => !before.m.has(m.id)).map((m) => m.id),
-      tasks: s1.tasks.filter((t) => !before.t.has(t.id)).map((t) => t.id),
-    };
-    // the log notepad: one entry per sentence
-    for (const d of dropped) lines.push(`${d.clause}  →  not run: ${d.why}`);
-    const stamp = formatTime(Date.now());
-    const entry = `[${stamp}] "${text.trim()}"${via}\n${lines.map((l) => `   ${l}`).join('\n')}`;
-    const log = s1.windows.find((w) => w.kind === 'note' && w.props.voiceLog);
-    if (log) dispatch({ type: 'props', id: log.id, props: { text: `${log.props.text || ''}${log.props.text ? '\n\n' : ''}${entry}` } });
-    else {
-      const id = uid('w');
-      dispatch({ type: 'open', id, kind: 'note', props: { voiceLog: true, text: entry }, title: 'Voice actions' });
-      lastBatch.windows.push(id);
-    }
-    window.dispatchEvent(new CustomEvent('omni:work', { detail: { on: false } }));
-    const msg = `Did ${actions.length} thing${actions.length === 1 ? '' : 's'}${via}: ${actions.map((a) => a.intent.intent).join(', ')}. Say "undo that" to take them back.`;
-    say(msg, 'success');
-    return { actions, results, result: msg };
-  }
-
-  function undoBatch() {
-    const b = lastBatch;
-    lastBatch = null;
-    if (!b) return 'nothing to undo';
-    for (const id of b.meetings) dispatch({ type: 'unmeeting', id });
-    for (const id of b.tasks) dispatch({ type: 'untask', id });
-    for (const id of b.windows) dispatch({ type: 'close', id });
-    const msg = `Took back the last batch (${b.meetings.length} meetings, ${b.tasks.length} tasks, ${b.windows.length} windows).`;
-    say(msg, 'success');
-    return msg;
-  }
-
-  /** What the microphone heard: a batch in voice-to-action mode, else one command. */
-  /**
    * A spoken sentence. While a Voice mode conversation is live, what is said goes to that window
-   * (it is talk for Omnistack, not commands); otherwise it runs as a command (or actions).
+   * (it is talk for Omnistack, not commands); otherwise it runs as one command.
    */
   const runVoice = (text) => {
     const live = getState().windows.find((w) => w.kind === 'voicemode' && w.props.live && !w.minimized);
@@ -1131,14 +1176,15 @@ export function createExecutor(getState, dispatch) {
       window.dispatchEvent(new CustomEvent('omni:voicemode-heard', { detail: { id: live.id, text } }));
       return Promise.resolve({ result: 'to voice mode' });
     }
-    return getState().settings.voiceAction ? runActions(text, 'voice') : runText(text, 'voice');
+    return runText(text, 'voice');
   };
 
   /** Space actions from the hands rail (already hands-owned, no parsing). */
   const hand = (intent) => run(intent).then((result) => {
-    dispatch({ type: 'log', entry: { source: 'hands', text: intent.label || intent.intent, intent: intent.intent, result: String(result ?? '') } });
+    const who = whoFor('hands');
+    dispatch({ type: 'log', entry: { source: 'hands', text: intent.label || intent.intent, intent: intent.intent, result: String(result ?? ''), ...(who ? { who } : {}) } });
     return result;
   });
 
-  return { run, runText, pickSuggestion, suggestions: () => miss, runActions, runVoice, undoBatch, hasBatch: () => !!lastBatch && Date.now() - lastBatch.at < 120000, hand, loadDemo, centerWorld: () => viewCenter(getState()) };
+  return { run, runText, pickSuggestion, suggestions: () => miss, runVoice, hand, loadDemo, centerWorld: () => viewCenter(getState()) };
 }

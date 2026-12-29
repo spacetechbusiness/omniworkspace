@@ -30,7 +30,7 @@ Contents
  SENSORS                PERCEPTION                    CONTEXT STREAMS              FUSION                 ACTION          FEEDBACK
  ───────                ──────────                    ───────────────              ──────                 ──────          ────────
  camera                 pose classifier (11 shapes)   gesture context              resolveSign(sign,app)
- 21 landmarks/hand ───► swipe / clap / snap detectors ─► ring buffer of signs ───┐                        executor ──► toasts
+ 21 landmarks/hand ───► swipe / clap detectors ────────► ring buffer of signs ───┐                        executor ──► toasts
  ~30 frames/s           One Euro filter (smoothing)    hold quality, errors     │                        (one place    calendar review
                                                                                 ├─► decide(text, app) ──► that acts)   companion speech
  microphone             speech recognizer (text)      voice context            │     rules  ⊕            │            Voice actions log
@@ -39,10 +39,10 @@ Contents
                                                                                 │     working memory   working memory ◄─┘
  app state ────────────────────────────────────────► app context ──────────────┘   (last 4 actions)
  (focused app, pending meetings, twin waiting,
-  palette, mind gym, action mode)
+  palette, mind gym, screens)
 ```
 
-- **Perception** lives in the gesture module (`gestures.js`). It turns raw landmarks and sound into named events: a pose, a held sign, a swipe, a clap, a snap. A One Euro filter steadies each hand's position first, and on screen the cursor glides between camera frames (`apps/web/src/input/glide.js`); that smoothing changes only the picture, not where a press lands.
+- **Perception** lives in the gesture module (`gestures.js`). It turns raw landmarks into named events: a pose, a held sign, a swipe, a clap. A One Euro filter steadies each hand's position first, and on screen the cursor glides between camera frames (`apps/web/src/input/glide.js`); that smoothing changes only the picture, not where a press lands.
 - **Context** is three streams:
   - gesture: what the hands did recently;
   - voice: what was said, read two ways;
@@ -94,7 +94,6 @@ Perception names the event. The gesture context decides what it means **here and
 | swipe left / right | previous / next window |
 | swipe up | arrange in a grid |
 | swipe down | fold the focused window away |
-| clap | voice to action on / off |
 
 While the mind gym runs, signs are its answers (`gym-answer`); swipes and claps still act on the board. Every event goes onto a fixed-size timeline (a ring buffer of 32). The engine reads that timeline for hold quality and for a burst of undos (see [contextual exercises](#contextual-exercises)).
 

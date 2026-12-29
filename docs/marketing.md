@@ -71,7 +71,7 @@ Market size: not researched. Placeholder for the owner: ______ (source: ______).
 | Pillar | Message | Supporting points | Avoid |
 |---|---|---|---|
 | **1. One board** | All your work in one infinite space. | 19 app kinds; minimise, maximise, full screen; a stack view with one app per screen; lattice boxes to lock windows away; fit-all overview. | "Replaces all your apps." |
-| **2. Hands and voice** | Hands own space. Voice owns meaning. The keyboard runs everything. | No overlap: voice never moves windows, hands never ask questions. Always-on voice. Finger snap opens apps, seen by the camera or heard by the microphone. | Implying voice audio never leaves the device (speech recognition is a browser service). |
+| **2. Hands and voice** | Hands own space. Voice owns meaning. The keyboard runs everything. | No overlap: voice never moves windows, hands never ask questions. Always-on voice. | Implying voice audio never leaves the device (speech recognition is a browser service). |
 | **3. Rules, not raw data** | Your data, stored as the rules that make it. | Lossless; closed-form statistics; virtual columns of a trillion rows. Structured data compresses best. | Promising the same compression for every dataset. Noisy data compresses less. |
 | **4. Yours: private by design** | Your keys, your device, your files. | BYOK; keys and tokens stay in the browser; hand tracking on the device; the twin's photo is never kept; real Office exports and a portable .omniws file. | "Nothing ever leaves your device." AI calls go to the provider you choose, and cloud save sends rules to the server. |
 | **5. Built for comfort** | Input that adapts to you. | Hold times adjust to you; destructive controls need a steadier hold; three sensitivity levels. | Any health, medical or wellness claim. Do not mention the hidden pacing or break cues as features. |
@@ -106,7 +106,6 @@ Market size: not researched. Placeholder for the owner: ______ (source: ______).
 | Cloud save and share links | Pick up on another device or send a link | Available (Server edition; free hosting may clear saves on redeploy) |
 | Lifetime share link with a QR code | Send a board as a link or scan it onto a phone; the board is inside the link, so it never expires and is not stored on any server. Keys never travel. Your own board comes back with "restore previous workspace". | New (every edition) |
 | .omniws workspace file | A full portable backup of your board, without keys | Available |
-| Finger snap seen by the camera | Snap to open the apps, no microphone needed | New |
 | Stack view | Every app full width, one after another, by category | New |
 | Voice clean-up | "Clear everything" (undoable), "close others", "reset" only after you confirm | New |
 | Templates | 107 business, product and technical templates that open as Docs, Sheets, Slides or diagrams; flow diagrams drawn by your own AI key | New |

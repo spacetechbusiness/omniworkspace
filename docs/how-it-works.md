@@ -30,7 +30,7 @@ Omni Workspace is an npm-workspaces monorepo (one repository, several packages t
 | Folder | Package | What it is |
 |---|---|---|
 | [packages/multiomni](../packages/multiomni/src/index.js) | `@omni/multiomni` | The rules engine: exact closed-form formulas, sequences stored as rules plus exceptions, hybrid data structures, the CSV and stroke codecs, virtual columns, rolling rules for live signals. |
-| [packages/hands-voice](../packages/hands-voice/src/index.js) | `@omni/hands-voice` | Hand gestures (landmarks in, actions out), the command parser for voice and typed text, finger-snap detection, the hidden ergonomics model. |
+| [packages/hands-voice](../packages/hands-voice/src/index.js) | `@omni/hands-voice` | Hand gestures (landmarks in, actions out), the command parser for voice and typed text, the hidden ergonomics model. |
 | [packages/office-writers](../packages/office-writers/src/index.js) | `@omni/office-writers` | Dependency-free writers for .docx, .xlsx, .pptx (a zip of Office XML) and .ics (calendar). |
 | [apps/api](../apps/api/src/app.js) | `@omni/api` | Express 5 REST API: rules endpoints, cloud workspaces, AI and MCP relays. On Render it also serves the built web app. |
 | [apps/web](../apps/web/src/App.jsx) | `@omni/web` | React + Vite single-page app: the board, the apps, the input controllers, AI and the twin. |
@@ -77,7 +77,6 @@ Five inputs drive the app. Each has a clear job ([commands.js](../packages/hands
 | Voice | **Meaning**: what to create, ask, compute, write, save, share | "new document", "average of revenue", "schedule a meeting with Ana tomorrow at 3", "ask ai summarise this week" |
 | Keyboard palette (Ctrl/⌘+K) | **Everything**: the accessibility fallback | any command |
 | Mouse and touch | ordinary pointer use | drag, click, pinch |
-| Finger snap (camera, or microphone if switched on) | one shared shell control | fold or unfold the app sidebar |
 
 A few shell controls (`dock`, `launch`, `handsens`) are shared by every channel. If voice asks for a space action, or a hand tries to ask a question, the command is refused with a hint. This keeps the channels from fighting: a spoken word cannot move a window you are carrying, and a hand twitch cannot start a data query.
 
@@ -90,13 +89,10 @@ A few shell controls (`dock`, `launch`, `handsens`) are shared by every channel.
 5. What a pinch does depends on the hand mode chosen on the rail ([HandRail.jsx](../apps/web/src/shell/HandRail.jsx)): select (carry a window), move (pan), zoom (hand height and depth), scroll, or draw.
 6. **Air touch** presses buttons without touching them: hold the cursor still on a control (dwell), pinch on it, or push toward the screen. Dwell only runs while the hand is still and shaped to aim. A cool-down allows one press per intent. Destructive controls need a 1.6× longer hold.
 7. Two pinching hands stretch the board. Thumbs up confirms (for example, approves a waiting twin action). Thumbs down undoes.
-8. A finger snap seen by the camera folds or unfolds the app sidebar (`SnapGesture`). It needs the thumb on the middle fingertip for 2 frames, then within 260 ms the middle finger curled into the palm with the thumb resting by the index finger. A slow change between those shapes, a fist, a pinch, pointing or a thumbs-up do not count.
 
 Grabs, drags and ink are sent as synthetic pointer events, so windows, sheets and the whiteboard need no special hand code. Sensitivity has three levels, `low`, `medium` and `high` (`SENSITIVITY` in [gestures.js](../packages/hands-voice/src/gestures.js)). Each level sets the rule window, filter cutoffs, dead zone, pinch thresholds, dwell times and cool-down.
 
 **Voice.** [VoiceController.jsx](../apps/web/src/input/VoiceController.jsx) uses the browser's Web Speech API. Inside the Android and iPhone apps the WebView has none, so [speech.js](../apps/web/src/input/speech.js) puts the device's own recognizer behind the same interface (`NativeSpeech`). That recognizer gives partial results only, so a phrase counts as final when it stops by itself or when the words have not changed for 1.1 s. Hold Space (or the talk button) to talk, or switch on always-listening (∞, or say "always listen"). Browsers stop recognition on their own, so always-listening restarts it, with a growing pause (0.3 s up to 8 s) after quick failures. Each final phrase runs as a voice command.
-
-**Finger snap.** The camera always sees snaps (step 8 above), so no microphone is needed. With "Hear finger snaps too (mic)" on, [SnapController.jsx](../apps/web/src/input/SnapController.jsx) also reads microphone samples about every 16 ms into `SnapDetector` ([snap.js](../packages/hands-voice/src/snap.js)). The detector looks at the high-frequency level (the RMS of the sample-to-sample difference). Mains hum, fans and the low tones of a voice barely reach it, while a snap, which peaks around 1.5 to 3.5 kHz, jumps far above the room's floor. The burst must come out of a quiet frame, measured above 300 Hz so hum does not count, which rejects the "t" inside a word. It must also die away within 140 ms. An audio context that starts suspended is resumed at once and on the next click, key or touch. Audio stays on the device.
 
 ### One executor, one synchronous store
 
@@ -350,7 +346,6 @@ These are the known limits of the code and of the measurements.
 - **Speech needs browser support.** Voice uses the Web Speech API (the device recognizer in the phone apps). Where neither is there, the microphone switch is disabled; the palette, mouse, touch and hands still work. Some browsers ask for a click before opening the microphone.
 - **The phone apps are built in CI only.** No automated test runs inside the native apps, and the native speech recognizer has no automated test. The tests cover the same build in the same engines (Chromium for Android, WebKit for iOS); a real-device check is still needed.
 - **Lifetime links have a size limit and cannot be withdrawn.** Very large boards do not fit (above 100,000 characters the cloud link or a `.omniws` file is offered). Anyone who has a lifetime link can open that copy of the board for good.
-- **Microphone snaps are tested only in Chromium.** The end-to-end tests feed generated sound through Chromium's fake microphone; WebKit has no such input, so on Safari only the camera snap is tested.
 - **Hands need the model download.** The MediaPipe runtime and hand model are fetched from public CDNs when the camera is switched on, and the service worker does not cache them.
 - **Rules only help structured data.** Random or noisy columns stay as RAW blocks with little or no compression, and their statistics cost O(n) inside those blocks. The engine's own list of such cases is in [multi-omnidimensional.md](multi-omnidimensional.md#where-ordinary-structures-win).
 - **Some answers are estimates.** Harmonic sums beyond 2,048 terms, float display paths and the rolling rule use floating point. The exact-versus-estimate table is in [multi-omnidimensional.md](multi-omnidimensional.md#exact-or-estimate-the-guarantees-table).

@@ -4,7 +4,7 @@ import { parseCommand } from '@omni/hands-voice';
 import { runTeam } from '../../ai/team.js';
 import { workspaceTools, webTools, mcpTools, pickTools, COMPONENT_TEMPLATES, componentSystem, needsPerson } from '../../ai/tools.js';
 import { candidateKey } from '../../ai/web.js';
-import { PROVIDERS } from '../../ai/providers.js';
+import { PROVIDERS, providerOf } from '../../ai/providers.js';
 import { apiBase } from '../../lib/api.js';
 import { FEATURES } from '../../features.js';
 
@@ -12,14 +12,17 @@ const DEFAULT_COMPONENT = { id: null, ...COMPONENT_TEMPLATES[0] };
 
 /**
  * An AI component in a window: chat with an agent that can operate the workspace (and the user's
- * MCP servers) through tools. The model is Omnistack (the owner's, on Kaggle) through the Omni API;
+ * MCP servers) through tools. The model is the one chosen in AI Studio: Omnistack (the owner's, on
+ * Kaggle, through the Omni API) or Claude, OpenAI, Gemini or Grok with your own key;
  * mutating actions ask first when the component says so.
  */
 export function AIChatApp({ win, executor }) {
   const { state, dispatch } = useStore();
   const comp = state.aiComponents.find((c) => c.id === win.props.componentId) || DEFAULT_COMPONENT;
   const ai = state.settings.ai || {};
-  const model = PROVIDERS.omnistack.models.includes(comp.model) ? comp.model : ai.models?.omnistack || PROVIDERS.omnistack.model;
+  // the component's own AI and model when it names one, else the one chosen in AI Studio
+  const provider = PROVIDERS[comp.provider] ? comp.provider : providerOf(state.settings);
+  const model = comp.provider === provider && comp.model ? comp.model : provider === 'omnistack' && PROVIDERS.omnistack.models.includes(comp.model) ? comp.model : ai.models?.[provider] || PROVIDERS[provider].model;
   // fully autonomous: the setting (AI Studio, or "autonomous mode on") or this component's own
   // "ask before changes" turned off; removing things and new connectors still ask
   const autonomous = ai.autonomy === 'auto' || comp.ask === false;
@@ -54,7 +57,7 @@ export function AIChatApp({ win, executor }) {
       const r = await runTeam({
         request: prompt,
         model,
-        settings: stateRef.current.settings,
+        settings: { ...stateRef.current.settings, ai: { ...(stateRef.current.settings.ai || {}), provider } },
         system: componentSystem(comp, { tools, autonomous }),
         tools,
         maxSteps: autonomous ? 16 : 8,
@@ -114,7 +117,7 @@ export function AIChatApp({ win, executor }) {
           <option value="">Ship computer</option>
           {state.aiComponents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <span className="pill" data-testid="ai-engine">Omnistack · {model}</span>
+        <span className="pill" data-testid="ai-engine">{PROVIDERS[provider].label.replace(/ \(.*\)$/, '')} · {model}</span>
         <label className="small" title="Autonomous: the agents carry the whole job through without asking; deleting, resetting and new connectors still ask">
           <input type="checkbox" checked={ai.autonomy === 'auto'} onChange={(e) => dispatch({ type: 'settings', settings: { ai: { ...ai, autonomy: e.target.checked ? 'auto' : 'ask' } } })} data-testid="ai-autonomy" /> Autonomous
         </label>

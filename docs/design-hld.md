@@ -68,11 +68,11 @@ Last updated: 2026-12-27
 | Shell | `apps/web/src/shell/` | Launch bay, top bar, orb dock grouped by pack, hand rail, palette, suggestions, packs dialog, tour, toasts, share dialog, starfield |
 | Board | `apps/web/src/board/` | Infinite board with camera, windows, full screen, stack view, LOD tile overview below zoom 0.3 |
 | Packs | `apps/web/src/packs/` | Pack registry and the apps of each pack |
-| Input | `apps/web/src/input/` | Camera hands with the cursor glide, voice, finger snap from the microphone, native speech bridge |
+| Input | `apps/web/src/input/` | Camera hands with the cursor glide, voice, native speech bridge |
 | Command core | `apps/web/src/commands/execute.js`, `features.js`, `packs/index.js` | Parse, gate (edition, pack, channel), run, log, suggest, batch, undo |
 | State | `apps/web/src/state/` | Synchronous store and reducer, dataset registry, encode worker |
 | Libraries | `apps/web/src/lib/`, `ai/`, `learn/` | Calendar and time zones, share links, .omniws, exporters, API client, twin logic, AI adapters and agent, MCP client, lessons, mind gym |
-| Hands-voice package | `packages/hands-voice` | Gesture engine, parser, voice to action, snap, ergonomics, wellbeing, NAHM |
+| Hands-voice package | `packages/hands-voice` | Gesture engine, parser, crew (hand and voice prints, closeness), ergonomics, wellbeing, NAHM |
 | Rules engine | `packages/multiomni` | Formulas, segments, `MultiOmni`, codec, virtual columns, spatial grid, rolling rules, analysis |
 | Office writers | `packages/office-writers` | `.docx`, `.xlsx`, `.pptx`, `.ics` without dependencies |
 | API | `apps/api` | Workspace store, rules endpoints, command endpoint, relays, Omnistack and its key vault, serving the built app |
@@ -82,7 +82,7 @@ The subsystems at a glance (detailed component diagrams: [architecture.md sectio
 
 ```mermaid
 flowchart LR
-  inputs["Input: hands, voice, snap, mouse, touch, keyboard"]
+  inputs["Input: hands, voice, mouse, touch, keyboard"]
   gates["Gates: edition, pack, channel"]
   core["Command core: parser, NAHM, executor"]
   state["State: store, datasets"]
@@ -104,7 +104,6 @@ flowchart LR
 | Shell, board, palette | Executor | `run(intent)`, `runText(text, 'keyboard')`, `hand(intent)` | Intent objects with `intent` plus slots |
 | VoiceController | Executor | `runVoice(text)` | Final transcripts only |
 | HandsController | Executor | `executor.run(signAction(...))` | Sign map is fixed and context-aware |
-| SnapController | Executor | `run({ intent: 'dock', toggle: true })` | One action |
 | Executor | Store | `getState()`, `dispatch(action)` | Synchronous; reducer actions listed in the LLD |
 | Executor | NAHM | `loadNahm()` then `engine.decide`, `suggest`, `remember`, `noteOutcome` | Lazy chunk; returns `{intent, source, confidence, alternatives}` |
 | Executor | UI parts outside React state | `window` CustomEvents (`omni:suggest`, `omni:simple`, `omni:share`, `omni:speak`, `omni:work`, ...) | Fire-and-forget; full list in the LLD |
@@ -239,14 +238,14 @@ Performance budgets and device results are in [quality-performance.md](quality-p
 
 | Layer | Tool | Scope |
 |---|---|---|
-| Unit | `node --test` in every workspace | Rules engine, parser, gestures, snap, ergonomics, voice to action, NAHM, cursor glide, Office writers, API and relays, Omnistack, calendar, AI adapters, .omniws, share links, packs and lessons, twin, photo to 3D, templates and Kaggle, virtual lattice |
+| Unit | `node --test` in every workspace | Rules engine, parser, gestures, crew, ergonomics, NAHM, cursor glide, Office writers, API and relays, Omnistack, calendar, AI adapters, .omniws, share links, packs and lessons, twin, photo to 3D, templates and Kaggle, virtual lattice |
 | Functional end-to-end | Playwright, projects `web`, `lite`, `phone` (Pixel 7), `iphone` (iPhone 15), `ipad` (iPad Pro 11) | The built app against the real API |
 | Performance end-to-end | Playwright `perf-*` projects, one worker | Load, commands, large boards, data engine, hands cost, memory |
 
 Test seams built into the app:
 
 - `?fresh` (empty workspace), `?nosw` (no service worker), `?fakehands` (no camera), `?packs=` (pack set).
-- `window.__omni` with `run`, `say`, `snap`, `state`, `dispatch`, `presence`, `edition`, `executor`.
+- `window.__omni` with `run`, `say`, `state`, `dispatch`, `presence`, `edition`, `executor`.
 - `window.__omniHands(frames, t)` feeds synthetic landmarks from `syntheticHand`.
 - `data-testid` on every control the tests touch.
 
@@ -265,7 +264,7 @@ Method and history are in [testing.md](testing.md); the latest numbers are in [t
 | Browser storage limits or private mode | Save fails | Rules keep documents small; every storage call is in try/catch |
 | Free Render plan | Slow first call, lost cloud saves | `warmApi`; local save is primary; paid disk documented |
 | External CDN for MediaPipe | Hands unavailable offline or if the CDN fails | Clear toast; every other input still works |
-| Hands bypass the channel gate | Signs call `executor.run` directly | The sign map is fixed in `signAction` and maps only to opening core apps, approving, focus, layout, minimize, action mode and undo |
+| Hands bypass the channel gate | Signs call `executor.run` directly | The sign map is fixed in `signAction` and maps only to approving (👍), undo (👎) and the previous / next screen or window (flicks) |
 | Single API instance | Limits on scale | Most work is client side; stateless endpoints except the store and vaults |
 | Cloud save conflicts | Overwrite | `If-Match` version; the API returns 409 and the app explains it |
 | Brain-training claims | Misleading users | No medical claims; break cues are optional; see [wellness-neuroscience.md](wellness-neuroscience.md) |

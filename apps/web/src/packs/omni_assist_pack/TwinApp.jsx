@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { hologram, twinId, AVATAR_KEY, planJob, newJob } from '../../lib/twin.js';
 import { presence } from './TwinRunner.jsx';
-import { omnistackReady } from '../../ai/omnistack.js';
+import { aiReady } from '../../ai/providers.js';
 import { FEATURES } from '../../features.js';
 
 const W = 192;
@@ -109,7 +109,7 @@ export function TwinApp() {
   };
 
   const assign = (task) => {
-    const hasAI = FEATURES.ai && omnistackReady(state.settings);
+    const hasAI = FEATURES.ai && aiReady(state.settings);
     dispatch({ type: 'twinJob', job: newJob(task, planJob(task, { hasAI })) });
   };
   const addAndAssign = (e) => {

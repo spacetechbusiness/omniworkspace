@@ -1,9 +1,11 @@
 /**
- * Optional relays for browsers (server edition), for MCP servers and the Kaggle API, which refuse
- * cross-origin requests. The relay is a pass-through: it never stores, logs or inspects keys or
- * bodies, forwards only an allowlist of headers, and talks only to Kaggle or to public MCP URLs
- * (no private networks: SSRF guard). Omnistack has its own route (omnistack/index.js).
+ * Optional relays for browsers (server edition), for AI providers, MCP servers and the Kaggle API,
+ * when they refuse cross-origin requests. The relay is a pass-through: it never stores, logs or
+ * inspects keys or bodies, forwards only an allowlist of headers, and talks only to the four fixed
+ * AI hosts, Kaggle, or public MCP URLs (no private networks: SSRF guard). Omnistack has its own
+ * route (omnistack/index.js).
  *
+ *   ANY  /api/ai/relay/:provider/*                provider = anthropic | openai | grok | gemini
  *   POST /api/mcp/relay?url=<https MCP endpoint>
  *   POST /api/kaggle/relay/:service/:method      Kaggle API (api.kaggle.com/v1/<service>/<Method>)
  *   PUT  /api/kaggle/relay/upload?url=<signed>   a file to Kaggle's upload URL (Google Cloud Storage)
@@ -15,6 +17,13 @@ import cors from 'cors';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
+export const UPSTREAMS = {
+  anthropic: 'https://api.anthropic.com',
+  openai: 'https://api.openai.com/v1',
+  grok: 'https://api.x.ai/v1',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta',
+};
+const AI_HEADERS = ['content-type', 'accept', 'authorization', 'x-api-key', 'anthropic-version', 'anthropic-beta', 'x-goog-api-key'];
 const MCP_HEADERS = ['content-type', 'accept', 'authorization', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id'];
 const KAGGLE_HEADERS = ['content-type', 'authorization'];
 export const KAGGLE_API = 'https://api.kaggle.com/v1';
@@ -78,7 +87,7 @@ async function forward(res, fetchImpl, url, init) {
   }
 }
 
-/** Mount with app.use('/api/mcp/relay', mcp) and app.use('/api/kaggle/relay', kaggle). */
+/** Mount with app.use('/api/ai/relay', ai), app.use('/api/mcp/relay', mcp) and app.use('/api/kaggle/relay', kaggle). */
 export function relayRouters({ origins = '*', fetchImpl = (...a) => fetch(...a), enabled = process.env.RELAY_ENABLED !== 'false', allowHttp = process.env.RELAY_ALLOW_HTTP === 'true', resolve, kaggleAuthFor = () => null } = {}) {
   const base = () => {
     const r = express.Router();
@@ -88,8 +97,20 @@ export function relayRouters({ origins = '*', fetchImpl = (...a) => fetch(...a),
     r.use(express.raw({ type: () => true, limit: '12mb' }));
     return r;
   };
+  const ai = base();
   const mcp = base();
   const kaggle = base();
+
+  // AI providers: fixed hosts only; the path after the provider name is passed through
+  ai.all('/:provider/*rest', (req, res) => {
+    const up = UPSTREAMS[req.params.provider];
+    if (!up) return res.status(404).json({ error: `unknown provider ${req.params.provider}` });
+    const rest = [].concat(req.params.rest).join('/');
+    if (rest.split('/').some((seg) => seg === '..' || seg === '.')) return res.status(400).json({ error: 'bad path' });
+    const q = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+    const body = ['GET', 'HEAD'].includes(req.method) || !Buffer.isBuffer(req.body) || !req.body.length ? undefined : req.body;
+    return forward(res, fetchImpl, `${up}/${rest}${q}`, { method: req.method, headers: pick(req.headers, AI_HEADERS), body });
+  });
 
   // Kaggle: fixed host, service and method names only (e.g. kernels.KernelsApiService / SaveKernel)
   kaggle.put('/upload', async (req, res) => {
@@ -123,5 +144,5 @@ export function relayRouters({ origins = '*', fetchImpl = (...a) => fetch(...a),
       return res.status(e.status || 400).json({ error: e.message });
     }
   });
-  return { mcp, kaggle };
+  return { ai, mcp, kaggle };
 }

@@ -50,7 +50,7 @@ Hold each sign **still for about half a second**.
 4. On each message:
    - **🔊** reads it again;
    - **📌 Sticky** puts it on the board;
-   - **▶ Do it** runs it as a command, through voice to action.
+   - **▶ Do it** runs it as a command.
 
 ## Work on the board (CRUD)
 

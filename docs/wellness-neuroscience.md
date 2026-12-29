@@ -16,7 +16,6 @@ None of this appears in the app as a "wellness" feature. There is no health scre
    - [2.6 Slow-paced rhythm on the launch ring](#26-slow-paced-rhythm-on-the-launch-ring)
    - [2.7 Micro-break cue on the app orb](#27-micro-break-cue-on-the-app-orb)
    - [2.8 Calm background while you work](#28-calm-background-while-you-work)
-   - [2.9 Finger snap: an action without raising the arm](#29-finger-snap-an-action-without-raising-the-arm)
 3. ["Brain exercise": motor-cognitive interaction](#3-brain-exercise-motor-cognitive-interaction)
 4. [What was deliberately left out](#4-what-was-deliberately-left-out)
 5. [Safety and limits](#5-safety-and-limits)
@@ -161,14 +160,6 @@ The library can also report how closely the hand followed the ring (`adherence`)
 
 **How it feels.** The background moves when the person is not working and holds still when they are.
 
-### 2.9 Finger snap: an action without raising the arm
-
-**What the app does.** When the option is turned on (it is off by default), a finger snap opens or folds the app orb ([SnapController.jsx](../apps/web/src/input/SnapController.jsx), detector in [snap.js](../packages/hands-voice/src/snap.js)). The detector looks for a sudden, bright click that dies away within about 120 ms, and ignores speech, low thumps and steady noise. The audio is analysed in the page and is not recorded or sent anywhere.
-
-**The research.** No study is cited for this. It gives one more way to act that does not need the arm raised in front of the camera, alongside voice and the mouse.
-
-**How it feels.** A snap of the fingers opens the apps. The hand can stay where it is.
-
 ## 3. "Brain exercise": motor-cognitive interaction
 
 Some interactions in the app ask the hands and the mind to work together. They are designed to be engaging and are informed by research on motor learning and gesture. **They are not cognitive training, and the app does not claim that they improve memory, attention, intelligence or brain health.**
@@ -213,7 +204,7 @@ Two sources were considered and not used.
 - **Seek professional advice.** People with pain, injury, tremor, a neurological condition, a breathing or heart condition, or any other health concern should seek advice from a qualified health professional before relying on any movement or breathing practice. The launch ring is not a breathing exercise and is not a substitute for guided care.
 - **Camera stays on the device.** Hand tracking runs in the browser with MediaPipe ([HandsController.jsx](../apps/web/src/input/HandsController.jsx)). Video frames are processed on the device and never leave it; the app works only with hand landmarks (21 points per hand). The tracking model files are downloaded from public content delivery networks when hands are switched on; no images are sent. The camera is used only while hands (or the twin camera) are switched on.
 - **What is stored.** The hand sensitivity level and the open and closed hand range from calibration are stored in this browser's local storage. They are not included in cloud saves or `.omniws` files (`workspaceDoc` in `apps/web/src/state/store.jsx` keeps only the theme and API address from the settings). No arm load, jitter, timing or adherence values are stored. A lattice box's chosen finger order is saved with the box, like its other settings.
-- **Microphone.** Finger-snap detection analyses audio in the page and does not record or send it. Voice commands use the browser's built-in speech recognition. Depending on the browser, speech audio may be processed by the browser maker's online service; the app receives only the recognised text. The microphone is used only while voice or snaps are switched on.
+- **Microphone.** Voice commands use the browser's built-in speech recognition. Depending on the browser, speech audio may be processed by the browser maker's online service; the app receives only the recognised text. The microphone is used only while voice is switched on.
 
 ## 6. References
 

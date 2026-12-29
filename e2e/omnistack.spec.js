@@ -13,14 +13,6 @@ test.beforeEach(async ({ context, browserName }) => {
   if (browserName === 'chromium') await context.grantPermissions(['camera']);
 });
 
-test('voice to action: a sentence the rules miss is read by Omnistack and becomes a task', async ({ page }) => {
-  await open(page);
-  await page.evaluate(() => window.__omni.dispatch({ type: 'settings', settings: { voiceAction: true } }));
-  await say(page, 'so yeah i really need to water the plants, thanks');
-  // the rules read this sentence as dictation only; the task can only have come from Omnistack's lines
-  await expect.poll(async () => (await state(page)).tasks.map((t) => t.title).join('|'), { timeout: 20_000 }).toContain('water the plants');
-});
-
 test('voice mode: a typed turn gets a text answer, and a picture when asked for one', async ({ page }) => {
   await open(page);
   await say(page, 'voice mode');

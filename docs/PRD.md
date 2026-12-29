@@ -119,7 +119,7 @@ Priority uses MoSCoW: **M** Must, **S** Should, **C** Could, **W** Won't (this r
 | PR-BOARD-05 | Arrange windows as grid, ring, stack, rack or spiral. | S | Built | "arrange grid" and the other layouts reposition every window around the view centre. |
 | PR-BOARD-06 | Level of detail: below 30% zoom, windows are drawn as tiles on one canvas; the focused window stays live; tapping a tile flies to it. | M | Built | With 500 windows at fit-all, 500 tiles are drawn and 1 DOM window is mounted. |
 | PR-BOARD-07 | On phones and tablets, new windows never open wider or taller than the screen. | M | Built | Mobile end-to-end "windows fit the screen" passes. |
-| PR-BOARD-08 | An app orb that unfolds and folds the app sidebar by click, hover, voice ("show apps") or a finger snap. | M | Built | End-to-end "orb folds and unfolds the app sidebar by click, voice and a finger snap" passes. |
+| PR-BOARD-08 | An app orb that unfolds and folds the app sidebar by click, hover or voice ("show apps"). | M | Built | End-to-end "orb folds and unfolds the app sidebar by click and voice" passes. |
 | PR-BOARD-09 | Lattice boxes: lock folds chosen or nearby windows (within 1,200 units) into the box; unlock unfolds them on a lattice below it. | S | Built | End-to-end lattice tests pass. Locked members are hidden until unlock. |
 | PR-BOARD-10 | Lattice keys: optional passcode or finger key (tap fingers in order). | S | Built | A keyed box refuses a plain unlock and asks for the key. |
 | PR-BOARD-11 | Four cosmic themes (universe, galaxy, multiverse, omniverse) plus light. "dark mode" maps to universe. | S | Built | End-to-end "cosmic themes switch the whole bridge" passes. |
@@ -136,8 +136,8 @@ Priority uses MoSCoW: **M** Must, **S** Should, **C** Could, **W** Won't (this r
 | PR-INPUT-03 | The Ctrl/Cmd+K command palette may run any intent. | M | Built | Palette runs both space and meaning intents. |
 | PR-INPUT-04 | Shared shell controls usable by every channel: app sidebar (dock), launch, hand sensitivity. | M | Built | `SHARED_INTENTS` contains dock, launch and handsens. |
 | PR-INPUT-05 | Camera and microphone switches on the launch bay and in the app menu; both remembered on the device. | M | New | Switches use `role="switch"` and `aria-checked`. Turning the camera off stops hand tracking. Disabled with an explanation when the browser lacks the API. |
-| PR-INPUT-06 | Finger snap (microphone) opens the apps sidebar; opt-in on the launch bay ("Hear finger snaps too (mic)"). The detector listens for high-frequency energy out of a quiet moment, so real snaps (peaking around 1.5 to 3.5 kHz) count over mains hum, and a hard "t" inside speech does not. | C | Built (detector rework New) | Snap detector ignores speech, thumps and hiss in unit tests; unit test "a real-sounding snap (2.2 kHz ring, quiet mic, mains hum)" and end-to-end microphone snaps through Chromium's fake audio capture (`e2e/snap.spec.js`) pass. Snap starts off each session. |
-| PR-INPUT-08 | Finger snap seen by the camera, no microphone needed: thumb on the middle fingertip, then a quick snap into the palm toggles the apps sidebar. | C | New | End-to-end "finger snap seen by the camera opens and closes the apps sidebar, microphone off" (`e2e/snap.spec.js`) passes on all 4 devices; pointing or thumbs-up after the set does not count (unit test). |
+| PR-INPUT-06 | Finger snap (microphone). Removed (2026-12-30) at the user's request. | - | Removed | - |
+| PR-INPUT-08 | Finger snap (camera). Removed (2026-12-30) at the user's request. | - | Removed | - |
 | PR-INPUT-07 | Touch: one finger pans, two-finger pinch zooms; tap opens apps. | M | Built | Mobile end-to-end tests pass on Android phone, iPhone and iPad. |
 
 ### 5.3 HANDS: camera hand tracking
@@ -286,7 +286,7 @@ Budgets are assertions in `e2e/perf.spec.js`; a regression fails the run. Latest
 | ID | Requirement | Pri | Status | Acceptance criteria |
 |---|---|---|---|---|
 | PR-PRIV-01 | API keys, MCP tokens and the Kaggle token are kept in the browser only; never in `.omniws` exports, cloud saves or share links. | M | Built | Asserted in end-to-end tests; the share-link unit test checks that only the board travels. |
-| PR-PRIV-02 | Camera and microphone are used only while hands, voice, snap, the twin camera or the AR studio camera are switched on. Camera frames and snap audio stay on the device. | M | Built | Switches off means no capture. |
+| PR-PRIV-02 | Camera and microphone are used only while hands, voice, the twin camera or the AR studio camera are switched on. Camera frames stay on the device. | M | Built | Switches off means no capture. |
 | PR-PRIV-03 | The twin's source photo is never stored or uploaded; only the hologram is kept, locally, outside the workspace document. | M | Built | End-to-end twin test passes. |
 | PR-PRIV-04 | Hand tracking runs on the device; only landmarks are used. | M | Built | No frame upload path. |
 | PR-PRIV-05 | Cloud and API store rules only, not raw CSV rows. | M | Built | `rulesOnly()` converts datasets before storing; unit test "rules-only storage" passes. |
@@ -330,7 +330,7 @@ Full detail is in SRS.md.
 | Accessibility | PR-A11Y. Keyboard path for everything, reduced motion, ARIA roles. |
 | Compatibility | Chromium and WebKit engines; HTTPS needed for camera and microphone. Speech needs a browser with the Web Speech API. |
 | Reliability | Local autosave; `.omniws` as a portable backup; Render free disk is temporary. |
-| Quality gates | Latest run (test-results.md, 2026-12-22 21:00 UTC): unit 100 of 100, functional end-to-end 130 of 130, performance 29 of 29 (3 skipped by design). In the working tree: unit 127 (multiomni 37, hands-voice 31, office-writers 8, api 17, web 34); new end-to-end specs `share.spec.js` (12 of 12) and `snap.spec.js` (8 passed, 4 skipped: WebKit skips the microphone tests); full-suite rerun: see test-results.md. CI runs unit tests, builds all editions and hosts, smoke-tests Render and runs functional end-to-end on every push and pull request. |
+| Quality gates | Latest run (test-results.md, 2026-12-22 21:00 UTC): unit 100 of 100, functional end-to-end 130 of 130, performance 29 of 29 (3 skipped by design). In the working tree: unit 244 (multiomni 37, hands-voice 68, office-writers 8, api 42, web 89); new end-to-end spec `share.spec.js` (12 of 12); full-suite rerun: see test-results.md. CI runs unit tests, builds all editions and hosts, smoke-tests Render and runs functional end-to-end on every push and pull request. |
 | Technology | JavaScript only (no Python): React 19, Vite, Express 5, Node 20+. |
 
 ---
@@ -340,7 +340,7 @@ Full detail is in SRS.md.
 | Horizon | Items |
 |---|---|
 | **Now (built and deployed)** | Infinite board and 16 app kinds; hands, voice (including always-on), touch, keyboard; Office and .ics exports; calendar and tasks; data engine; BYOK AI, agent, MCP, AI Studio; digital twin; lattice boxes; themes; hidden ergonomics; three editions; Render, GitHub Pages and Netlify; PWA install. |
-| **Now (new, in the working tree)** | Hand sensitivity Low / Medium / High; camera and microphone switches from the launch screen into the app; rolling-rule cursor; AR "photo to 3D element" (PR-AR-01, PR-AR-02); native Android and iPhone/iPad apps built by CI (PR-MOBILE-03, PR-MOBILE-04); lifetime share links with QR codes and restore (PR-SYNC-07, PR-SYNC-08); camera finger snap and the reworked microphone snap (PR-INPUT-06, PR-INPUT-08); Templates (PR-OFFICE-07); Kaggle (PR-DATA-08); Stack view and voice clean-up (PR-BOARD-13, PR-BOARD-14); AI component brief (PR-AI-07). Published test results to follow the current end-to-end run. |
+| **Now (new, in the working tree)** | Hand sensitivity Low / Medium / High; camera and microphone switches from the launch screen into the app; rolling-rule cursor; AR "photo to 3D element" (PR-AR-01, PR-AR-02); native Android and iPhone/iPad apps built by CI (PR-MOBILE-03, PR-MOBILE-04); lifetime share links with QR codes and restore (PR-SYNC-07, PR-SYNC-08); Templates (PR-OFFICE-07); Kaggle (PR-DATA-08); Stack view and voice clean-up (PR-BOARD-13, PR-BOARD-14); AI component brief (PR-AI-07). Published test results to follow the current end-to-end run. |
 | **Next** | Install and smoke-test the apps on real Android phones and iPhones; store submission (PR-MOBILE-05). Durable cloud storage (paid Render disk). Free-disk notice (PR-SYNC-05). Speech privacy note (PR-PRIV-07). |
 | **Later (candidates)** | Two-hand scaling of 3D elements; accessibility audit and conformance target; on-device test runs for camera and microphone; self-hosted MediaPipe files; optional privacy-respecting usage metrics. |
 

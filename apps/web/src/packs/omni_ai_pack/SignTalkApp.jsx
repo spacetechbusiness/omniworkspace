@@ -121,7 +121,7 @@ export function SignTalkApp({ win, executor }) {
     else if (effect.type === 'speak') speak(effect.text);
     else if (effect.type === 'command') {
       setLine(`Running: ${effect.text}`);
-      executor.runActions(effect.text, 'typed').then((r) => setLine(String(r?.result ?? r ?? 'done')));
+      executor.runText(effect.text, 'typed').then((r) => setLine(String(r?.result ?? r ?? 'done')));
     } else if (effect.type === 'op') operate(effect);
     else if (effect.type === 'focus') executor.run({ intent: 'focus', dir: effect.dir });
     else if (effect.type === 'listen') {
@@ -200,7 +200,7 @@ export function SignTalkApp({ win, executor }) {
             <div className="st-msg-tools">
               <button className="tool" onClick={() => speak(m.text)}>🔊</button>
               <button className="tool" onClick={() => executor.run({ intent: 'note', kind: 'sticky', content: m.text, source: 'hands' })} data-testid="st-to-sticky">📌 Sticky</button>
-              <button className="tool" onClick={() => executor.runActions(m.text, 'typed').then((r) => setLine(String(r?.result ?? 'done')))} data-testid="st-run">▶ Do it</button>
+              <button className="tool" onClick={() => executor.runText(m.text, 'typed').then((r) => setLine(String(r?.result ?? 'done')))} data-testid="st-run">▶ Do it</button>
             </div>
           </li>
         ))}

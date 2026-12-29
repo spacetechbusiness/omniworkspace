@@ -1,23 +1,24 @@
 /**
- * Agentic loop over the Omnistack adapter (providers.js). The model sees the workspace through tools (built-in
+ * Agentic loop over the chosen AI's adapter (providers.js: Omnistack, Claude, OpenAI, Gemini, Grok). The model sees the workspace through tools (built-in
  * and MCP); tools that change things can require the user's approval first. The loop is bounded
  * (maxSteps) and every step is reported through onEvent for the chat transcript.
  */
-import { createAdapter } from './providers.js';
+import { createAdapter, providerOf } from './providers.js';
 
 /**
  * @param {object} o
- * @param {string} [o.provider]  'omnistack' (the only one)
+ * @param {string} [o.provider]  omnistack | claude | openai | gemini | grok (default: the one chosen in AI Studio)
  * @param {object} [o.settings]  app settings (the API base Omnistack goes through)
- * @param {string} [o.model]     an Omnistack tier: auto | light | medium | high | best
+ * @param {string} [o.model]     the model (an Omnistack tier, a model id, or "latest"); default: the one chosen in AI Studio
  * @param {Array<{name, description, schema, mutates?, run(input): Promise<string>}>} o.tools
  * @param {(call, tool) => Promise<boolean|'once'>} [o.approve] asked before a mutating tool runs (and
  *   always before a consent tool: connecting a server); 'once' = allowed for this session only
  * @param {(ev) => void} [o.onEvent] {type: 'text'|'call'|'result'|'denied'|'refusal'|'done'|'error'}
  */
-export async function runAgent({ provider = 'omnistack', model, system, prompt, tools = [], approve, onEvent = () => {}, maxSteps = 8, adapter, settings, signal }) {
+export async function runAgent({ provider, model, system, prompt, tools = [], approve, onEvent = () => {}, maxSteps = 8, adapter, settings, signal }) {
   const byName = new Map(tools.map((t) => [t.name, t]));
-  const a = adapter || createAdapter(provider, { model, system, tools, settings });
+  const p = provider || providerOf(settings);
+  const a = adapter || createAdapter(p, { model: model || settings?.ai?.models?.[p], system, tools, settings });
   a.user(prompt);
   let final = '';
   for (let step = 0; step < maxSteps; step++) {

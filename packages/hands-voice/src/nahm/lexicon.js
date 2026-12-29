@@ -22,7 +22,7 @@ export const SLOTS = {
   n: ['2', '5', '10', '15', '30', '3', '20'],
   pack: ['office', 'ai', 'ar', 'assist', 'virtual'],
   feed: ['iss', 'earthquakes', 'weather', 'bitcoin prices', 'the space station', 'crypto'],
-  lesson: ['calendar', 'gestures', 'packs', 'voice to action', 'tasks', 'the whiteboard'],
+  lesson: ['calendar', 'gestures', 'packs', 'screens', 'tasks', 'the whiteboard'],
   column: ['revenue', 'price', 'units', 'temperature'],
 };
 
@@ -109,9 +109,13 @@ export const INTENT_GRAMMAR = [
   fixed('pack:all', { intent: 'pack', all: true }, 'enable all packs', ['enable all packs', 'add all packs', 'turn on all packs', 'install every pack', 'activate all packs', 'full mode', 'everything mode', 'all features mode']),
   fixed('pack:none', { intent: 'pack', none: true }, 'minimal mode', ['minimal mode', 'core only', 'basic mode', 'simple mode', 'minimum setup', 'disable all packs', 'remove all packs', 'turn off all packs', 'core mode']),
 
-  // ---- modes
-  fixed('actionmode:on', { intent: 'actionmode', on: true }, 'action mode on', ['action mode on', 'turn on action mode', 'enable action mode', 'start action mode', 'voice to action on', 'switch on action mode', 'enable voice to action mode', 'voice action mode on']),
-  fixed('actionmode:off', { intent: 'actionmode', on: false }, 'action mode off', ['action mode off', 'turn off action mode', 'disable action mode', 'stop action mode', 'voice to action off', 'switch off action mode', 'disable voice to action mode']),
+  // ---- pages and screens
+  fixed('screen:add', { intent: 'screen', op: 'add', level: 'screen' }, 'add new screen', ['add new screen', 'add a new screen', 'new screen', 'create a screen', 'make a new screen', 'another screen', 'add screen', 'give me a new screen', 'i need another screen', 'open a new screen']),
+  fixed('page:add', { intent: 'screen', op: 'add', level: 'page' }, 'add new page', ['add new page', 'add a new page', 'new page', 'create a page', 'make a new page', 'another page', 'add page', 'give me a new page', 'start a new page', 'open a new page']),
+  fixed('screen:next', { intent: 'screen', op: 'next', level: 'screen' }, 'next screen', ['next screen', 'go to the next screen', 'switch to the next screen', 'show the next screen', 'screen after this', 'move to next screen']),
+  fixed('screen:prev', { intent: 'screen', op: 'prev', level: 'screen' }, 'previous screen', ['previous screen', 'go to the previous screen', 'last screen', 'go back a screen', 'screen before this', 'back to previous screen']),
+  fixed('page:next', { intent: 'screen', op: 'next', level: 'page' }, 'next page', ['next page', 'go to the next page', 'switch to the next page', 'show the next page', 'move to next page']),
+  fixed('page:prev', { intent: 'screen', op: 'prev', level: 'page' }, 'previous page', ['previous page', 'go to the previous page', 'last page', 'go back a page', 'back to previous page']),
 
   // ---- virtual lattice, companion, learning
   { id: 'vfeed', match: { intent: 'vfeed' }, canonical: 'show iss live', prefix: 'show ', verbs: ['show', 'stream', 'watch', 'track', 'feed', 'load'], objects: ['live', 'feed', 'data', ''], forms: ['{v} {feed} {o}', '{v} me the {feed} {o}', '{v} the {feed}'] },

@@ -303,7 +303,7 @@ test('calendar and task intents (voice owns meaning)', async () => {
   assert.equal(p('average of revenue').column, 'revenue');
   // channel policy: scheduling is meaning (voice), layout is space (hands)
   assert.ok(allowedFor('schedule', 'voice') && !allowedFor('schedule', 'hands'));
-  assert.ok(allowedFor('arrange', 'hands') && !allowedFor('arrange', 'voice'));
+  assert.ok(allowedFor('arrange', 'hands') && allowedFor('arrange', 'voice'));
   assert.ok(allowedFor('arrange', 'keyboard'));
 });
 
@@ -317,7 +317,7 @@ test('whiteboard, sticky notes, notepad and window states', async () => {
   for (const i of ['minimize', 'restore', 'fullscreen', 'maximize']) assert.equal(intentChannel(i), 'hands');
 });
 
-test('app orb: show/hide apps by voice, shared with hands and snaps', async () => {
+test('app orb: show/hide apps by voice, shared with hands', async () => {
   const { parseCommand, allowedFor } = await import('../src/index.js');
   const p = (s) => parseCommand(s);
   for (const s of ['show apps', 'unfold', 'open the sidebar', 'show all apps', 'apps', 'expand dock']) assert.deepEqual([p(s).intent, p(s).open], ['dock', true], s);
@@ -327,44 +327,7 @@ test('app orb: show/hide apps by voice, shared with hands and snaps', async () =
   assert.ok(allowedFor('dock', 'voice') && allowedFor('dock', 'hands') && allowedFor('launch', 'hands'));
 });
 
-test('finger snap: bright click that dies fast; speech, thumps and hiss are ignored', async () => {
-  const { SnapDetector, synthAudio, detectSnaps } = await import('../src/index.js');
-  const snap = detectSnaps(synthAudio('snap', { at: 150 }));
-  assert.equal(snap.length, 1, `one snap, got ${snap}`);
-  assert.ok(snap[0] >= 150 && snap[0] <= 150 + 130, `reported within the decay window: ${snap[0]} ms`);
-  assert.equal(detectSnaps(synthAudio('speech', { ms: 800 })).length, 0, 'speech');
-  assert.equal(detectSnaps(synthAudio('thump')).length, 0, 'low thump');
-  assert.equal(detectSnaps(synthAudio('hiss', { ms: 800 })).length, 0, 'sustained hiss');
-  assert.equal(detectSnaps(synthAudio('snap', { at: 150, seed: 3 }).map((v) => v * 0.004)).length, 0, 'too quiet');
-  // two snaps 600 ms apart both count; two 200 ms apart count once (cooldown)
-  const two = (gap) => {
-    const a = synthAudio('snap', { ms: 1200, at: 100 });
-    const b = synthAudio('snap', { ms: 1200, at: 100 + gap, seed: 11 });
-    return detectSnaps(a.map((v, i) => Math.max(-1, Math.min(1, v + b[i]))));
-  };
-  assert.equal(two(600).length, 2);
-  assert.equal(two(200).length, 1);
-  const f = SnapDetector.features(new Float32Array([0, 1, 0, -1, 0, 1, 0, -1]));
-  assert.ok(f.bright > 1.5, 'alternating signal is bright');
-});
 
-test('finger snap: a real-sounding snap (2.2 kHz ring, quiet mic, mains hum) the way the app polls', async () => {
-  const { synthAudio, detectSnaps, SnapDetector } = await import('../src/index.js');
-  // the app reads 1024 samples every ~16 ms (overlapping frames), at 48 kHz or 44.1 kHz
-  for (const sampleRate of [48000, 44100]) {
-    const poll = (sig) => detectSnaps(sig, { sampleRate, frame: 1024, hop: Math.round(sampleRate * 0.016), detector: new SnapDetector({ sampleRate }) });
-    for (const at of [150, 157, 163]) {
-      const hits = poll(synthAudio('realsnap', { sampleRate, at, hum: 0.05 }));
-      assert.equal(hits.length, 1, `${sampleRate} Hz, snap at ${at} ms: ${hits}`);
-      assert.ok(hits[0] - at < 160, `reported quickly: ${hits[0] - at} ms`);
-    }
-    assert.equal(poll(synthAudio('realsnap', { sampleRate, at: 150 }).map((v) => v * 0.3)).length, 1, `${sampleRate} Hz, a softer snap`);
-    assert.equal(poll(synthAudio('speech', { sampleRate, ms: 900, hum: 0.05 })).length, 0, 'speech');
-    assert.equal(poll(synthAudio('plosive', { sampleRate, ms: 900 })).length, 0, 'a "t" inside a word');
-    assert.equal(poll(synthAudio('thump', { sampleRate, hum: 0.05 })).length, 0, 'thump');
-    assert.equal(poll(synthAudio('hiss', { sampleRate, ms: 900 })).length, 0, 'hiss');
-  }
-});
 
 test('AI ask, .omniws files, lattice lock/unlock, cosmic themes', async () => {
   const { parseCommand, intentChannel } = await import('../src/index.js');
@@ -543,38 +506,6 @@ test('commands: share (lifetime by default, cloud on request), QR code, restore 
   assert.equal(p('restore all').intent, 'restore', 'window restore is unchanged');
 });
 
-test('finger snap seen by the camera: fast set -> release fires once; slow, fist, pinch and open never do', async () => {
-  const { HandEngine, SnapGesture, syntheticHand } = await import('../src/index.js');
-  const frames = (poses, t0 = 0, dt = 33) => poses.map((p, i) => [syntheticHand(p, { x: 0.5, y: 0.5 }), t0 + i * dt]);
-  const run = (seq) => {
-    const g = new SnapGesture();
-    return seq.filter(([lm, t]) => g.update(lm, t)).length;
-  };
-  // a snap: thumb on the middle fingertip for a few frames, then flicked within one or two frames
-  assert.equal(run(frames(['open', 'snap-set', 'snap-set', 'snap-set', 'snap-release', 'snap-release', 'open'])), 1);
-  // tracking dropped a blurred frame in the flick: still a snap (within 260 ms)
-  assert.equal(run([...frames(['snap-set', 'snap-set', 'snap-set']), [syntheticHand('snap-release'), 66 + 200]]), 1);
-  // too slow: the release comes 400 ms after the set
-  assert.equal(run([...frames(['snap-set', 'snap-set']), [syntheticHand('open'), 150], [syntheticHand('open'), 300], [syntheticHand('snap-release'), 433]]), 0);
-  // a single set frame (a glitch) is not armed
-  assert.equal(run(frames(['open', 'snap-set', 'snap-release'])), 0);
-  for (const pose of ['open', 'fist', 'pinch', 'point', 'peace', 'thumbs-up']) {
-    assert.equal(run(frames(Array(20).fill(pose))), 0, pose);
-    assert.equal(run(frames(['snap-set', 'snap-set', 'snap-set', pose, pose])), 0, `set -> ${pose}`);
-  }
-  // two snaps 1 s apart both count; a second flick 300 ms later is in the cool-down
-  const seq = (t0) => frames(['snap-set', 'snap-set', 'snap-set', 'snap-release'], t0);
-  assert.equal(run([...seq(0), ...seq(1000)]), 2);
-  assert.equal(run([...seq(0), ...seq(300)]), 1);
-
-  // through the engine: a 'snap' action, and no press, grab or pinch on the way
-  const acts = [];
-  const engine = new HandEngine({ width: 1000, height: 800, onAction: (a) => acts.push(a) });
-  frames(['open', 'open', 'snap-set', 'snap-set', 'snap-set', 'snap-release', 'snap-release', 'open']).forEach(([lm, t]) => engine.update([{ landmarks: lm, handedness: 'Right' }], 1000 + t));
-  assert.equal(acts.filter((a) => a.type === 'snap').length, 1);
-  assert.equal(acts.some((a) => ['press', 'grabStart'].includes(a.type)), false);
-  assert.equal(acts.some((a) => a.type === 'cursor' && a.pinching), false);
-});
 
 test('commands: apps menu position (left, right, top, bottom)', () => {
   const p = (s) => parseCommand(s);

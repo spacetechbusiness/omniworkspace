@@ -7,8 +7,12 @@ import { arrange } from '@omni/multiomni';
 import { hydrateDatasets, serializeDatasets } from './datasets.js';
 import { APP_META, packsFor, packsFromQuery, OPTIONAL_PACKS } from '../packs/index.js';
 import { upsertSorted } from '../lib/sorted.js';
+import { DEFAULT_PAGES, DEFAULT_SCREENS, screenReducer, savedScreens, allWindows, cleanScreens, whereAmI } from './screens.js';
+export { allWindows, whereAmI };
 
 const KEY = 'omni.workspace.v1';
+/** The AIs the app can use: Omnistack (your Kaggle model) and four bring-your-own-key providers. */
+export const AI_PROVIDERS = ['omnistack', 'claude', 'openai', 'gemini', 'grok'];
 const SIZES = {
   sheet: [760, 460],
   chart: [640, 380],
@@ -41,12 +45,15 @@ let wid = 0;
 const newWid = () => `w${Date.now().toString(36)}${(wid++).toString(36)}`;
 
 export const initialState = {
+  pages: DEFAULT_PAGES,
+  screens: DEFAULT_SCREENS,
+  screenId: 's1',
   windows: [],
   camera: { x: 0, y: 0, zoom: 1 },
   focusId: null,
   nextZ: 1,
   datasets: {},
-  settings: { theme: 'universe', hands: false, voice: false, snap: false, apiUrl: '', handMode: 'select', handSens: 'medium', layout: 'board', stackCat: 'all', launched: false, dock: false, dockSide: 'left', dockGroups: {}, packs: {}, voiceAction: false, ai: { provider: 'omnistack', models: { omnistack: 'auto' }, effort: 'medium', relay: false } },
+  settings: { theme: 'universe', hands: false, voice: false, apiUrl: '', handMode: 'select', handSens: 'medium', layout: 'board', stackCat: 'all', launched: false, dock: false, dockSide: 'left', dockGroups: {}, packs: {}, ai: { provider: 'omnistack', models: { omnistack: 'auto', claude: 'claude-opus-5-5', openai: 'latest', gemini: 'latest', grok: 'latest' }, effort: 'medium', relay: false } },
   aiComponents: [],
   mcpServers: [],
   meetings: [],
@@ -83,16 +90,19 @@ function placeNew(s, w, h) {
 }
 
 export function reducer(s, a) {
+  const sc = screenReducer(s, a);
+  if (sc) return sc;
   switch (a.type) {
     case 'hydrate': {
       const next = { ...s, ...a.state, toasts: [], history: [], future: [] };
       if (a.state.meetings) next.meetings = [...a.state.meetings].sort((p, q) => p.start - q.start); // kept sorted (upsertSorted)
-      return { ...next, settings: { ...next.settings, packs: { ...next.settings.packs, ...packsFor(next.windows) } } };
+      return { ...next, settings: { ...next.settings, packs: { ...next.settings.packs, ...packsFor(allWindows(next)) } } };
     }
     case 'importws': {
       const { settingsPatch = {}, edition, exportedAt, ...rest } = a.ws;
       if (rest.meetings) rest.meetings = [...rest.meetings].sort((p, q) => p.start - q.start);
-      return { ...s, ...rest, settings: { ...s.settings, ...settingsPatch, packs: { ...s.settings.packs, ...packsFor(rest.windows || s.windows) }, ai: { ...s.settings.ai, ...(settingsPatch.ai || {}) } }, focusId: null, fullscreenId: null, history: [], future: [], animating: true };
+      const sp = cleanScreens(rest);
+      return { ...s, ...rest, ...sp, settings: { ...s.settings, ...settingsPatch, packs: { ...s.settings.packs, ...packsFor(rest.windows || s.windows) }, ai: { ...s.settings.ai, ...(settingsPatch.ai || {}) } }, focusId: null, fullscreenId: null, history: [], future: [], animating: true };
     }
     case 'aiComponent':
       return { ...s, aiComponents: s.aiComponents.some((c) => c.id === a.component.id) ? s.aiComponents.map((c) => (c.id === a.component.id ? { ...c, ...a.component } : c)) : [...s.aiComponents, a.component] };
@@ -274,7 +284,7 @@ export function reducer(s, a) {
     case 'closeAll':
       return withHistory(s, { ...s, windows: s.windows.filter((w) => w.id === a.keep || w.boxed), focusId: a.keep || null, fullscreenId: null });
     case 'reset':
-      return { ...s, windows: [], datasets: {}, meetings: [], tasks: [], twin: { ...initialState.twin }, camera: initialState.camera, focusId: null, fullscreenId: null, log: [], toasts: [], history: [], future: [], nextZ: 1, settings: { ...s.settings, layout: 'board', stackCat: 'all', dock: false } };
+      return { ...s, pages: DEFAULT_PAGES, screens: DEFAULT_SCREENS, screenId: 's1', windows: [], datasets: {}, meetings: [], tasks: [], twin: { ...initialState.twin }, camera: initialState.camera, focusId: null, fullscreenId: null, log: [], toasts: [], history: [], future: [], nextZ: 1, settings: { ...s.settings, layout: 'board', stackCat: 'all', dock: false } };
     case 'clearToasts':
       return { ...s, toasts: [] };
     case 'clearLog':
@@ -306,8 +316,9 @@ export function restoreSaved(saved) {
   {
     const metas = hydrateDatasets(saved.datasets || {});
     const datasets = Object.fromEntries(metas.map((m) => [m.id, m]));
-    // camera (hands) and microphone (always listening) are remembered choices; snap starts off
-    const st = { ...initialState.settings, ...(saved.settings || {}), hands: saved.settings?.hands === true, voice: saved.settings?.voice === true, snap: false, launched: false, dock: false };
+    // camera (hands) and microphone (always listening) are remembered choices
+    const st = { ...initialState.settings, ...(saved.settings || {}), hands: saved.settings?.hands === true, voice: saved.settings?.voice === true, launched: false, dock: false };
+    delete st.snap; // finger snaps were removed: drop the old setting
     if (!['low', 'medium', 'high'].includes(st.handSens)) st.handSens = 'medium';
     if (!['board', 'stack'].includes(st.layout)) st.layout = 'board';
     if (!['left', 'right', 'top', 'bottom'].includes(st.dockSide)) st.dockSide = 'left';
@@ -315,10 +326,12 @@ export function restoreSaved(saved) {
     if (!['all', 'office', 'create', 'data', 'ai', 'help'].includes(st.stackCat)) st.stackCat = 'all';
     if (st.theme === 'dark') st.theme = 'universe';
     st.packs = Object.fromEntries(Object.entries(st.packs && typeof st.packs === 'object' ? st.packs : {}).filter(([k, v]) => OPTIONAL_PACKS.includes(k) && v === true));
-    Object.assign(st.packs, packsFor(saved.windows || []));
-    st.voiceAction = st.voiceAction === true;
-    st.ai = { ...initialState.settings.ai, ...(saved.settings?.ai || {}), provider: 'omnistack' }; // Omnistack is the only AI now
-    return { windows: saved.windows || [], camera: saved.camera || initialState.camera, settings: st, datasets, meetings: [...(saved.meetings || [])].sort((p, q) => p.start - q.start), tasks: saved.tasks || [], twin: { ...initialState.twin, ...(saved.twin || {}), jobs: (saved.twin?.jobs || []).map((j) => (j.status === 'working' ? { ...j, status: 'queued' } : j)) }, aiComponents: saved.aiComponents || [], mcpServers: saved.mcpServers || [], cloud: saved.cloud || null, nextZ: (saved.windows || []).reduce((z, w) => Math.max(z, w.z + 1), 1) };
+    const sp = cleanScreens(saved);
+    Object.assign(st.packs, packsFor([...(saved.windows || []), ...sp.screens.flatMap((sc) => sc.windows || [])]));
+    delete st.voiceAction; // voice to action was removed
+    const ai = { ...initialState.settings.ai, ...(saved.settings?.ai || {}) };
+    st.ai = { ...ai, provider: AI_PROVIDERS.includes(ai.provider) ? ai.provider : 'omnistack', models: { ...initialState.settings.ai.models, ...(ai.models || {}) } };
+    return { ...sp, windows: saved.windows || [], camera: saved.camera || initialState.camera, settings: st, datasets, meetings: [...(saved.meetings || [])].sort((p, q) => p.start - q.start), tasks: saved.tasks || [], twin: { ...initialState.twin, ...(saved.twin || {}), jobs: (saved.twin?.jobs || []).map((j) => (j.status === 'working' ? { ...j, status: 'queued' } : j)) }, aiComponents: saved.aiComponents || [], mcpServers: saved.mcpServers || [], cloud: saved.cloud || null, nextZ: (saved.windows || []).reduce((z, w) => Math.max(z, w.z + 1), 1) };
   }
 }
 
@@ -330,6 +343,9 @@ export function workspaceDoc(s) {
   return {
     v: 1,
     title: 'Omni Workspace',
+    pages: s.pages,
+    screens: savedScreens(s),
+    screenId: s.screenId,
     windows: s.windows,
     camera: s.camera,
     settings: { theme: s.settings.theme, apiUrl: s.settings.apiUrl },
@@ -388,7 +404,7 @@ export function StoreProvider({ children }) {
         console.warn('save failed', e);
       }
     }, 400);
-  }, [state.windows, state.camera, state.datasets, state.settings, state.cloud, state.meetings, state.tasks, state.aiComponents, state.mcpServers, state.twin]);
+  }, [state.windows, state.screens, state.pages, state.camera, state.datasets, state.settings, state.cloud, state.meetings, state.tasks, state.aiComponents, state.mcpServers, state.twin]);
   useEffect(() => {
     if (!state.animating) return;
     const t = setTimeout(() => dispatch({ type: 'animDone' }), 450);

@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SIGN_TABLE, initialSignState, step, planOp, glossToText, glossPrompt, readMessage, CONFIRM_MS, MAX_DRAFT } from '../src/signtalk/signtalk.js';
 import { outputsFor, turnPrompt, STOP_PHRASE } from '../src/ai/voicemode.js';
-import { actionPrompt, readCommands, toActions } from '../src/commands/omnicommands.js';
 import { SIGNS } from '@omni/hands-voice';
 
 const play = (names, opts = {}, s = initialSignState()) => {
@@ -106,14 +105,6 @@ test('voice mode: the turn prompt keeps recent turns, newest last, and ends with
 test('voice mode: stop phrases', () => {
   for (const s of ['stop voice mode', 'end the conversation', 'goodbye', 'bye omnistack', "that's all"]) assert.ok(STOP_PHRASE.test(s), s);
   for (const s of ['stop the timer', 'goodbye email draft', 'end of the report']) assert.ok(!STOP_PHRASE.test(s), s);
-});
-
-test('voice to action via Omnistack: prompt, reply lines, safe actions only', () => {
-  assert.match(actionPrompt('remind me to call the plumber', { now: new Date(2026, 11, 27) }), /Sentence: "remind me to call the plumber"$/);
-  assert.deepEqual(readCommands('1. add task call the plumber\n- "open calendar"\nNONE\n'), ['add task call the plumber', 'open calendar']);
-  const { actions, dropped } = toActions(['add task call the plumber', 'close all windows', 'banana'], { risky: new Set(['closeall']) });
-  assert.deepEqual(actions.map((a) => a.intent.intent), ['task']);
-  assert.deepEqual(dropped.map((d) => d.clause), ['close all windows', 'banana']);
 });
 
 import { fitSize, toGrey, frameDiff, lookKind, lookPrompt, isQuiet } from '../src/ai/vision.js';

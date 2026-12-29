@@ -10,7 +10,7 @@ export const LESSONS = [
     pack: 'core',
     what: 'The workspace is an infinite board. Hands move space (grab, pan, zoom); voice gives meaning (create, schedule, write, ask). Ctrl+K runs any command by keyboard.',
     say: ['punch it', 'show apps', 'help', 'start the tour', 'show packs'],
-    hands: ['Pinch a window title to carry it', 'Two pinching hands to zoom the board', 'Snap your fingers to open the apps menu'],
+    hands: ['Pinch a window title to carry it', 'Two pinching hands to zoom the board', 'Hover the orb to open the apps menu'],
   },
   {
     id: 'notes',
@@ -18,7 +18,7 @@ export const LESSONS = [
     pack: 'core',
     what: 'Write by voice into the notepad, or put up sticky notes. Dictation goes into the focused note.',
     say: ['take a note the vendor called', 'write in notes that the budget is approved', 'sticky note saying call mom', 'new notepad'],
-    hands: ['Hold 🤘 (index + little finger) to open the notepad', 'Hold ✌ (two fingers) for a new sticky note'],
+    hands: ['Say "open notepad" or "new sticky note"; pinch a note to carry it'],
   },
   {
     id: 'tasks',
@@ -26,7 +26,7 @@ export const LESSONS = [
     pack: 'core',
     what: 'A to-do list with due days and priorities. Tasks can also go to your digital twin.',
     say: ['add task send the report tomorrow', 'add a high priority task call the bank', 'complete task 2', 'delete task 3', 'clear completed tasks', 'remind me to pay rent on friday'],
-    hands: ['Hold three fingers up to open tasks'],
+    hands: ['Say "open tasks"; pinch the window to carry it'],
   },
   {
     id: 'calendar',
@@ -43,21 +43,21 @@ export const LESSONS = [
       'find a free slot tomorrow for 45 minutes',
       'my agenda today',
     ],
-    hands: ['Hold the little finger up to open the calendar', '👍 approves the meeting waiting for review'],
+    hands: ['👍 approves the meeting waiting for review'],
   },
   {
-    id: 'action',
-    title: 'Voice to action',
+    id: 'screens',
+    title: 'Pages and screens',
     pack: 'core',
-    what: 'Turn on ⚡ (or say "action mode on", or clap) and talk in whole sentences. The app picks the right words, splits the sentence into actions, carries the day across ("before that"), does each one and writes them in the "Voice actions" notepad. "Undo that" or 👎 takes the whole batch back.',
-    say: ['action mode on', 'tomorrow I have a meeting with Priya at 3 about the budget and I need to send the slides to John before that, also note that the vendor called', 'undo that'],
-    hands: ['Clap with two open hands to switch action mode on or off'],
+    what: 'A page holds screens, and each screen is its own board of windows with its own view. Add as many as you like; the bar at the top shows where you are (Page 1 › Screen 2). Removing a screen or a page never loses a window: they move to the one next to it.',
+    say: ['add new page', 'add new screen', 'new screen called research', 'next screen', 'previous page', 'go to screen 2', 'rename screen to plans', 'delete this screen'],
+    hands: ['Flick an open hand left or right for the previous or next screen'],
   },
   {
     id: 'gestures',
     title: 'Hand gestures',
     pack: 'core',
-    what: 'The camera sees 11 hand shapes. Held signs (about half a second, hand still) are shortcuts; swipes and claps act on the whole board.',
+    what: 'One gesture acts: the pinch, and what it does is set by the hand mode on the rail. Point to aim, rest on a button to press it, pinch with both hands to stretch the board, flick sideways to change screen, hold 👍 to approve and 👎 to undo. Every other hand shape does nothing, so a hand on its way from one shape to another never sets anything off.',
     say: ['hands on', 'hand sensitivity low', 'gesture guide'],
     hands: [],
   },
@@ -104,7 +104,6 @@ export const LESSONS = [
       'Here, open AI Studio → Omnistack, paste the URL and the key, press Save, then Test: it should say connected and list the tiers.',
       'Pick a tier: auto, light and medium run on CPU (text, speech); high and best need the GPU (pictures, video, bigger models).',
       'Say “voice mode” and talk. Say “draw …” for a picture, “make a video of …” for a video, “stop voice mode” to end.',
-      'For voice to action, turn it on (clap, or “voice to action on”) and say things like “remind me to call the plumber”.',
       'The URL and key stay in this browser only: never in a share link, an export or the cloud. A server owner can set OMNISTACK_URL and OMNISTACK_KEY instead.',
     ],
     say: ['voice mode', 'talk to omnistack', 'open ai studio', 'ask omnistack what can you make', 'stop voice mode'],
@@ -183,31 +182,32 @@ export const LESSONS = [
   },
 ];
 
+/**
+ * Every gesture that acts outside Sign talk. Each one has its own hand shape or its own motion, so
+ * none can be taken for another (docs/gestures.md has the full table and why).
+ */
 export const GESTURE_GUIDE = [
-  ['Point ☝', 'Aim the cursor with your index fingertip'],
-  ['Pinch 🤏', 'Act in the hand mode: carry a window, pan, zoom, scroll or draw'],
+  ['Point ☝ (index finger out)', 'Aim the cursor with your fingertip'],
+  ['Rest the cursor on a button', 'Air touch: it presses after a short hold (the ring fills)'],
+  ['Pinch 🤏 on a button', 'Press it at once'],
+  ['Pinch 🤏 on a window (select mode)', 'Grab it and carry it; open your fingers to put it down'],
+  ['Pinch 🤏 in move mode', 'Slide the whole board'],
+  ['Pinch 🤏 in zoom mode', 'Move up to zoom in, down to zoom out (or move closer)'],
+  ['Pinch 🤏 in scroll mode', 'Scroll the rows or the page under the cursor'],
+  ['Pinch 🤏 in draw mode', 'Draw on the whiteboard (one hand)'],
   ['Open hand ✋', 'Let go'],
-  ['Two hands pinching', 'Stretch: zoom and pan around the point between your hands'],
-  ['Push toward the screen', 'Press the control under the cursor (3D push)'],
-  ['Hold ✌ two fingers', 'New sticky note'],
-  ['Hold three fingers', 'Open tasks'],
-  ['Hold 🤘 index + little finger', 'Open the notepad'],
-  ['Hold the little finger', 'Open the calendar'],
-  ['Hold 🤙 thumb + little finger', 'Listen once (like holding Space)'],
+  ['Pinch with both hands', 'Stretch: pull apart to zoom in, together to zoom out, move to pan'],
+  ['Point, then push toward the screen', 'Press the button under the cursor, like tapping glass'],
+  ['Flick an open hand left / right', 'Previous / next screen (or window, when the page has one screen)'],
   ['Hold 👍 thumbs up', 'Approve: a meeting waiting for review, the twin, or close the palette'],
-  ['Hold 👎 thumbs down', 'Undo (the whole voice batch, within two minutes)'],
-  ['Swipe an open hand left / right', 'Focus the previous / next window'],
-  ['Swipe up', 'Arrange the windows in a grid'],
-  ['Swipe down', 'Fold the focused window away'],
-  ['Clap two open hands', 'Voice to action on / off'],
-  ['Snap your fingers', 'Open or fold the apps menu'],
+  ['Hold 👎 thumbs down', 'Undo'],
   ['Hover the orb', 'Unfold the apps'],
-  ['Hold ✊ fist / ✋ open hand', 'Only in Sign talk: “wait” / “hello” (messages), delete / stop (actions)'],
+  ['Any other shape (✌ 🤘 ✊ …)', 'Nothing, so a hand changing shape never triggers anything. Sign talk gives them words.'],
 ];
 
 const INDEX = new Map();
 for (const l of LESSONS) for (const w of [l.id, ...l.title.toLowerCase().split(/[^a-z]+/)]) if (w && w.length > 2 && !INDEX.has(w)) INDEX.set(w, l.id);
-const ALIAS = { meeting: 'calendar', meetings: 'calendar', schedule: 'calendar', note: 'notes', notepad: 'notes', sticky: 'notes', task: 'tasks', todo: 'tasks', hand: 'gestures', hands: 'gestures', gesture: 'gestures', voice: 'action', lattice: 'virtual', twin: 'assist', hologram: 'ar', companion: 'ar', brain: 'mind', exercise: 'mind', timer: 'time', pack: 'packs' };
+const ALIAS = { meeting: 'calendar', meetings: 'calendar', schedule: 'calendar', note: 'notes', notepad: 'notes', sticky: 'notes', task: 'tasks', todo: 'tasks', hand: 'gestures', hands: 'gestures', gesture: 'gestures', screen: 'screens', page: 'screens', pages: 'screens', lattice: 'virtual', twin: 'assist', hologram: 'ar', companion: 'ar', brain: 'mind', exercise: 'mind', timer: 'time', pack: 'packs' };
 
 /** "calendar", "the meetings feature", "gestures" -> lesson id (or null). O(words). */
 export function lessonFor(topic) {

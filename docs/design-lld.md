@@ -37,7 +37,7 @@ Paths starting with `src/` are under `apps/web/src/`.
 - `#w=...` decodes a lifetime link and imports it (after `saveShareBackup`). `?ws=<id>` loads a cloud workspace (server edition).
 - Lazy: `HandsController`, `ShareDialog`, `TwinRunner` (assist pack on), `Companion` (AR pack on and `settings.companion.on`).
 - Keys: Ctrl/Cmd+K palette; Esc closes palette or full screen; Ctrl/Cmd+Z undo, with Shift redo (also emits `omni:undo`).
-- `window.__omni = { run, say, snap, state, dispatch, presence, edition, executor }`. `say(text)` calls `executor.runVoice(text)`, as the recognizer would.
+- `window.__omni = { run, say, state, dispatch, presence, edition, executor }`. `say(text)` calls `executor.runVoice(text)`, as the recognizer would.
 
 ### 1.2 `src/state/store.jsx`
 
@@ -81,7 +81,6 @@ Paths starting with `src/` are under `apps/web/src/`.
 |---|---|---|
 | `run` | `async (intent) => string` | The big `switch (intent.intent)`; dispatches actions; returns a result message |
 | `runText` | `async (text, source = 'keyboard', forced = null) => {intent, result, refused?, clarify?, simple?, attempt?}` | Parse, NAHM fallback, gates, run, log |
-| `runActions` | `async (text, source = 'voice') => {actions, results, result}` | Voice to action batch |
 | `runVoice` | `(text) => Promise` | `settings.voiceAction ? runActions : runText(text, 'voice')` |
 | `pickSuggestion` | `async (i, source = 'keyboard')` | Runs option i (0 to 2) of the last clarify |
 | `suggestions` | `() => miss` | Current clarify state |
@@ -189,7 +188,7 @@ The miss counter `n` is `miss.n + 1` when the previous miss was less than `MISS_
 1. Emit `omni:hand-frame` with the first raw hand (launch meter, lattice finger keys, twin presence).
 2. `eng.update(frames, t)`.
 
-**`onAction` handling.** `cursor` moves a `div.hand-cursor` through the glide (below); `press` clicks the target element; `grab*` and `stroke*` become synthetic `PointerEvent`s (`pointerId` 7301, `pointerType: 'pen'`) so windows, sheets and the whiteboard react as to a mouse; a pinch on a window body carries the window by its title bar unless it is inside `.win-resize`, `.win-title` or `[data-hand-own]`; `pan*` and `zoom*` and `stretch*` change the camera (zoom clamped 0.12 to 3); `scrollMove` dispatches a `WheelEvent` (`deltaY = dy * 4`); `snap` toggles the dock; `sign`, `swipe`, `clap` go through `signAction`.
+**`onAction` handling.** `cursor` moves a `div.hand-cursor` through the glide (below); `press` clicks the target element; `grab*` and `stroke*` become synthetic `PointerEvent`s (`pointerId` 7301, `pointerType: 'pen'`) so windows, sheets and the whiteboard react as to a mouse; a pinch on a window body carries the window by its title bar unless it is inside `.win-resize`, `.win-title` or `[data-hand-own]`; `pan*` and `zoom*` and `stretch*` change the camera (zoom clamped 0.12 to 3); `scrollMove` dispatches a `WheelEvent` (`deltaY = dy * 4`); `sign`, `swipe`, `clap` go through `signAction`.
 
 **Air-touch targets.** `makeTargets()` returns visible `button:not([disabled]), [data-air], label.tool, a.tool`, cached 200 ms; ids are stable per element through a `WeakMap`. Elements matching `.danger, [data-deliberate]` are marked `deliberate` (longer hold).
 
@@ -218,11 +217,7 @@ The miss counter `n` is `miss.n + 1` when the previous miss was less than `MISS_
 
 **Restart policy.** After a normal end: restart in 50 ms. After quick failures (ended within 2 s): wait `min(8000, 300 x 2^(fails - 1))` ms. `not-allowed` before any user gesture waits for the first click or key; after a gesture it switches always-on off with a toast.
 
-### 1.8 `src/input/SnapController.jsx`
-
-Microphone with all processing off, `AnalyserNode` `fftSize` 1024, polled every 16 ms into `SnapDetector.update(buf, now)`. A snap runs `{intent: 'dock', toggle: true}`. A suspended `AudioContext` resumes on the next pointer, key or touch.
-
-### 1.9 `src/lib/calendar.js`
+### 1.8 `src/lib/calendar.js`
 
 A meeting is a rule: occurrence k starts at `start + k x step` in local time.
 
@@ -245,7 +240,7 @@ A meeting is a rule: occurrence k starts at `start + k x step` in local time.
 
 Time-zone phrases come from `parseZone` in `commands.js`: `UTC+5:30`, `GMT-8`, abbreviations after a time ("3 pm IST"), and place names ("10 London time", "4 pm New York time").
 
-### 1.10 `src/lib/sharelink.js`, `src/lib/omniws.js`
+### 1.9 `src/lib/sharelink.js`, `src/lib/omniws.js`
 
 | Export | Signature | Notes |
 |---|---|---|
@@ -260,7 +255,7 @@ Time-zone phrases come from `parseZone` in `commands.js`: `UTC+5:30`, `GMT-8`, a
 | `buildOmniws` | `(state, {edition, now})` | `scrub()` drops keys matching `/(api[_-]?key\|token\|secret\|password\|authorization)/i` (except `tokens`), depth limit 12 |
 | `omniwsText`, `parseOmniws` | | Parse rejects wrong format and newer versions; filters malformed windows, meetings, tasks, AI components and MCP servers |
 
-### 1.11 Other web modules
+### 1.10 Other web modules
 
 | Module | Responsibility | Key API |
 |---|---|---|
@@ -294,7 +289,6 @@ Time-zone phrases come from `parseZone` in `commands.js`: `UTC+5:30`, `GMT-8`, a
 | `SIGNS` | `thumbs-up, thumbs-down, peace, three, horns, pinky, call` | |
 | `SwipeDetector` | `new ({minTravel = 0.24, windowMs = 280, straightness = 2, cooldownMs = 700})`, `update(p, t, pose) => dir \| null` | O(1) amortised, O(k) points in the window |
 | `ClapDetector` | `new ({apart = 0.3, together = 0.1, windowMs = 500, cooldownMs = 900})`, `update(a, b, t) => boolean` | O(1) |
-| `SnapGesture` | `new ({setRatio = 0.32, releaseRatio = 0.6, sideRatio = 0.5, setFrames = 2, windowMs = 260, cooldownMs = 700})` | O(1) |
 | `PinchDetector`, `PoseTracker`, `PoseLatch(requiredFrames)` | hysteresis, hold, latch | O(1) |
 | `OneEuroFilter`, `PointFilter` | 1-euro filter (clamped dt) | O(1) |
 | `DwellTracker` | `update(target, tMs, holdMs) => {progress, fired}` | O(1) |
@@ -307,9 +301,9 @@ Time-zone phrases come from `parseZone` in `commands.js`: `UTC+5:30`, `GMT-8`, a
 | `HandEngine` | `new ({width, height, mirrored = true, aspect, holdMs, signFrames = 12, onAction, targets, comfort, sensitivity = 'medium'})`; `setSensitivity(level)`, `setMode(mode)`, `resize(w, h)`, `noteUndo(t)`, `update(frames, t)` | O(h x 21 + T) per frame |
 | `syntheticHand` | `(pose, {x, y, size, shape})` | tests |
 
-**`HandEngine.update` algorithm.** For each hand: pinch point (mirrored), input-zone mapping, `MotionCursor.update`, `PoseTracker.update(classifyPose)`, pinch ratio median of the last 3 frames (`RollingMoments(3)`) into `PinchDetector`, `DepthSensor.update(handSpan)` (a pose change first calls `DepthSensor.rebase()`, so push growth is only compared within one pose); on pinch down, anchor the cursor where it was `lookbackMs` ago; only the current pose's `PoseLatch` can fire (O(1)); swipe while idle; camera snap. Then: clap for two open hands; comfort-model tuning; stretch for two pinching hands (not in draw mode); air touch before board verbs (dwell only while still and in a `dwellPoses` shape, pinch or 3D push presses at once, one press per cool-down); otherwise the mode verb (`grab`, `pan`, `zoom`, `scroll`, `stroke`). Zoom factor: `exp((startY - y) / (0.35 x height)) x (depth / startDepth)^1.5`.
+**`HandEngine.update` algorithm.** For each hand: pinch point (mirrored), input-zone mapping, `MotionCursor.update`, `PoseTracker.update(classifyPose)`, pinch ratio median of the last 3 frames (`RollingMoments(3)`) into `PinchDetector`, `DepthSensor.update(handSpan)` (a pose change first calls `DepthSensor.rebase()`, so push growth is only compared within one pose); on pinch down, anchor the cursor where it was `lookbackMs` ago; only the current pose's `PoseLatch` can fire (O(1)); swipe while idle. Then: clap for two open hands; comfort-model tuning; stretch for two pinching hands (not in draw mode); air touch before board verbs (dwell only while still and in a `dwellPoses` shape, pinch or 3D push presses at once, one press per cool-down); otherwise the mode verb (`grab`, `pan`, `zoom`, `scroll`, `stroke`). Zoom factor: `exp((startY - y) / (0.35 x height)) x (depth / startDepth)^1.5`.
 
-Emitted events: `cursor, press, dwell, grabStart/Move/End, panStart/Move/End, zoomStart/Move/End, scrollStart/Move/End, strokeStart/Move/End, stretchStart/stretch/stretchEnd, sign, swipe, clap, snap, lost`.
+Emitted events: `cursor, press, dwell, grabStart/Move/End, panStart/Move/End, zoomStart/Move/End, scrollStart/Move/End, strokeStart/Move/End, stretchStart/stretch/stretchEnd, sign, swipe, clap, lost`.
 
 ### 2.2 `packages/hands-voice/src/commands.js`
 
@@ -327,16 +321,20 @@ Emitted events: `cursor, press, dwell, grabStart/Move/End, panStart/Move/End, zo
 
 `parseTime` treats a bare "at 3" as 15:00 (1 to 7 without am or pm become pm). Meetings default to 30 minutes. `parseRepeat` defaults to 12 weeks or 10 days.
 
-### 2.3 `packages/hands-voice/src/actions.js`
+### 2.3 `packages/hands-voice/src/persona.js`
+
+(`actions.js`, voice to action, was removed on 2026-12-29.) The crew filter: who may act, from closeness and from hand and voice prints. It is a filter, not a lock.
 
 | Export | Signature | Cost |
 |---|---|---|
-| `cleanSpeech` | `(text) => text` | drops fillers, polite openings and closings; O(n) |
-| `splitClauses` | `(text) => clauses` | splits at `. ; ! ?`, then, after that, also, plus, next, and "and" before an action word; O(n) |
-| `parseActions` | `(text, {columns}) => [{clause, intent}]` | O(n) |
-| `describeAction` | `(a) => line` | one line per action for the "Voice actions" note |
-
-Implicit readings for clauses `parseCommand` does not settle: meeting words with a day, time or "with" become `schedule`; "need to / have to / remember to" become `task`; three or more words with a note-worthy verb become `note` (confidence 0.6, or 0.4 for stray fragments). A day said once carries forward to later clauses without one.
+| `palmWidth`, `handNear`, `PROXIMITY` | `(lm, aspect) => share`; close 0.08, near 0.055, room 0 of the frame width | O(1) |
+| `handPrint` | `(lm, aspect) => vector`: 6 palm ratios, plus 5 finger ratios when the hand is open | O(1) |
+| `voiceFrame`, `voicePrint`, `pitchOf`, `VOICE_BANDS` | log pitch, spectral centroid / 1000, 6 band shares x 10 | O(n) per frame |
+| `noiseFloor`, `voiceNear` | level over the noise floor: close 18 dB, near 12 dB, room 0 | O(n) |
+| `learn`, `unlike`, `learnHand`, `unlikeHand` | Welford mean and spread; `unlike` is an RMS z-score, spread floored at 4% of the mean | O(d) |
+| `MATCH` | strict 2.2, medium 3.2, loose 4.5 | |
+| `defaultCrew`, `whoIs`, `mayAct` | solo: the owner only; crew: the named people, and guests if allowed. A kind not taught yet goes by closeness only | O(people) |
+| `HandGate` | tracks hands, decides per hand after 4 samples; in solo mode passes the 2 nearest hands | O(hands) |
 
 ### 2.4 `packages/hands-voice/src/nahm/`
 
@@ -387,7 +385,6 @@ Priors (`_prior`): calendar focused x1.6 for calendar classes; tasks focused x1.
 
 | Module | Key exports |
 |---|---|
-| `snap.js` | `SnapDetector({sampleRate = 48000, onsetRatio = 6, minLevel = 0.003, minHz = 900, jump = 2.5, hpHz = 300, decayMs = 140, decayTo = 0.25, cooldownMs = 450})`, `synthAudio`, `detectSnaps` |
 | `ergonomics.js` | `COMFORT_DEFAULTS = {holdMs: 650, minHoldMs: 450, maxHoldMs: 1100, tolerance: 10, slipWindowMs: 2500}`, `ComfortModel`, `enduranceTime`, `shoulderLoad`, `mapZone` |
 | `wellbeing.js` | `handOpenness`, `BreathPacer({bpm = 6, inhale = 0.4})`, `OppositionSequence`, `breakDue({activeMs, sinceBreakMs, everyMin = 50})` |
 
@@ -466,7 +463,6 @@ Described in depth in [multi-omnidimensional.md](multi-omnidimensional.md) and [
 | `theme` | `THEMES` | `universe` | `dark` becomes `universe` |
 | `hands` | boolean | false | must be `true` |
 | `voice` | boolean (always listen) | false | must be `true` |
-| `snap` | boolean | false | always starts false |
 | `apiUrl` | string | `''` | |
 | `handMode` | `select, move, zoom, scroll, draw` | `select` | |
 | `handSens` | `low, medium, high` | `medium` | yes |
@@ -627,7 +623,9 @@ All 81 `case` labels of `run()` in `execute.js`. Channel: **hands** (`HAND_INTEN
 | `meetreject` (RISKY) | shared | | | Discard pending meetings |
 | `tour`, `mindgym` | shared | | | Tour; mind gym tab |
 | `learn`, `help` | voice | | | Assistant tabs |
-| `actionmode` | shared | | | Voice to action on or off |
+| `window` | shared | | | One app by name: close, minimize, maximize, full screen, restore, show |
+| `screen` | shared | | | Pages and screens: add, next, prev, go, rename, remove, list |
+| `crew` | voice, keyboard | | | Who is at the helm: on (crew), off (solo), who, add, handover, name, show |
 | `vfeed` | voice | | | Open the virtual lattice on a feed |
 | `companion` | shared | ar | | summon, follow, stay, hide, spin, work, show |
 | `ar3dmode`, `ar3dexport` | voice | ar | | AR placement, .glb export |
@@ -672,7 +670,6 @@ Manifest intent not emitted by the parser today: `vlattice` (virtual pack). The 
 | swipe up | `SwipeDetector` | | `arrange` grid |
 | swipe down | `SwipeDetector` | | `minimize` |
 | clap | `ClapDetector` (two open hands) | | `actionmode` toggle |
-| finger snap | `SnapGesture` (camera) or `SnapDetector` (microphone) | | `dock` toggle |
 | pinch | `PinchDetector` | by hand mode | grab, pan, zoom, scroll or stroke |
 | two pinching hands | `HandEngine` | not in draw mode | stretch: pan and zoom the camera |
 | dwell, pinch or push on a control | `DwellTracker`, `DepthSensor` | | press |
@@ -753,7 +750,6 @@ Deliberate controls (`.danger`, `[data-deliberate]`) hold 1.6 times longer when 
 | `HandEngine` | unknown mode or sensitivity | `RangeError` (callers wrap in try) |
 | `HandsController` | camera or model failure | status text plus toast "Camera hands unavailable ... still work" |
 | `VoiceController` | microphone blocked after a gesture | always-on off, toast with instructions |
-| `SnapController` | microphone unavailable | toast, `snap` off |
 | Store persistence | storage full or blocked | `console.warn`; app keeps running |
 | API | `HttpError` 400, 403, 404, 413; 409 conflict; 429 rate limit | JSON `{error}`; unknown `/api` route 404 |
 
@@ -768,7 +764,7 @@ Deliberate controls (`.danger`, `[data-deliberate]`) hold 1.6 times longer when 
 | Area prefix plus control | `cal-approve`, `cal-reject`, `cal-review-item`, `kg-who`, `suggest-close`, `simple-close` |
 | Dynamic by kind or pack | `window-<kind>`, `dock-group-<pack>`, `dock-toggle-<pack>`, `pack-add-<pack>`, `dock-locked-<kind>` |
 | Numbered options | `suggest-1` to `suggest-3`, `simple-1` to `simple-6` |
-| Toggles | `toggle-voice`, `toggle-hands`, `toggle-action`, `toggle-snap` |
+| Toggles | `toggle-voice`, `toggle-hands`, `toggle-action` |
 | Window chrome | `win-title`, `win-min`, `win-max`, `win-full`, `win-close`, `win-lod`, `fullscreen`, `fs-exit` |
 | Shell | `launch`, `punch-it`, `shell`, `topbar`, `comms`, `talk`, `board`, `board-lod`, `zoom-controls`, `packs-dialog`, `cam-preview`, `hand-cursor`, `omniws-input` |
 
@@ -776,8 +772,8 @@ Extra data attributes help tests: `data-attempt` on the suggestion panel, `data-
 
 **URL switches.** `?fresh`, `?nosw`, `?fakehands`, `?packs=all|none|<list>`, `?tour`, `?ws=<id>`.
 
-**Hooks.** `window.__omni` (`run(text, source)`, `say(text)`, `snap()`, `state()`, `dispatch`, `presence(v)`, `edition`, `executor`), `window.__omniHands(frames, t)`, `window.__omniGym` (set by the mind gym).
+**Hooks.** `window.__omni` (`run(text, source)`, `say(text)`, `state()`, `dispatch`, `presence(v)`, `edition`, `executor`), `window.__omniHands(frames, t)`, `window.__omniGym` (set by the mind gym).
 
-**E2E helpers** (`e2e/helpers.js`): `open(page, {launch, query, packs})`, `run`, `say`, `state`, `download`, `handAt(pose, sx, sy, W, H)`. Specs: `ar, dock, features, hands, launch-board, lite, mobile, office, perf, share, snap, studio, twin, voice, workspace`.
+**E2E helpers** (`e2e/helpers.js`): `open(page, {launch, query, packs})`, `run`, `say`, `state`, `download`, `handAt(pose, sx, sy, W, H)`. Specs: `ar, dock, features, hands, launch-board, lite, mobile, office, perf, share, studio, twin, voice, workspace`.
 
 **Unit tests** (`node --test`): `packages/multiomni/test` (fixtures, property, rolling), `packages/hands-voice/test` (actions, hands-voice, nahm), `packages/office-writers/test` (office), `apps/api/test` (api, omnistack, relay, web), `apps/web/test` (ai, calendar, glide, keys, omniws, packs-learn, relief3d, sharelink, templates-kaggle, twin, vlattice).

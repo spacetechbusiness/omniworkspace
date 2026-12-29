@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  classifyPose, syntheticHand, HandEngine, SwipeDetector, ClapDetector, SIGNS,
-  parseCommand, parseDay, parseTime, parseZone, parseActions, splitClauses, cleanSpeech, allowedFor,
+  classifyPose, syntheticHand, HandEngine, SwipeDetector, ClapDetector, SIGNS, GESTURES,
+  parseCommand, parseDay, parseTime, parseZone, allowedFor, appKind, parseWindowCommand, parseScreen,
 } from '../src/index.js';
 
 // ---------------------------------------------------------------- gestures
@@ -88,14 +88,12 @@ test('time zones in meetings', () => {
 
 // ---------------------------------------------------------------- new commands
 
-test('new intents: packs, action mode, notes, timers, approvals, companion, learning', () => {
+test('new intents: packs, notes, timers, approvals, companion, learning', () => {
   const cases = {
     'add office pack': { intent: 'pack', name: 'office', on: true },
     'remove the ai pack': { intent: 'pack', name: 'ai', on: false },
     'show packs': { intent: 'pack', list: true },
     'minimal mode': { intent: 'pack', none: true, on: false },
-    'action mode on': { intent: 'actionmode', on: true },
-    'turn off action mode': { intent: 'actionmode', on: false },
     'take a note buy milk': { intent: 'note', kind: 'note', content: 'buy milk' },
     'sticky note saying call mom': { intent: 'note', kind: 'sticky', content: 'call mom' },
     'set a timer for 5 minutes': { intent: 'timer', minutes: 5, label: 'Timer' },
@@ -114,26 +112,58 @@ test('new intents: packs, action mode, notes, timers, approvals, companion, lear
   }
   assert.equal(parseCommand('open virtual lattice').kind, 'vlattice');
   assert.equal(allowedFor('meetapprove', 'hands'), true);
-  assert.equal(allowedFor('actionmode', 'hands'), true);
+  assert.equal(allowedFor('screen', 'hands'), true);
 });
 
-// ---------------------------------------------------------------- voice to action
+// ---------------------------------------------------------------- one app by name, pages and screens
 
-test('voice to action: one long sentence becomes the right batch, the day carries over', () => {
-  const a = parseActions('okay so tomorrow I have a meeting with Priya at 3 about the budget, and I need to send the slides to John before that, also note that the vendor called');
-  assert.deepEqual(a.map((x) => x.intent.intent), ['schedule', 'task', 'note']);
-  assert.deepEqual(a[0].intent.with, ['Priya']);
-  assert.deepEqual(a[0].intent.time, { h: 15, m: 0 });
-  assert.deepEqual(a[0].intent.day, { offset: 1 });
-  assert.deepEqual(a[1].intent.due, { offset: 1 });
-  assert.equal(a[2].intent.content, 'the vendor called');
+test('open / close / minimize / maximize / full screen <app>', () => {
+  const w = (say) => {
+    const { text, confidence, ...got } = parseCommand(say);
+    return got;
+  };
+  assert.deepEqual(w('open calendar'), { intent: 'open', kind: 'calendar', reuse: true });
+  assert.deepEqual(w('close notes'), { intent: 'window', op: 'close', kind: 'note' });
+  assert.deepEqual(w('minimize the calendar'), { intent: 'window', op: 'minimize', kind: 'calendar' });
+  assert.deepEqual(w('maximize tasks'), { intent: 'window', op: 'maximize', kind: 'tasks' });
+  assert.deepEqual(w('full screen notepad'), { intent: 'window', op: 'fullscreen', kind: 'note' });
+  assert.equal(parseCommand('close this window').intent, 'close'); // the focused window, as before
+  assert.deepEqual(w('make the calendar full screen'), { intent: 'window', op: 'fullscreen', kind: 'calendar' });
+  assert.equal(w('close budget report').name, 'budget report'); // a window by its own title
+  // the old phrases keep their meaning
+  assert.equal(parseCommand('minimize all').all, true);
+  assert.equal(parseCommand('close it').intent, 'close');
+  assert.equal(parseCommand('show apps').intent, 'dock');
+  assert.equal(parseCommand('open a note').reuse, undefined); // "a note" is a new one
+  assert.equal(appKind('the calendar'), 'calendar');
+  assert.equal(appKind('banana'), null);
+  assert.deepEqual(parseWindowCommand('restore notes'), { op: 'restore', kind: 'note' });
 });
 
-test('voice to action: "Alex and Sam" stays one clause; fillers drop', () => {
-  assert.deepEqual(splitClauses('schedule a call with Alex and Sam on friday at 10 then add task prepare the agenda'), ['schedule a call with Alex and Sam on friday at 10', 'add task prepare the agenda']);
-  assert.equal(cleanSpeech('um could you please take a note buy milk thanks'), 'take a note buy milk');
-  const a = parseActions('take a note buy milk. set a timer for 5 minutes. open calendar');
-  assert.deepEqual(a.map((x) => x.intent.intent), ['note', 'timer', 'open']);
+test('pages and screens by voice', () => {
+  const sc = (say) => {
+    const { text, confidence, ...got } = parseCommand(say);
+    return got;
+  };
+  assert.deepEqual([sc('add new page').op, sc('add new page').level, sc('add new page').name], ['add', 'page', null]);
+  assert.deepEqual([sc('add new screen').op, sc('add new screen').level], ['add', 'screen']);
+  assert.equal(sc('new screen called research').name, 'research');
+  assert.deepEqual([sc('next screen').op, sc('next screen').level], ['next', 'screen']);
+  assert.deepEqual([sc('previous page').op, sc('previous page').level], ['prev', 'page']);
+  assert.equal(sc('go to screen two').n, 2);
+  assert.equal(sc('rename screen to plans').name, 'plans');
+  assert.equal(sc('delete this screen').op, 'remove');
+  assert.equal(sc('show screens').op, 'list');
+  assert.equal(parseScreen('take a note on the next page'), null);
+});
+
+test('channels: voice may say anything; hands only move space', () => {
+  for (const i of ['window', 'screen', 'arrange', 'closeall', 'task']) assert.equal(allowedFor(i, 'voice'), true, i);
+  for (const i of ['window', 'screen', 'undo', 'meetapprove']) assert.equal(allowedFor(i, 'hands'), true, i);
+  for (const i of ['task', 'note', 'closeall', 'schedule']) assert.equal(allowedFor(i, 'hands'), false, i);
+  assert.equal(allowedFor('none', 'voice'), false);
+  // a lattice box locks and unlocks by hand or keyboard only: a spoken unlock would skip its finger key
+  for (const i of ['lock', 'unlock']) assert.deepEqual([allowedFor(i, 'voice'), allowedFor(i, 'hands'), allowedFor(i, 'keyboard')], [false, true, true], i);
 });
 
 test('voice mode, sign talk and omnistack help open by name; "start voice" still means always listen', () => {
@@ -170,4 +200,55 @@ test('the Omnistack REST API console opens by voice', () => {
 test('voice: autonomous agents on and off', () => {
   for (const s of ['autonomous mode on', 'turn on autonomous mode', 'fully autonomous', 'autopilot', 'let the agents work on their own']) assert.deepEqual([parseCommand(s).intent, parseCommand(s).on], ['aiautonomy', true], s);
   for (const s of ['autonomous mode off', 'turn off autopilot', 'stop autonomous mode', 'agents ask first']) assert.deepEqual([parseCommand(s).intent, parseCommand(s).on], ['aiautonomy', false], s);
+});
+
+// ---------------------------------------------------------------- precision: one gesture, no overlaps
+
+test('precision: a fist never pinches; a pinch not yet accepted reads as pointing', () => {
+  const ev = run(Array.from({ length: 20 }, () => [{ landmarks: syntheticHand('fist') }]));
+  assert.ok(!ev.some((a) => a.type === 'grabStart' || a.type === 'panStart'), 'a fist does not grab');
+  const one = run([[{ landmarks: syntheticHand('pinch') }]]);
+  assert.ok(!one.some((a) => a.type === 'sign'), 'one pinch frame is no sign');
+});
+
+test('precision: a hand is followed by where it is, so a handedness flip keeps the grab', () => {
+  const at = (x, label) => [{ landmarks: syntheticHand('pinch', { x }), handedness: label }];
+  const seq = [
+    ...Array.from({ length: 4 }, () => [{ landmarks: syntheticHand('point'), handedness: 'Right' }]),
+    ...Array.from({ length: 4 }, () => at(0.5, 'Right')),
+    ...Array.from({ length: 6 }, (_, i) => at(0.5 - i * 0.01, i % 2 ? 'Left' : 'Right')), // the label flickers
+    ...Array.from({ length: 6 }, () => [{ landmarks: syntheticHand('open', { x: 0.44 }), handedness: 'Left' }]),
+  ];
+  const ev = run(seq);
+  assert.equal(ev.filter((a) => a.type === 'grabStart').length, 1);
+  assert.equal(ev.filter((a) => a.type === 'grabEnd').length, 1);
+});
+
+test('precision: no flick right after letting go; a held sign needs a still hand', () => {
+  // pinch, let go and sweep at once: the release is not taken for a flick
+  const seq = [
+    ...Array.from({ length: 5 }, () => [{ landmarks: syntheticHand('pinch') }]),
+    ...Array.from({ length: 9 }, (_, i) => [{ landmarks: syntheticHand('open', { x: 0.5 + 0.04 * i }) }]),
+  ];
+  assert.ok(!run(seq).some((a) => a.type === 'swipe'));
+  // thumbs up carried across the view is not a sign; held still, it is
+  const moving = Array.from({ length: 30 }, (_, i) => [{ landmarks: syntheticHand('thumbs-up', { x: 0.2 + i * 0.02 }) }]);
+  assert.ok(!run(moving).some((a) => a.type === 'sign'));
+  const still = Array.from({ length: 30 }, () => [{ landmarks: syntheticHand('thumbs-up') }]);
+  assert.equal(run(still).filter((a) => a.type === 'sign').length, 1);
+});
+
+test('the gesture vocabulary: every acting gesture is distinct', () => {
+  const names = GESTURES.map((g) => g.id);
+  assert.equal(new Set(names).size, names.length);
+  for (const g of ['point', 'pinch', 'push', 'stretch', 'flick', 'thumbs-up', 'thumbs-down']) assert.ok(names.includes(g), g);
+  assert.ok(!names.includes('snap'), 'finger snaps were removed');
+});
+
+test('precision: overlapping margins never steal a press from the tile under the cursor', async () => {
+  const { targetAt } = await import('../src/index.js');
+  const tiles = [{ id: 'a', rect: { x: 0, y: 0, w: 100, h: 40 } }, { id: 'b', rect: { x: 0, y: 42, w: 100, h: 40 } }];
+  assert.equal(targetAt(tiles, { x: 50, y: 35 }, 30).id, 'a'); // inside a, within b's margin
+  assert.equal(targetAt(tiles, { x: 50, y: 41.5 }, 30).id, 'b'); // in the gap: the nearer edge
+  assert.equal(targetAt(tiles, { x: 50, y: 120 }, 30), null);
 });

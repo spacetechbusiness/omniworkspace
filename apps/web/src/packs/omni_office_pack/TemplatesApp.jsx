@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { loadCatalogue, searchTemplates, materialize, normalizeDiagram, DIAGRAM_TOOL, DIAGRAM_SYSTEM } from './lib/templates.js';
 import { runAgent } from '../../ai/agent.js';
+import { PROVIDERS, providerOf } from '../../ai/providers.js';
 import { FEATURES } from '../../features.js';
 
 const MINE = 'omni.mytemplates.v1';
@@ -146,7 +147,8 @@ function DiagramDesigner({ state, initial, onOpen, onKeep }) {
   const [err, setErr] = useState('');
   const [made, setMade] = useState(null);
   const stop = useRef(null);
-  const model = ai.models?.omnistack || 'auto';
+  const provider = providerOf(state.settings);
+  const model = ai.models?.[provider] || PROVIDERS[provider].model;
 
   const design = async (e) => {
     e?.preventDefault();
@@ -181,7 +183,7 @@ function DiagramDesigner({ state, initial, onOpen, onKeep }) {
     <form className="tpl-ai" onSubmit={design}>
       <p className="muted small">Describe a process; Omnistack designs a flow diagram (start, steps, decisions with Yes/No branches, data stores, end). It opens on a Whiteboard you can annotate, and you can keep it as one of your templates.</p>
       <div className="row small">
-        <span className="pill" data-testid="tpl-ai-provider">Omnistack · {model}</span>
+        <span className="pill" data-testid="tpl-ai-provider">{PROVIDERS[provider].label.replace(/ \(.*\)$/, '')} · {model}</span>
       </div>
       <textarea rows={4} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="e.g. Loan application: submit, credit check, auto-approve under 10k, manual review above, notify the applicant" data-testid="tpl-ai-brief" />
       <div className="chips">

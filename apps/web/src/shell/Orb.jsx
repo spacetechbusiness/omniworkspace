@@ -13,7 +13,7 @@ const SIDES = [
 
 /**
  * The app orb: all apps fold into a sphere in the corner. Hover it with a hand, tap or click it,
- * say "show apps", or snap your fingers to unfold the sidebar; the same folds it again.
+ * or say "show apps" to unfold the sidebar; the same folds it again.
  * Its glow drifts on a slow 10-second rhythm (4 s brighter, 6 s dimmer); after a long stretch
  * of work it glows a little warmer, a quiet cue to look away for a moment.
  */

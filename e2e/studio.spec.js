@@ -71,8 +71,7 @@ test('stack view: apps in one vertical, full-width column by category; fewer ico
   const vw = page.viewportSize().width;
   // (measured once the window has finished materialising in)
   await expect.poll(async () => (await page.getByTestId('window-doc').boundingBox()).width).toBeGreaterThan(vw - 40);
-  // the lean top bar: snap and palette move into the menu
-  await expect(page.getByTestId('toggle-snap')).toHaveCount(0);
+  // the lean top bar: the palette moves into the menu
   await expect(page.getByTestId('open-palette')).toHaveCount(0);
   // one category only
   await say(page, 'show create apps');

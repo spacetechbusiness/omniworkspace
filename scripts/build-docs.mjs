@@ -26,8 +26,8 @@ const APP = 'https://spacetechbusiness.github.io/omniworkspace/';
 // sidebar groups, in order; files not listed go under "More"
 const GROUPS = [
   ['Start here', ['README', 'how-to-use', 'how-it-works', 'features', 'purpose']],
-  ['Use it', ['omnistack', 'omnistack-api', 'devices-and-glasses', 'agents-connectors', 'sign-talk', 'NAHM-NAHAI', 'wellness-neuroscience']],
-  ['Design', ['architecture', 'design-hld', 'design-lld', 'specification', 'sign-talk-spec', 'multi-omnidimensional']],
+  ['Use it', ['omnistack', 'omnistack-api', 'devices-and-glasses', 'gestures', 'crew', 'agents-connectors', 'sign-talk', 'NAHM-NAHAI', 'wellness-neuroscience']],
+  ['Design', ['architecture', 'design-hld', 'design-lld', 'specification', 'sign-talk-spec', 'multi-omnidimensional', 'overlaps']],
   ['Requirements', ['BRD', 'PRD', 'FRD', 'SRS']],
   ['Quality', ['testing', 'test-results', 'quality-performance', 'benchmarks', 'optimization-kpis']],
   ['Business', ['marketing']],

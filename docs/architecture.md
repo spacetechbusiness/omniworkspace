@@ -112,7 +112,7 @@ flowchart TB
 |---|---|---|
 | `@omni/web` | The app: shell, board, packs, input controllers, executor, store | `apps/web/src/main.jsx`, `App.jsx` |
 | `@omni/api` | REST API, workspace store, AI / MCP / Kaggle relays, Omnistack | `apps/api/src/server.js`, `app.js` |
-| `@omni/hands-voice` | Gestures, command parser, voice to action, snap, ergonomics, wellbeing, NAHM (`./nahm` export) | `packages/hands-voice/src/index.js` |
+| `@omni/hands-voice` | Gestures, command parser, crew (persona.js), ergonomics, wellbeing, NAHM (`./nahm` export) | `packages/hands-voice/src/index.js` |
 | `@omni/multiomni` | Rules engine: formulas, segments, `MultiOmni`, codec, virtual columns, `OmniGrid`, rolling rules | `packages/multiomni/src/index.js` |
 | `@omni/office-writers` | Dependency-free `.docx`, `.xlsx`, `.pptx`, `.ics` writers | `packages/office-writers/src/index.js` |
 | `apps/mobile` | Capacitor project; `webDir` is `../web/dist-mobile` | `apps/mobile/capacitor.config.json` |
@@ -146,7 +146,6 @@ flowchart TB
     glide["glide: createGlide, cursor easing"]
     voice["VoiceController"]
     speech["speech: recognizer, NativeSpeech"]
-    snap["SnapController"]
   end
 
   subgraph core["Command core"]
@@ -175,7 +174,6 @@ flowchart TB
   packsdlg --> exec
   voice -->|"runVoice"| exec
   hands -->|"run signAction"| exec
-  snap -->|"run dock toggle"| exec
   speech --> voice
   hands -->|"set, jump, flush"| glide
   exec --> features
@@ -204,8 +202,7 @@ flowchart LR
   subgraph hv["@omni/hands-voice"]
     gestures["gestures.js: HandEngine, detectors, filters, classifyPose"]
     commands["commands.js: parseCommand, parseDay, parseTime, parseZone, allowedFor"]
-    actions["actions.js: parseActions, splitClauses, describeAction"]
-    snapjs["snap.js: SnapDetector"]
+    persona["persona.js: closeness, hand and voice prints, mayAct, HandGate"]
     ergo["ergonomics.js: ComfortModel, mapZone"]
     well["wellbeing.js: BreathPacer, breakDue"]
     subgraph nahmpkg["nahm (separate export)"]
@@ -229,7 +226,6 @@ flowchart LR
     pptx["pptx.js"]
     ics["ics.js"]
   end
-  actions --> commands
   ctx --> commands
   ctx --> lex
   ctx --> model
@@ -350,7 +346,6 @@ classDiagram
     +swipe SwipeDetector
     +depth DepthSensor
     +dwell DwellTracker
-    +snap SnapGesture
     +pinch PinchDetector
     +pose PoseTracker
     +cursor MotionCursor
@@ -405,9 +400,6 @@ classDiagram
     +update(target, tMs, holdMs)
     +reset()
   }
-  class SnapGesture {
-    +update(lm, t, aspect)
-  }
   class ComfortModel {
     +configure(o)
     +update(hand, t, opts)
@@ -443,7 +435,6 @@ classDiagram
   HandRecord *-- MotionCursor
   HandRecord *-- DepthSensor
   HandRecord *-- DwellTracker
-  HandRecord *-- SnapGesture
   HandsController --> HandEngine : update
   HandsController *-- Glide : createGlide
 ```
@@ -602,7 +593,6 @@ classDiagram
     +theme string
     +hands boolean
     +voice boolean
-    +snap boolean
     +handMode string
     +handSens string
     +layout string
@@ -853,48 +843,9 @@ sequenceDiagram
   end
 ```
 
-### 5.5 Voice to action: one long sentence, a batch, undo
+### 5.5 Voice to action (removed 2026-12-29)
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor P as Person
-  participant EX as Executor runActions
-  participant ACT as parseActions
-  participant ST as Store
-  participant CO as Companion AR pack
-
-  P->>EX: tomorrow I have a meeting with Priya at 3 and I need to send the slides before that
-  EX->>ACT: parseActions(text, columns)
-  ACT->>ACT: cleanSpeech removes fillers, splitClauses at connectors
-  ACT->>ACT: parseCommand per clause, implicit reading, day carried forward
-  ACT-->>EX: schedule clause and task clause
-  EX->>EX: note ids of windows, meetings, tasks before
-  EX-)CO: event omni:work on
-  loop each action
-    EX->>EX: gate, pack check, allowedFor voice
-    alt allowed
-      EX->>ST: run with source voice (a meeting becomes pending)
-    else blocked
-      EX->>EX: result skipped with the reason
-    end
-    EX->>ST: dispatch log with batch true
-  end
-  EX->>EX: lastBatch holds the new window, meeting and task ids
-  EX->>ST: append to the Voice actions note, or open it
-  EX-)CO: event omni:work off
-  EX-->>P: toast: Did 2 things. Say undo that to take them back
-  alt within 120 s: undo that, or thumbs down
-    P->>EX: undo
-    EX->>EX: undoBatch()
-    EX->>ST: unmeeting, untask and close for each id in the batch
-    EX-->>P: toast: Took back the last batch
-  else later
-    EX->>ST: plain layout undo
-  end
-```
-
----
+Voice to action was removed: one phrase is one command, and apps are named ("open calendar", "close notes"). The old design is in git history (commit 809a77a and earlier). The new parts of this round are described in [gestures.md](gestures.md), [crew.md](crew.md) and [features.md → Pages and screens](features.md#pages-and-screens).
 
 ## 6. State machines
 
@@ -1035,7 +986,7 @@ What never leaves the device:
 | Item | Where it lives | Guard in code |
 |---|---|---|
 | Camera frames | the page only | `HandsController` runs MediaPipe locally |
-| Microphone audio | the page only | the recognizer hands `VoiceController` words, not audio; `SnapController` keeps only analyser buffers |
+| Microphone audio | the page only | the recognizer hands `VoiceController` words, not audio |
 | AI keys, MCP tokens, Kaggle token | `omni.ai.secrets.v1` (local or session) | `ai/keys.js`; `omniws.js` `scrub()` drops keys matching `api_key, token, secret, password, authorization`; `workspaceDoc` keeps only `id, name, url, enabled` of MCP servers |
 | Twin photo | never stored; only the hologram in `omni.twin.avatar.v1` | `lib/twin.js`, `omniws.js` |
 

@@ -2,15 +2,14 @@
 
 An infinite board for documents, sheets, slides, meetings, tasks, whiteboards and data, driven by **hands, voice and touch**. Underneath is a multi-omnidimensional data engine that **stores rules, not raw data**: a 3.2 MB CSV becomes about 280 KB of lossless rules, and statistics are computed from the rules directly.
 
-- **Hands own space, voice owns meaning, Ctrl/⌘+K runs everything.** Camera hand tracking (MediaPipe, with 3D depth) moves, zooms, stretches and grabs; speech schedules, writes, asks and exports. Hold Space (or 🎙) to talk, or press **∞** (or say "always listen") to keep voice on hands-free; the choice is remembered on the device.
+- **Hands move space, voice can say anything, Ctrl/⌘+K runs everything.** Camera hand tracking (MediaPipe, with 3D depth) moves, zooms, stretches and grabs; speech opens, closes, schedules, writes, asks and exports. Hold Space (or 🎙) to talk, or press **∞** (or say "always listen") to keep voice on hands-free; the choice is remembered on the device.
 - **Minimal by default, packs when you need them.** The core is a notepad, sticky notes, tasks and a calendar. Everything else comes in packs you switch on from the apps menu, by voice ("add office pack") or by opening an app: **Office**, **AI**, **AR**, **Assist** and **Virtual**. A pack that is off is never downloaded. See [docs/purpose.md](docs/purpose.md).
-- **Voice to action:** one long sentence ("tomorrow I have a meeting with Priya at 3 about the budget, and I need to send the slides to John, also note that the vendor called") becomes a meeting, a task and a note, logged in a "Voice actions" notepad. "Undo that" takes the whole batch back.
+- **One app by name:** "open calendar", "close notes", "minimize docs", "maximize sheets", "full screen slides". "open" brings the one you have forward.
+- **Pages and screens:** a page holds screens, each its own board of windows. "add new page", "add new screen", "next screen", "go to screen 2", or the bar at the top; flick a hand sideways to change screen. Removing one never loses a window.
+- **Who is at the helm:** after PUNCH IT the app asks your name. By default only you, near the device, are obeyed (your hands by a hand print, your voice by a voice print, both kept on this device only); say "crew mode on" to let a named crew in. A filter, not a lock: see [docs/crew.md](docs/crew.md).
 - **Meetings by voice, reviewed before booking.** The calendar opens with the exact day, time and time zone ("3 pm IST", "9 am Pacific", "London time", "UTC+5:30") and the words heard. You approve by voice, with a thumbs up or a tap, edit it, or discard it.
 - **NAHM / NAHAI** ([docs/NAHM-NAHAI.md](docs/NAHM-NAHAI.md)): a small neural intent model, the app's context and a working memory read the sentences the exact rules miss. Follow-ups work too: "make it 4 pm", "do that again". When Omni is not sure, it shows the **3 likeliest readings** to tap or pick by voice ("the second one"), or you say it another way. After 3 misses it asks for short, simple English phrases and shows how they sound. A guess never deletes or rejects anything.
-- **More hand signs:**
-  - three fingers opens Tasks; the little finger, the Calendar; two fingers, a sticky note; index + little finger, the Notepad;
-  - thumbs up approves; thumbs down undoes; the "call" sign listens once;
-  - swipes move focus, arrange and minimise; a clap switches voice-to-action on and off.
+- **Few gestures, no overlaps:** point to aim, pinch to grab and carry, both hands to stretch the board, rest on a button to press it, push to tap, flick to change screen, 👍 approves, 👎 undoes. Every other shape does nothing, so a hand changing shape never sets anything off. See [docs/gestures.md](docs/gestures.md) and [docs/overlaps.md](docs/overlaps.md).
 - **Smooth hand cursor:** the camera sees about 30 frames a second while the screen paints 60–120, so the hand cursor and a carried window glide between camera frames at the display's frame rate instead of jumping. They never overshoot and land exactly where the hand lets go.
 - **Security features removed for now:** LifePass, the one-person lock and owner-only input were taken out, to be reconsidered later. They remain in git history (commit e2a9847 and earlier).
 - **Learn, tour and mind gym:** a first-launch tour, a lesson for every feature, a gesture guide, and a mind gym. The mind gym has memory, mirror and calm rounds with hand signs, and asks how sure you are (metacognition). No medical claims; see [docs/wellness-neuroscience.md](docs/wellness-neuroscience.md).
@@ -18,11 +17,11 @@ An infinite board for documents, sheets, slides, meetings, tasks, whiteboards an
 - **Virtual omni lattice** (Virtual pack): live feeds stored only where values landed, checked against plain adding.
 - **Office-style apps** with real **.docx / .xlsx / .pptx** export (they open in Microsoft Word, Excel and PowerPoint), plus a calendar scheduler (.ics), tasks, whiteboard, sticky notes and a notepad.
 - **Windows** minimise, maximise and open full screen; the board zooms from 12% to 300%; hundreds of windows stay smooth.
-- **AI, bring your own key:** Claude, OpenAI, Grok or Gemini, an agent that uses the workspace's tools, custom MCP servers and custom AI components. Keys stay in the browser; they are never exported or saved to the cloud.
+- **AI, bring your own key:** Omnistack, or Claude, OpenAI, Grok or Gemini with your own key (AI Studio → AI & keys; "latest" picks each provider's newest model), an agent that uses the workspace's tools, custom MCP servers and custom AI components. Keys stay in the browser; they are never exported or saved to the cloud.
 - **Digital twin:** a holographic avatar from a photo (only the hologram is kept). It works through assigned tasks while you are away, and waits for your approval or finishes on its own.
 - **Whole-workspace files** (`.omniws`), **lattice boxes** that lock windows away, and 13 universe themes: universe, galaxy, multiverse, omniverse, nebula, aurora, black hole, pulsar, deep field, solar, cosmic web, comet and light. Sci-fi effects are kept light, and switch off for reduced motion. The look is an original starship-bridge design, not affiliated with any film or TV franchise.
 - **Share with a QR code.** Say "share" for a **lifetime link**: the board travels inside the link, so it never expires and is never stored on a server. The dialog shows the link's QR code, with copy, the phone's share sheet and a QR picture to download. In the server edition a **cloud link** (the latest save) is the other tab. Opening a link keeps your own board; "restore previous workspace" brings it back.
-- **Finger snap** opens and closes the apps sidebar. The **camera** sees a snap whenever hands are on, with no microphone needed: thumb on the middle finger, then a quick flick. The **microphone** can hear snaps too (✧).
+- **Apps menu:** the orb opens and closes the apps sidebar by a click or tap, a hand held over it, or by saying "show apps" / "hide apps".
 - **Hand sensitivity** Low / Medium / High, and camera and microphone switches from the launch screen onward.
 - **AR studio:** a 2D photo becomes a closed 3D element (depth stored as rules) to turn by hand, place in your room (camera AR, WebXR) or export as `.glb`.
 - **Templates:** 107 business-analyst and product templates (BABOK, product, tech, discipline, industry, region) plus AI-designed flow diagrams (Claude or OpenAI).
@@ -46,7 +45,7 @@ The edition is chosen at build time with `VITE_EDITION=server|client|lite`.
 
 ```
 packages/multiomni       rules engine: encode, query, virtual 10^12-row tables (no dependencies)
-packages/hands-voice     gestures, 3D depth, ergonomics, voice parser, finger-snap detector
+packages/hands-voice     gestures, 3D depth, ergonomics, voice parser
 packages/office-writers  .docx / .xlsx / .pptx / .ics writers on a small zip writer
 apps/api                 Express 5 REST API (Render), including the Omnistack multimodal endpoint
 apps/web                 React 19 + Vite web app (Netlify / Render / GitHub Pages)
@@ -224,7 +223,7 @@ On every push and pull request, CI (`.github/workflows/ci.yml`):
 - API keys and MCP tokens are kept in the browser only, never in `.omniws` exports or cloud saves. "Remember keys on this device" is on by default, so a saved Kaggle token is still there next visit; turn it off to keep keys for the open tab only.
 - The Omnistack API uses the keys sent with a request for that request only. Its vault keeps them encrypted, in memory, for at most 24 hours, and the server cannot open an entry without the caller's token.
 - The twin's photo is never stored or uploaded; only the generated hologram is kept, locally.
-- The camera and microphone are used only while hands, voice, snaps or the twin camera are switched on. Camera frames and snap audio stay on the device.
+- The camera and microphone are used only while hands, voice or the twin camera are switched on. Camera frames stay on the device.
 - The NAHM model is trained in the browser; sentences are never sent anywhere to be understood.
 - A lifetime link carries the shared board in the part after `#`, which browsers never send to any server. It holds windows, meetings, tasks and data rules only: no settings, AI components, MCP servers or twin. Anyone with the link can open a copy.
 

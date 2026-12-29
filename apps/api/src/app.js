@@ -16,6 +16,7 @@
  *   GET  /api/workspaces/:id               read
  *   PUT  /api/workspaces/:id               update (x-omni-token, optional If-Match version)
  *   DELETE /api/workspaces/:id             delete (x-omni-token)
+ *   ANY  /api/ai/relay/:provider/*         pass-through to Anthropic, OpenAI, xAI or Gemini (your key, never stored)
  *   POST /api/mcp/relay?url=               pass-through to a public MCP server (SSRF-guarded)
  *   POST /api/kaggle/relay/:service/:method  Kaggle API pass-through (your token, never stored)
  *   PUT  /api/kaggle/relay/upload?url=       file upload to a Kaggle signed URL
@@ -252,6 +253,7 @@ export function createApp({ dataDir = process.env.DATA_DIR || './data', corsOrig
     return o?.sec?.kaggle && o.scopes.includes('kaggle') ? kaggleAuth(o.sec.kaggle) : false;
   };
   const relays = relayRouters({ origins, enabled: relay, kaggleAuthFor, ...(relayFetch ? { fetchImpl: relayFetch } : {}), ...(relayResolve ? { resolve: relayResolve } : {}) });
+  app.use('/api/ai/relay', relays.ai);
   app.use('/api/mcp/relay', relays.mcp);
   app.use('/api/kaggle/relay', relays.kaggle);
   // multimodal endpoint: own CORS (key headers) and body parsing (multipart uploads)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
-import { PROVIDERS } from '../../ai/providers.js';
+import { PROVIDERS, BYOK_PROVIDERS, PROVIDER_IDS, providerOf, listModels, pickLatest } from '../../ai/providers.js';
 import { health, status } from '../../ai/omnistack.js';
 import { loadSecrets, setKey, getKey, setMcpToken, getMcpToken, forgetAll, mask, saveSecrets } from '../../ai/keys.js';
 import { McpClient } from '../../ai/mcp.js';
@@ -15,7 +15,8 @@ let n = 0;
 const id = (p) => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;
 
 /**
- * AI Studio: connect Omnistack (the owner's model on Kaggle: its tunnel URL and omni_… key), connect
+ * AI Studio: pick the AI (Omnistack, your model on Kaggle, or Claude, OpenAI, Gemini or Grok with your
+ * own key), connect Omnistack (its tunnel URL and omni_… key), connect
  * MCP servers, and build custom AI components (name + tier + instructions + which tools it may use).
  * The URL and key stay in this browser and are never exported.
  */
@@ -31,7 +32,7 @@ export function AIStudioApp({ win, executor }) {
     <div className="app aistudio">
       <nav className="tabs" role="tablist">
         {[
-          ['keys', 'Omnistack'],
+          ['keys', 'AI & keys'],
           ['mcp', 'Connectors'],
           ['components', 'AI components'],
           ['api', 'REST API'],
@@ -85,8 +86,9 @@ function Keys() {
 
   return (
     <div className="studio-keys">
+      <ChooseAI secrets={secrets} onSaved={() => setSecrets(loadSecrets())} />
       <p className="muted small">
-        Every AI answer in this app comes from <b>Omnistack</b>, your model on Kaggle. Run the notebook <a href={PROVIDERS.omnistack.keyUrl} target="_blank" rel="noreferrer">omnistack-2-rest-api</a>, then paste the tunnel URL it prints and an <code>omni_…</code> API key. Requests go from this browser to the Omni API, which forwards them to Omnistack. The URL and key stay in this browser ({secrets.remember ? 'localStorage' : 'sessionStorage, cleared when the tab closes'}) and are never saved into workspaces or .omniws files. Leave them empty when the API server has its own Omnistack settings.
+        <b>Omnistack</b> is your own model on Kaggle. Run the notebook <a href={PROVIDERS.omnistack.keyUrl} target="_blank" rel="noreferrer">omnistack-2-rest-api</a>, then paste the tunnel URL it prints and an <code>omni_…</code> API key. Requests go from this browser to the Omni API, which forwards them to Omnistack. The URL and key stay in this browser ({secrets.remember ? 'localStorage' : 'sessionStorage, cleared when the tab closes'}) and are never saved into workspaces or .omniws files. Leave them empty when the API server has its own Omnistack settings.
       </p>
       <KeySetup onSaved={() => { setSecrets(loadSecrets()); setUrl(getKey('omnistackUrl')); }} />
       <label className="row small">
@@ -113,16 +115,97 @@ function Keys() {
         </div>
       </fieldset>
       <div className="row">
-        {FEATURES.relay && (
-          <label className="small">
-            <input type="checkbox" checked={!!ai.relay} onChange={(e) => setAi({ relay: e.target.checked })} /> Send MCP calls through my Omni API relay
-          </label>
-        )}
         <span className="spacer" />
         <button className="tool danger" onClick={() => { forgetAll(); setSecrets(loadSecrets()); setUrl(''); setMsg('All keys and tokens forgotten.'); }}>Forget all keys</button>
       </div>
       {msg && <p className="statusline" role="status" data-testid="omnistack-status">{msg}</p>}
     </div>
+  );
+}
+
+/**
+ * Which AI answers (chat, agents, the twin, AI diagrams), and the bring-your-own-key providers:
+ * key, model ("latest" = the newest the provider lists for this key) and a model list. Keys stay in
+ * this browser. Voice mode, Live view and Sign talk's pictures stay on Omnistack (multimodal).
+ */
+function ChooseAI({ secrets, onSaved }) {
+  const { state, dispatch } = useStore();
+  const ai = state.settings.ai || {};
+  const current = providerOf(state.settings);
+  const [drafts, setDrafts] = useState({});
+  const [lists, setLists] = useState({});
+  const [msg, setMsg] = useState({});
+  const setAi = (patch) => dispatch({ type: 'settings', settings: { ai: { ...ai, ...patch } } });
+  const setModel = (p, m) => setAi({ models: { ...(ai.models || {}), [p]: m } });
+  const say = (p, text) => setMsg((m) => ({ ...m, [p]: text }));
+
+  const save = (p) => {
+    const k = (drafts[p] || '').trim();
+    if (!k) return say(p, 'Paste the key first.');
+    setKey(p, k, secrets.remember);
+    setDrafts((d) => ({ ...d, [p]: '' }));
+    onSaved();
+    say(p, `Key saved ${secrets.remember ? 'on this device' : 'for this tab only'}.`);
+    if (current === 'omnistack') setAi({ provider: p });
+  };
+  const load = async (p) => {
+    say(p, 'Asking for the models…');
+    try {
+      const ids = await listModels(p, { settings: state.settings });
+      setLists((l) => ({ ...l, [p]: ids }));
+      say(p, `${ids.length} models. Latest: ${pickLatest(p, ids) || 'none found'}.`);
+    } catch (e) {
+      say(p, e.message);
+    }
+  };
+
+  return (
+    <fieldset className="provider choose-ai" data-testid="choose-ai">
+      <legend>AI that answers</legend>
+      <div className="seg ai-seg" role="radiogroup" aria-label="AI that answers">
+        {PROVIDER_IDS.map((p) => {
+          const ok = p === 'omnistack' || !!secrets.keys?.[p];
+          return (
+            <button key={p} role="radio" aria-checked={current === p} className={current === p ? 'on' : ''} onClick={() => setAi({ provider: p })} title={ok ? PROVIDERS[p].label : `${PROVIDERS[p].label}: add its key below first`} data-testid={`ai-pick-${p}`}>
+              {PROVIDERS[p].label.replace(/ \(.*\)$/, '')}{ok ? '' : ' ·'}
+            </button>
+          );
+        })}
+      </div>
+      <p className="muted small">Chat, agents, the twin and AI diagrams use this one. Voice mode, Live view and pictures always use Omnistack. Keys stay in this browser and are never exported.</p>
+      {BYOK_PROVIDERS.map((p) => {
+        const meta = PROVIDERS[p];
+        const model = ai.models?.[p] || meta.model;
+        const options = [...new Set(['latest', ...meta.models, ...(lists[p] || []), model])];
+        return (
+          <details key={p} className="byok" open={current === p} data-testid={`byok-${p}`}>
+            <summary>
+              <b>{meta.label}</b> <span className="muted small">{secrets.keys?.[p] ? `key ${mask(secrets.keys[p])} · ${model}` : 'no key yet'}</span>
+            </summary>
+            <div className="row">
+              <input className="grow" type="password" autoComplete="off" placeholder={secrets.keys?.[p] ? `saved ${mask(secrets.keys[p])}` : `${meta.keyHint} API key`} value={drafts[p] || ''} onChange={(e) => setDrafts((d) => ({ ...d, [p]: e.target.value }))} aria-label={`${meta.label} API key`} data-testid={`key-${p}`} />
+              <button className="btn" onClick={() => save(p)} data-testid={`key-save-${p}`}>Save</button>
+            </div>
+            <div className="row small">
+              <label>
+                Model{' '}
+                <select value={model} onChange={(e) => setModel(p, e.target.value)} data-testid={`model-${p}`}>
+                  {options.map((m) => <option key={m} value={m}>{m === 'latest' ? 'latest (newest for this key)' : m}</option>)}
+                </select>
+              </label>
+              <button className="tool" disabled={!secrets.keys?.[p]} onClick={() => load(p)} data-testid={`models-${p}`}>List models</button>
+              <a className="muted" href={meta.keyUrl} target="_blank" rel="noreferrer">get a key</a>
+            </div>
+            {msg[p] && <p className="statusline small" role="status" data-testid={`byok-status-${p}`}>{msg[p]}</p>}
+          </details>
+        );
+      })}
+      {FEATURES.relay && (
+        <label className="small">
+          <input type="checkbox" checked={!!ai.relay} onChange={(e) => setAi({ relay: e.target.checked })} data-testid="ai-relay" /> Send AI and MCP calls through my Omni API relay (for providers or servers that refuse browser requests; it stores nothing)
+        </label>
+      )}
+    </fieldset>
   );
 }
 
@@ -309,11 +392,22 @@ function Components({ executor }) {
         </div>
         <div className="row small">
           <label>
-            Omnistack tier{' '}
-            <select value={PROVIDERS.omnistack.models.includes(edit.model) ? edit.model : ''} onChange={(e) => setEdit({ ...edit, provider: '', model: e.target.value })} aria-label="Omnistack tier">
-              <option value="">default ({ai.models?.omnistack || 'auto'})</option>
-              {PROVIDERS.omnistack.models.map((t) => <option key={t} value={t}>{t}</option>)}
+            AI{' '}
+            <select value={PROVIDERS[edit.provider] ? edit.provider : ''} onChange={(e) => setEdit({ ...edit, provider: e.target.value, model: '' })} aria-label="AI for this component" data-testid="comp-provider">
+              <option value="">default ({PROVIDERS[ai.provider || 'omnistack']?.label.replace(/ \(.*\)$/, '')})</option>
+              {PROVIDER_IDS.map((p) => <option key={p} value={p}>{PROVIDERS[p].label}</option>)}
             </select>
+          </label>
+          <label>
+            {edit.provider === 'omnistack' || !edit.provider ? 'Tier' : 'Model'}{' '}
+            {edit.provider && edit.provider !== 'omnistack' ? (
+              <input value={edit.model || ''} placeholder={ai.models?.[edit.provider] || PROVIDERS[edit.provider].model} onChange={(e) => setEdit({ ...edit, model: e.target.value.trim() })} aria-label="Model" />
+            ) : (
+              <select value={PROVIDERS.omnistack.models.includes(edit.model) ? edit.model : ''} onChange={(e) => setEdit({ ...edit, model: e.target.value })} aria-label="Omnistack tier">
+                <option value="">default ({ai.models?.omnistack || 'auto'})</option>
+                {PROVIDERS.omnistack.models.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            )}
           </label>
         </div>
         <div className="comp-brief">

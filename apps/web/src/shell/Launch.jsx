@@ -4,9 +4,11 @@ import { useStore } from '../state/store.jsx';
 import { EDITION, FEATURES } from '../features.js';
 import { InputSwitches } from './InputSwitches.jsx';
 import { OPTIONAL_PACKS, PACK_BY_ID } from '../packs/index.js';
+import { BridgeView } from './BridgeView.jsx';
 
 /**
- * Launch bay. "PUNCH IT" (button, air-touch push, or the words) jumps to warp and opens the board.
+ * Launch bay, seen from the helm (BridgeView: the viewscreen, the bulkheads and the console).
+ * "PUNCH IT" (button, air-touch push, or the words) jumps to warp and opens the board.
  * With hands on, the ring is the hand calibration: open as it grows, close as it shrinks. It
  * learns the person's open/closed range (used for finger keys) and, quietly, it paces a slow
  * 4 s in / 6 s out rhythm.
@@ -67,6 +69,7 @@ export function Launch({ executor }) {
 
   return (
     <div className={`launch${warp ? ' warping' : ''}`} data-testid="launch">
+      <BridgeView warp={warp} />
       <div className="launch-frame">
         <div className="launch-brand">
           <span className="brand-mark" aria-hidden>◈</span>
@@ -104,9 +107,6 @@ export function Launch({ executor }) {
           })}
         </div>
         <div className="launch-opts">
-          <label>
-            <input type="checkbox" checked={!!state.settings.snap} onChange={(e) => dispatch({ type: 'settings', settings: { snap: e.target.checked } })} /> Hear finger snaps too (mic) · the camera always sees them
-          </label>
           <span className="chip">{FEATURES.label} edition</span>
         </div>
       </div>

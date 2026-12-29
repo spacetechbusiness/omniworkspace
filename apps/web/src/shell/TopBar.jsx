@@ -4,6 +4,8 @@ import { FEATURES, EDITION } from '../features.js';
 import { apiBase } from '../lib/api.js';
 import { InputSwitches } from './InputSwitches.jsx';
 import { recognizer } from '../input/speech.js';
+import { ScreenBar } from './ScreenBar.jsx';
+import { getCrew, onCrew, owner } from '../lib/crew.js';
 
 const THEME_LABEL = { universe: 'Universe', galaxy: 'Galaxy', multiverse: 'Multiverse', omniverse: 'Omniverse', nebula: 'Nebula', aurora: 'Aurora', blackhole: 'Black hole', pulsar: 'Pulsar', deepfield: 'Deep field', solar: 'Solar', cosmicweb: 'Cosmic web', comet: 'Comet', light: 'Daylight' };
 
@@ -15,6 +17,9 @@ export function TopBar({ executor, onPalette }) {
   const [listening, setListening] = useState(false);
   const [menu, setMenu] = useState(false);
   const voiceOk = !!recognizer();
+  const [crew, setCrewView] = useState(getCrew);
+  useEffect(() => onCrew(setCrewView), []);
+  const showCrew = () => window.dispatchEvent(new CustomEvent('omni:crew', { detail: { open: true } }));
 
   useEffect(() => {
     const on = (e) => setHeard(e.detail.text || '');
@@ -40,6 +45,7 @@ export function TopBar({ executor, onPalette }) {
         <span className="tb-title">OMNI</span>
         <span className="chip">{FEATURES.label}</span>
       </div>
+      <ScreenBar executor={executor} />
       <div className="comms" aria-live="polite" data-testid="comms">
         {listening ? <span className="live">● {heard || (s.voice ? 'always listening…' : 'listening…')}</span> : last ? <span><span className={`src src-${last.source}`}>{last.source}</span> {last.text} <span className="muted">→ {last.result}</span></span> : <span className="muted">Ctrl+K or hold Space to talk</span>}
       </div>
@@ -59,17 +65,15 @@ export function TopBar({ executor, onPalette }) {
             ✋
           </button>
         )}
-        <button className={`tb-btn${s.voiceAction ? ' on' : ''}`} onClick={() => executor.run({ intent: 'actionmode', on: !s.voiceAction })} aria-pressed={!!s.voiceAction} data-testid="toggle-action" title={s.voiceAction ? 'Voice to action on: whole sentences become actions. Click to turn off.' : 'Voice to action: say whole sentences and the app does each part (also: clap, or "action mode on").'}>
-          ⚡
-        </button>
-        {!lean && (
-          <button className={`tb-btn${s.snap ? ' on' : ''}`} onClick={() => set({ snap: !s.snap })} aria-pressed={!!s.snap} data-testid="toggle-snap" title="Hear finger snaps with the microphone (the camera sees snaps whenever hands are on)">
-            ✧
-          </button>
-        )}
         {!lean && (
           <button className="tb-btn" onClick={onPalette} data-testid="open-palette" title="Command palette (Ctrl+K)">
             ⌘
+          </button>
+        )}
+        {!lean && (
+          <button className={`tb-btn crew-chip${crew.mode === 'crew' ? ' on' : ''}`} onClick={showCrew} data-testid="crew-chip" title={crew.mode === 'solo' ? `Solo: only ${owner(crew).name || 'the person at the helm'} is heard and seen. Click for the crew.` : 'Crew mode: everyone in the crew. Click to manage.'}>
+            {crew.mode === 'solo' ? '👤' : '👥'}
+            {owner(crew).name && <span className="crew-chip-name">{owner(crew).name}</span>}
           </button>
         )}
         <button className="tb-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu} data-testid="menu" title="Workspace">
@@ -86,7 +90,6 @@ export function TopBar({ executor, onPalette }) {
           {lean && (
             <div className="row">
               <button className="tool" onClick={() => { setMenu(false); onPalette(); }} data-testid="menu-palette">⌘ Commands</button>
-              <button className={`tool${s.snap ? ' on' : ''}`} onClick={() => set({ snap: !s.snap })} aria-pressed={!!s.snap}>✧ Finger snap</button>
             </div>
           )}
           <label>
@@ -95,6 +98,7 @@ export function TopBar({ executor, onPalette }) {
               {FEATURES.themes.map((t) => <option key={t} value={t}>{THEME_LABEL[t]}</option>)}
             </select>
           </label>
+          <button className="tool" onClick={() => { setMenu(false); showCrew(); }} data-testid="menu-crew">{crew.mode === 'solo' ? '👤' : '👥'} Crew{owner(crew).name ? `: ${owner(crew).name}` : ''}</button>
           <button className="tool" onClick={() => executor.runText('save', 'keyboard')}>Save</button>
           <button className="tool" onClick={() => executor.run({ intent: 'exportws' })} data-testid="export-ws">Export .omniws</button>
           <button className="tool" onClick={() => executor.run({ intent: 'importws' })} data-testid="import-ws">Import .omniws</button>

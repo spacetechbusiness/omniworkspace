@@ -1,6 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../state/store.jsx';
-import { recognizer } from './speech.js';
+import { recognizer, isNativeApp } from './speech.js';
+import { meterStart, meterStop } from './voicemeter.js';
+import { voiceGate } from './crewgate.js';
+import { noteWho, getCrew, owner, nameOf } from '../lib/crew.js';
+
+// iPhone / iPad Safari and the native apps stop recognising when a second microphone stream opens:
+// there the voice gate goes by nothing (every heard phrase runs)
+const canMeter = () => typeof navigator !== 'undefined' && !isNativeApp() && !/iPad|iPhone|iPod/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 /**
  * Voice: Web Speech recognition (Chrome, Edge, Safari on iPhone/iPad), or the device recognizer
@@ -15,6 +22,10 @@ import { recognizer } from './speech.js';
  * failures, and when the tab is shown again. If the browser needs a click before it opens the
  * microphone (Safari, or a fresh visit), it starts on the first click or key. If the microphone
  * is refused after a click, always-on switches off and says how to allow it.
+ *
+ * Who is talking: in solo mode only the person at the helm, near the device, is obeyed; in crew
+ * mode everyone named in the crew (crewgate.js, persona.js). A phrase from someone else is logged
+ * as not run, with a short note.
  */
 export function VoiceController({ executor }) {
   const { state, dispatch } = useStore();
@@ -41,6 +52,39 @@ export function VoiceController({ executor }) {
     let waitGesture = false; // the browser wants a click or key before the microphone opens
     let afterGesture = false; // this start came right after one
     const wanted = () => push || alwaysRef.current;
+    let metering = false;
+    let meterOff = null;
+    let lastNote = 0;
+    const meterOn = () => {
+      clearTimeout(meterOff);
+      if (metering || !canMeter()) return;
+      metering = true;
+      meterStart();
+    };
+    const meterLater = () => {
+      clearTimeout(meterOff);
+      meterOff = setTimeout(() => {
+        if (metering && !running && !wanted()) {
+          metering = false;
+          meterStop();
+        }
+      }, 3000);
+    };
+    const heard = (text) => {
+      const g = voiceGate();
+      if (!g.ok) {
+        const crew = getCrew();
+        const why = g.why === 'too far' ? 'it came from too far away' : crew.mode === 'solo' ? `it did not sound like ${nameOf(owner(crew))}` : 'it did not sound like anyone in the crew';
+        dispatch({ type: 'log', entry: { source: 'voice', text, intent: 'crew', result: `not run: ${why}`, refused: true } });
+        if (Date.now() - lastNote > 8000) {
+          lastNote = Date.now();
+          dispatch({ type: 'toast', kind: 'info', text: `Heard “${text}”, but ${why}. ${crew.mode === 'solo' ? 'Solo mode: only the person at the helm. Say “crew mode on” to let others in.' : 'Add them in Crew (☰ menu).'}` });
+        }
+        return;
+      }
+      noteWho('voice', g.person);
+      executor.runVoice(text);
+    };
 
     const begin = () => {
       clearTimeout(retry);
@@ -72,7 +116,7 @@ export function VoiceController({ executor }) {
         const res = ev.results[i];
         if (res.isFinal) {
           const text = res[0].transcript.trim();
-          if (text) executor.runVoice(text);
+          if (text) heard(text);
           emit('omni:voice-interim', { text: '' });
         } else interim += res[0].transcript;
       }
@@ -80,12 +124,14 @@ export function VoiceController({ executor }) {
     };
     r.onstart = () => {
       running = true;
+      meterOn();
       startedAt = Date.now();
       afterGesture = false;
       emit('omni:voice-state', { on: true });
     };
     r.onend = () => {
       running = false;
+      meterLater();
       emit('omni:voice-state', { on: false });
       again();
     };
@@ -161,6 +207,8 @@ export function VoiceController({ executor }) {
       push = false;
       ctl.current = null;
       clearTimeout(retry);
+      clearTimeout(meterOff);
+      if (metering) meterStop();
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('pointerdown', gesture, true);

@@ -188,7 +188,7 @@ How Omnistack speech works:
    after 12 s at most, or after 6 s if nothing was said.
 3. The phrase is sent once to Omnistack (audio, about 2 credits) and the words come back as text.
 4. Those words go through the same path as typed or spoken commands: the rules first, then
-   Omnistack for sentences the rules don't know (voice to action).
+   Omnistack (or your own AI key) for questions and agents.
 5. If Omnistack isn't connected, the microphone is **not** opened, and a toast says that voice
    needs a speech recognizer or Omnistack on this device.
 
@@ -203,13 +203,13 @@ How Omnistack speech works:
 | One request at a time | Live view never sends a new frame while one is still being answered | No queue of stale answers |
 | Answer length | Look answers are capped at 120 tokens (400 for "read" and "translate") and asked for plain speech, no lists | Short answers come back faster and are easier to hear |
 | Each answer shows | Its frame size (kB) and how long it took (seconds) | So you can see how fast it is on your connection |
-| Voice to action | The rules answer first, on the device, in a few milliseconds. Omnistack is asked only when the rules find nothing, with `max_tokens: 200` and a 60 s timeout | Most commands never leave the device |
+| Voice commands | The rules answer on the device, in a few milliseconds | Commands never leave the device |
 | Chat fast path | Short commands (at most 8 words, one action, rules confidence ≥ 0.9) run straight away with no AI call | "open notes" doesn't wait for a model |
 | Agents | Read-only tool calls in one step run in parallel; research agents in a team run in parallel | Faster multi-step answers |
 | Web search | Results are cached on the server for a short time; DuckDuckGo and Wikipedia need no key | Repeat searches are instant |
 | Hands | MediaPipe on the GPU, with the CPU as fallback; the camera frames stay on the device | Smooth on phones; private |
 | Glasses mode | Starfield animation and decorative layers are off; black background | Less GPU work, less battery, and black is see-through on the glasses |
-| Omnistack tiers | Live view and voice to action use the tier chosen in AI Studio, `auto` by default, which lets Omnistack pick the model size | Simple requests can go to a lighter, faster model |
+| Omnistack tiers | Live view uses the tier chosen in AI Studio, `auto` by default, which lets Omnistack pick the model size | Simple requests can go to a lighter, faster model |
 
 ---
 
@@ -242,7 +242,7 @@ How Omnistack speech works:
 | iPhone 15 profile | Playwright emulation (WebKit), every push | project `iphone` |
 | iPad Pro 11 profile | Playwright emulation (WebKit), every push | project `ipad` |
 | Lite edition | Playwright | project `lite` |
-| Glasses mode, Voice mode, Sign talk, voice to action | Against a mock Omnistack, in all four device projects | `e2e/omnistack.spec.js` |
+| Glasses mode, Voice mode, Sign talk | Against a mock Omnistack, in all four device projects | `e2e/omnistack.spec.js` |
 | Live view | Chromium's fake camera, desktop and Android profiles | `e2e/omnistack.spec.js` |
 | Android app | CI builds the APK | `.github/workflows/mobile.yml` |
 | iPhone app | CI builds on a macOS runner | `.github/workflows/mobile.yml` |

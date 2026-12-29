@@ -45,8 +45,8 @@ The look is an original starship-bridge style: a starfield, a launch bay you ent
 |---|---|
 | Knowledge workers | Notes, tasks, meetings, documents, sheets and slides on one board, with exports to Word, Excel, PowerPoint and `.ics`. |
 | People who prefer to talk | Whole sentences become a batch of actions ("tomorrow I have a meeting with Priya at 3, and I need to send the slides to John"). |
-| People who cannot or would rather not use a mouse | Camera hands, a finger snap, an air touch mode and voice cover the common actions. |
-| Presenters and people at a distance from the screen | Swipes, claps and hand signs work from across a room. |
+| People who cannot or would rather not use a mouse | Camera hands, an air touch mode and voice cover the common actions. |
+| Presenters and people at a distance from the screen | Flicks and held hand signs work from across a room. |
 | Phone and tablet users | The same app runs as a PWA and as Android and iOS shells (Capacitor). |
 | Data and AI tinkerers | Bring-your-own-key AI chat and agent, MCP servers, Kaggle, data import, charts and analysis on rules. |
 | Learners | A built-in Assistant teaches every voice command and gesture, with practice. |
@@ -64,7 +64,7 @@ flowchart TB
   ar["AR pack: AR studio, holo companion"]
   assist["Assist pack: Assistant, digital twin"]
   virtual["Virtual pack: virtual lattice"]
-  input["Hands, voice, snap, keyboard, mouse, touch"]
+  input["Hands, voice, keyboard, mouse, touch"]
   input --> board
   board --> core
   board -.-> office
@@ -86,7 +86,7 @@ The core pack (`omni_core`) is the smallest useful workspace. It is always on an
 
 - **Purpose.** Quick free text, by keyboard or by voice dictation.
 - **Who and when.** Anyone capturing a thought, meeting notes, or a dictated paragraph.
-- **Context.** Voice to action writes every batch it runs into a notepad titled "Voice actions", so there is a plain record of what was heard and done.
+- **Context.** The command log keeps what was heard or done, by whom (the person at the helm or a crew member), and the result.
 - **Does not.** Format rich text or sync live with other people. Rich documents live in Docs (office pack).
 
 ### 4.2 Sticky notes
@@ -100,7 +100,7 @@ The core pack (`omni_core`) is the smallest useful workspace. It is always on an
 
 - **Purpose.** A to-do list with priority and due days, made by hand or by saying "I need to ...".
 - **Who and when.** Anyone tracking work; also the digital twin, which can work through tasks while the person is away.
-- **Context.** Voice to action turns "need to", "have to" and "remember to" clauses into tasks, and carries a day said earlier in the sentence ("tomorrow ... before that").
+- **Context.** "remind me to …" and "add task …" become tasks with their day ("tomorrow", "on friday").
 - **Does not.** Assign tasks to other people or send notifications outside the app.
 
 ### 4.4 Calendar
@@ -250,7 +250,7 @@ The assist pack (`omni_assist_pack`): "Digital twin: a hologram that works throu
 
 - **Purpose.** Move, select and act without touching anything.
 - **Who and when.** Standing, presenting, cooking, or for people who find a mouse hard.
-- **Context.** The camera tracks hands on the device (MediaPipe). Pinch drives the board; hand signs, swipes, claps, a finger snap from the microphone and an air touch mode cover common actions. Sensitivity is adjustable. A thumbs up approves whatever is waiting. The camera sees about 30 frames a second, so the hand cursor and a carried window glide between frames at the screen's own rate instead of jumping.
+- **Context.** The camera tracks hands on the device (MediaPipe). Pinch drives the board; held hand signs, a flick and an air touch mode cover common actions. Sensitivity is adjustable. A thumbs up approves whatever is waiting. The camera sees about 30 frames a second, so the hand cursor and a carried window glide between frames at the screen's own rate instead of jumping.
 - **Does not.** Send video anywhere, or run actions that need words (for example naming a document).
 
 ### 10.2 Voice commands
@@ -260,12 +260,9 @@ The assist pack (`omni_assist_pack`): "Digital twin: a hologram that works throu
 - **Context.** The browser or device recogniser turns speech into words. An offline parser turns words into intents. Push-to-talk or always-on.
 - **Does not.** Recognise speech itself or send audio to Omni servers.
 
-### 10.3 Voice to action
+### 10.3 Voice to action (removed 2026-12-29)
 
-- **Purpose.** Let people talk naturally and get several actions from one sentence.
-- **Who and when.** Busy people dictating a plan in one breath.
-- **Context.** Fillers are dropped, the sentence is split into clauses, and each clause becomes a meeting, a task or a note. Every batch is logged to the "Voice actions" note. "Undo" within two minutes reverses the whole batch.
-- **Does not.** Commit meetings without review (they arrive as pending).
+Removed for simplicity: one phrase is one command, and apps are named. See [overlaps.md](overlaps.md).
 
 ### 10.4 Time-zone scheduling with review
 
@@ -304,7 +301,7 @@ The assist pack (`omni_assist_pack`): "Digital twin: a hologram that works throu
 |---|---|
 | Server | Everything, plus cloud save and share, server-side encoding and the AI and MCP relay. |
 | Client | Everything in the browser; files and `.omniws` instead of the cloud; AI calls go straight to the provider. |
-| Lite | The essentials: office apps, planner, whiteboard, notes, camera hands, the AR twin, voice, keyboard and snap. No AI and no data engine windows. |
+| Lite | The essentials: office apps, planner, whiteboard, notes, camera hands, the AR twin, voice and keyboard. No AI and no data engine windows. |
 
 - **Devices.** Web browsers, an installable PWA, and Android and iOS shells built with Capacitor. End-to-end tests (Playwright) run on web, lite, phone, iPhone and iPad profiles.
 - **Does not.** Ship different features per device; the edition, not the device, decides.

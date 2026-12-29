@@ -417,6 +417,198 @@ kbd {
 .launch.warping .launch-frame {
   animation: warpout 1.1s ease-in forwards;
 }
+/* ---- the bridge around the launch bay: viewscreen, bulkheads, helm console */
+.launch-frame,
+.launch-foot {
+  position: relative;
+  z-index: 1;
+}
+/* room for the helm readouts above the panel */
+.launch {
+  padding-top: max(54px, calc(46px + env(safe-area-inset-top)));
+}
+.launch-foot {
+  position: fixed;
+}
+.launch .launch-frame {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--panel) 72%, transparent), color-mix(in srgb, var(--panel) 18%, transparent) 75%);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+.bridge {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.bridge-hull {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.bridge .hull-lines path,
+.bridge .struts path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.bridge .struts path {
+  stroke: color-mix(in srgb, var(--panel-2) 80%, var(--line));
+  stroke-width: 7;
+}
+.bridge .window-frame {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-opacity: 0.55;
+  filter: drop-shadow(0 0 8px var(--glow));
+}
+.bridge .reticle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-opacity: 0.32;
+  stroke-width: 1.5;
+}
+.bridge .reticle .dim {
+  stroke-dasharray: 4 10;
+  animation: reticle-turn 24s linear infinite;
+  transform-origin: 0 0;
+}
+@keyframes reticle-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.bridge .console-edge {
+  fill: none;
+  stroke: var(--accent);
+  stroke-opacity: 0.6;
+  stroke-width: 2.5;
+}
+.bridge .console-edge.dim {
+  stroke-opacity: 0.2;
+}
+.bridge .key {
+  fill: var(--accent);
+  opacity: 0.25;
+  animation: key-blink 2.4s steps(1) infinite;
+}
+.bridge .key.k1 {
+  fill: var(--accent-2);
+}
+.bridge .key.k2 {
+  fill: var(--ok, var(--accent));
+  animation-duration: 3.1s;
+}
+.bridge .key.k3 {
+  opacity: 0.12;
+  animation-duration: 4.3s;
+}
+@keyframes key-blink {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  40% {
+    opacity: 0.75;
+  }
+  70% {
+    opacity: 0.35;
+  }
+}
+.bridge .bar {
+  fill: var(--accent-2);
+  opacity: 0.18;
+  transition: opacity 0.2s;
+}
+.bridge-readout {
+  position: absolute;
+  top: calc(18px + env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: var(--muted);
+}
+.bridge-readout b {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+}
+.bridge-readout.top-left {
+  left: max(18px, env(safe-area-inset-left));
+}
+.bridge-readout.top-right {
+  right: max(18px, env(safe-area-inset-right));
+  text-align: right;
+}
+.bridge-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 36%, #fff, color-mix(in srgb, var(--accent) 50%, #fff) 30%, transparent 70%);
+  opacity: 0;
+}
+/* punch it: engines up, gauges fill, the hull shakes, the viewscreen flashes */
+.bridge.engaged .bar {
+  opacity: 0.95;
+}
+.bridge.engaged .key {
+  animation-duration: 0.18s;
+}
+.bridge.engaged .window-frame {
+  stroke-opacity: 1;
+  stroke-width: 5;
+}
+.bridge.engaged .bridge-readout b {
+  color: var(--accent-2);
+}
+.bridge.engaged .bridge-hull {
+  animation: hull-shake 1.1s ease-in forwards;
+}
+.bridge.engaged .bridge-flash {
+  animation: warp-flash 1.1s ease-in forwards;
+}
+@keyframes hull-shake {
+  0% {
+    transform: none;
+  }
+  10%,
+  30%,
+  50% {
+    transform: translate(-3px, 2px);
+  }
+  20%,
+  40%,
+  60% {
+    transform: translate(3px, -2px);
+  }
+  100% {
+    transform: scale(1.12);
+    opacity: 0.4;
+  }
+}
+@keyframes warp-flash {
+  0%,
+  70% {
+    opacity: 0;
+  }
+  92% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (max-width: 560px) {
+  .bridge-readout {
+    font-size: 9px;
+  }
+  .bridge-readout b {
+    font-size: 11px;
+  }
+}
 @keyframes warpout {
   to {
     transform: scale(2.6);
@@ -590,6 +782,222 @@ kbd {
 }
 .tb-actions {
   display: flex;
+  gap: 6px;
+}
+/* the crew: who is at the helm */
+.tb-btn.crew-chip {
+  width: auto;
+  min-width: 38px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.crew-chip-name {
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+@media (max-width: 720px) {
+  .crew-chip-name {
+    display: none;
+  }
+}
+.crew-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  backdrop-filter: blur(4px);
+}
+.crew-card {
+  width: min(440px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px;
+  border-radius: 22px 4px 22px 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: var(--panel);
+  box-shadow: 0 0 60px var(--glow);
+}
+.crew-card.wide {
+  width: min(640px, 100%);
+}
+.crew-card h2 {
+  margin: 0;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+}
+.crew-card > input,
+.crew-card form input {
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: inherit;
+  font-size: 16px;
+}
+.crew-card .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.crew-card .tool.primary {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px var(--glow);
+}
+.crew-teach {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.crew-teach progress {
+  width: 90px;
+}
+.crew-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.crew-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.crew-list li.helm {
+  border-color: var(--accent);
+}
+.crew-person-name {
+  flex: 1;
+  min-width: 120px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: inherit;
+}
+.crew-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+/* pages and screens: where you are, and the way to the next one */
+.screenbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.sb-btn,
+.sb-crumb {
+  height: 38px;
+  min-width: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sb-btn {
+  padding: 0 8px;
+}
+.sb-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.sb-btn.add {
+  color: var(--accent);
+}
+.sb-crumb {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.sb-page {
+  color: var(--muted, inherit);
+  opacity: 0.8;
+}
+.sb-screen {
+  font-weight: 600;
+}
+.sb-count {
+  opacity: 0.7;
+  font-size: 12px;
+}
+.sb-list {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  min-width: 260px;
+  max-height: calc(100dvh - 80px - env(safe-area-inset-top));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  z-index: 40;
+}
+.sb-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sb-group-name {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.sb-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.sb-item.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 10px var(--glow);
+}
+.sb-list .row {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .tb-btn {
@@ -1265,7 +1673,6 @@ kbd {
   border-color: var(--accent-2);
   background: var(--accent-2);
 }
-.hand-cursor[data-hand='Left'],
 .hand-cursor[data-hand='B'] {
   border-color: var(--ok);
 }
@@ -2914,6 +3321,18 @@ label.file {
 @media (max-width: 720px) {
   .tb-title,
   .tb-brand .chip {
+    display: none;
+  }
+  /* phones: the crumb alone (it opens the list with + Screen and + Page); flick or say "next screen" */
+  .screenbar .sb-btn {
+    display: none;
+  }
+  .sb-crumb {
+    max-width: 120px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .sb-page {
     display: none;
   }
   .topbar {

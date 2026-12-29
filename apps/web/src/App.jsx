@@ -15,11 +15,11 @@ import { HandRail } from './shell/HandRail.jsx';
 import { Toasts } from './shell/Toasts.jsx';
 import { CommandPalette } from './shell/CommandPalette.jsx';
 import { VoiceController } from './input/VoiceController.jsx';
-import { SnapController } from './input/SnapController.jsx';
 import { packOn } from './packs/index.js';
 import { PacksDialog } from './shell/PacksDialog.jsx';
 import { Suggest } from './shell/Suggest.jsx';
 import { Tour } from './shell/Tour.jsx';
+import { CrewDialog } from './shell/CrewDialog.jsx';
 import { parseOmniws } from './lib/omniws.js';
 import { hydrateDatasets } from './state/datasets.js';
 import { api, apiBase, warmApi } from './lib/api.js';
@@ -40,7 +40,7 @@ export function App() {
   const executor = useMemo(() => createExecutor(() => ref.current, dispatch), [dispatch]);
   const [palette, setPalette] = useState(false);
   const fileRef = useRef(null);
-  const { theme, launched, hands, snap, hud } = state.settings;
+  const { theme, launched, hands, hud } = state.settings;
 
   // NAHM: train the intent model when the browser is idle after launch (no pause on the first unusual sentence)
   useEffect(() => {
@@ -174,7 +174,6 @@ export function App() {
       run: (text, source = 'keyboard') => executor.runText(text, source),
       // a sentence as the speech recognizer would deliver it
       say: (text) => executor.runVoice(text),
-      snap: () => executor.run({ intent: 'dock', toggle: true }),
       state: () => ref.current,
       dispatch,
       presence: (v) =>
@@ -208,7 +207,6 @@ export function App() {
         </Suspense>
       )}
       <VoiceController executor={executor} />
-      {snap && <SnapController executor={executor} />}
       {packOn(state.settings, 'assist') && (
         <Suspense fallback={null}>
           <TwinRunner executor={executor} />
@@ -220,6 +218,7 @@ export function App() {
         </Suspense>
       )}
       <PacksDialog executor={executor} />
+      {launched && <CrewDialog />}
       <Tour />
       {palette && <CommandPalette executor={executor} onClose={() => setPalette(false)} />}
       {share && (

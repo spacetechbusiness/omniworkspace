@@ -82,7 +82,6 @@ test('model: trains fast, generalises to unseen phrasings, deterministic', () =>
     ['bring my companion over here', 'companion:summon'],
     ['stream the earthquake feed', 'vfeed'],
     ['give the report task to my avatar', 'twinassign'],
-    ['switch on voice to action', 'actionmode:on'],
     ['yes go ahead and book that meeting', 'meetapprove'],
     ['scrap that booking', 'meetreject'],
     ['tidy up the windows in a grid', 'arrange'],
@@ -185,17 +184,14 @@ test('gestures: signs mean what the situation needs', () => {
   assert.deepEqual(resolveSign('thumbs-up', { twinAwaiting: true }), { intent: 'twinapprove' });
   assert.deepEqual(resolveSign('thumbs-up', { paletteOpen: true }), { intent: 'closepalette' });
   assert.deepEqual(resolveSign('thumbs-down'), { intent: 'undo' });
-  assert.deepEqual(resolveSign('peace'), { intent: 'open', kind: 'sticky' });
-  assert.deepEqual(resolveSign('three'), { intent: 'open', kind: 'tasks' });
-  assert.deepEqual(resolveSign('horns'), { intent: 'open', kind: 'note' });
-  assert.deepEqual(resolveSign('pinky'), { intent: 'open', kind: 'calendar' });
-  assert.deepEqual(resolveSign('call'), { intent: 'listen' });
+  assert.equal(resolveSign('thumbs-up', {}), null); // nothing to approve: nothing happens
+  // every other shape means nothing outside Sign talk, so a hand changing shape never acts
+  for (const sign of ['peace', 'three', 'horns', 'pinky', 'call', 'swipe-up', 'swipe-down', 'clap']) assert.equal(resolveSign(sign, {}), null, sign);
+  // a flick changes screen when the page has more than one, else the focused window
   assert.deepEqual(resolveSign({ type: 'swipe', dir: 'left' }), { intent: 'focus', dir: 'prev' });
   assert.deepEqual(resolveSign('swipe-right'), { intent: 'focus', dir: 'next' });
-  assert.deepEqual(resolveSign('swipe-up'), { intent: 'arrange', mode: 'grid' });
-  assert.deepEqual(resolveSign('swipe-down'), { intent: 'minimize' });
-  assert.deepEqual(resolveSign('clap', { actionMode: false }), { intent: 'actionmode', on: true });
-  assert.deepEqual(resolveSign('clap', { actionMode: true }), { intent: 'actionmode', on: false });
+  assert.deepEqual(resolveSign('swipe-right', { screens: 3 }), { intent: 'screen', op: 'next', level: 'screen' });
+  assert.deepEqual(resolveSign('swipe-left', { screens: 2 }), { intent: 'screen', op: 'prev', level: 'screen' });
   // the mind gym takes signs as answers, swipes still move the board
   assert.deepEqual(resolveSign('peace', { gymActive: true }), { intent: 'gym-answer', sign: 'peace' });
   assert.deepEqual(resolveSign('swipe-left', { gymActive: true }), { intent: 'focus', dir: 'prev' });

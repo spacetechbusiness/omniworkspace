@@ -67,7 +67,6 @@ before changes" turned off is autonomous too, and it now also asks before deleti
 | Say "what am I looking at", "read this" | Live view: Omnistack looks through the camera |
 | Hold 🤙 (thumb + little finger) | listen once, then speak your request |
 | Sign talk: hand signs | become messages, and create / update / delete actions |
-| Clap two open hands | voice to action on / off (sentences the rules can't read go to Omnistack) |
 
 Code: `apps/web/src/ai/agent.js` (the loop, parallel calls, consent), `apps/web/src/ai/team.js`
 (planning and the team), `apps/web/src/ai/tools.js` (the tools), `apps/web/src/ai/manual.js`

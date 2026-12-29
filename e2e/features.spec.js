@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { open, run, say, state, hands, hold, settled } from './helpers.js';
 
-// The packs, voice to action, the meeting review, new gestures, learning, themes and the virtual
+// The packs, one app by name, pages and screens, the meeting review, gestures, learning, themes and the virtual
 // lattice, on every device.
 
 const W = (page) => page.viewportSize().width;
@@ -95,26 +95,78 @@ test('a spoken meeting opens the calendar at once and waits for review: exact da
   expect((await state(page)).meetings.find((m) => m.title === 'Standup').status).toBeUndefined();
 });
 
-test('voice to action: one long sentence becomes meeting + task + note, logged; "undo that" takes the batch back', async ({ page }) => {
+test('one app by name: open, minimize, maximize, full screen, close <app>', async ({ page }) => {
   await open(page);
-  await page.getByTestId('toggle-action').click();
-  expect((await state(page)).settings.voiceAction).toBe(true);
-  await say(page, 'okay so tomorrow I have a meeting with Priya at 3 about the budget, and I need to send the slides to John before that, also note that the vendor called');
+  await say(page, 'open calendar');
+  await expect(page.getByTestId('window-calendar')).toBeVisible();
+  await say(page, 'open the calendar'); // already open: the same window comes forward
   let s = await state(page);
-  expect(s.meetings).toHaveLength(1);
-  expect(s.meetings[0].with).toEqual(['Priya']);
-  expect(s.tasks.map((t) => t.title)).toEqual(['send the slides to John before that']);
-  const log = s.windows.find((w) => w.props.voiceLog);
-  expect(log.title).toBe('Voice actions');
-  expect(log.props.text).toContain('meeting: The budget');
-  const note = s.windows.find((w) => w.kind === 'note' && !w.props.voiceLog);
-  expect(note.props.text).toContain('the vendor called');
-  await say(page, 'undo that');
+  expect(s.windows.filter((w) => w.kind === 'calendar')).toHaveLength(1);
+  await say(page, 'open tasks');
+  await say(page, 'minimize calendar');
   s = await state(page);
-  expect(s.meetings).toHaveLength(0);
-  expect(s.tasks).toHaveLength(0);
-  await say(page, 'action mode off');
-  expect((await state(page)).settings.voiceAction).toBe(false);
+  expect(s.windows.find((w) => w.kind === 'calendar').min).toBe(true);
+  await say(page, 'maximize calendar');
+  s = await state(page);
+  const cal = s.windows.find((w) => w.kind === 'calendar');
+  expect(cal.min).toBe(false);
+  expect(cal.restore).toBeTruthy(); // maximized (the size to go back to is kept)
+  await say(page, 'full screen tasks');
+  s = await state(page);
+  expect(s.fullscreenId).toBe(s.windows.find((w) => w.kind === 'tasks').id);
+  await say(page, 'exit full screen');
+  expect((await state(page)).fullscreenId).toBeNull();
+  await say(page, 'close calendar');
+  s = await state(page);
+  expect(s.windows.some((w) => w.kind === 'calendar')).toBe(false);
+  expect(s.windows.some((w) => w.kind === 'tasks')).toBe(true);
+  // an app that is not open: full screen opens it first
+  await say(page, 'full screen notepad');
+  s = await state(page);
+  expect(s.fullscreenId).toBe(s.windows.find((w) => w.kind === 'note').id);
+});
+
+test('pages and screens: add a screen, add a page, switch, nothing is lost when one is removed', async ({ page }) => {
+  await open(page);
+  await say(page, 'open tasks');
+  await expect(page.getByTestId('screen-bar')).toContainText('Screen 1');
+  await say(page, 'add new screen');
+  let s = await state(page);
+  expect(s.screens).toHaveLength(2);
+  expect(s.windows).toHaveLength(0); // a new screen is an empty board
+  await expect(page.getByTestId('screen-bar')).toContainText('Screen 2');
+  await say(page, 'open calendar');
+  await say(page, 'previous screen');
+  s = await state(page);
+  expect(s.windows.map((w) => w.kind)).toEqual(['tasks']);
+  await say(page, 'next screen');
+  expect((await state(page)).windows.map((w) => w.kind)).toEqual(['calendar']);
+  await say(page, 'add new page');
+  s = await state(page);
+  expect(s.pages).toHaveLength(2);
+  await expect(page.getByTestId('screen-bar')).toContainText('Page 2');
+  await say(page, 'rename screen to research');
+  await expect(page.getByTestId('screen-bar')).toContainText('research');
+  // the list: every page and screen, + Page, go anywhere
+  await page.getByTestId('screen-bar').click();
+  await expect(page.getByTestId('screen-list')).toBeVisible();
+  await page.getByTestId(`screen-item-${s.screens[0].id}`).click();
+  expect((await state(page)).windows.map((w) => w.kind)).toEqual(['tasks']);
+  // remove a page: its windows move next door
+  await say(page, 'go to page 2');
+  await say(page, 'open notepad');
+  await say(page, 'delete this page');
+  s = await state(page);
+  expect(s.pages).toHaveLength(1);
+  expect(s.windows.some((w) => w.kind === 'note')).toBe(true);
+  // the + Screen button
+  const before = s.screens.length;
+  if (await page.getByTestId('screen-add').isVisible()) await page.getByTestId('screen-add').click();
+  else {
+    await page.getByTestId('screen-bar').click();
+    await page.getByTestId('screen-list').getByText('+ Screen').click();
+  }
+  expect((await state(page)).screens).toHaveLength(before + 1);
 });
 
 test('notes, sticky notes, timers and the time by voice', async ({ page }) => {
@@ -132,39 +184,37 @@ test('notes, sticky notes, timers and the time by voice', async ({ page }) => {
   expect(t.result).toMatch(/^It is \d\d:\d\d$/);
 });
 
-test('hand signs open the core apps, thumbs up approves, swipes move focus, a clap switches action mode', async ({ page }) => {
+test('hands: only the acting gestures act; thumbs up approves, thumbs down undoes, a flick changes screen', async ({ page }) => {
   await open(page);
   await run(page, 'hands on');
   const x = W(page) * 0.5;
   const y = H(page) * 0.55;
-  await hands(page, hold('three', x, y, 24));
-  await expect(page.getByTestId('window-tasks')).toBeVisible();
-  await hands(page, [...hold('open', x, y, 4), ...hold('pinky', x, y, 24)]);
-  await expect(page.getByTestId('window-calendar')).toBeVisible();
-  await hands(page, [...hold('open', x, y, 4), ...hold('horns', x, y, 24)]);
-  await expect(page.getByTestId('window-note')).toBeVisible();
-  await hands(page, [...hold('open', x, y, 4), ...hold('peace', x, y, 24)]);
-  await expect(page.getByTestId('window-sticky')).toBeVisible();
+  // the old shortcut shapes do nothing now: a hand changing shape never opens anything
+  const n0 = (await state(page)).windows.length;
+  await hands(page, [...hold('three', x, y, 24), ...hold('open', x, y, 4), ...hold('horns', x, y, 24), ...hold('open', x, y, 4), ...hold('peace', x, y, 24)]);
+  expect((await state(page)).windows.length).toBe(n0);
 
   // thumbs up approves the meeting waiting for review
   await say(page, 'schedule a call with Ana tomorrow at 4 pm');
   await hands(page, [...hold('open', x, y, 4), ...hold('thumbs-up', x, y, 24)]);
   expect((await state(page)).meetings[0].status).toBeUndefined();
 
-  // swipe: a fast open hand across the camera moves focus
-  const before = (await state(page)).focusId;
-  const sweep = Array.from({ length: 10 }, (_, i) => ({ pose: 'open', x: W(page) * (0.25 + i * 0.06), y }));
-  await hands(page, [...hold('open', W(page) * 0.25, y, 5), ...sweep]);
-  expect((await state(page)).log.some((l) => /^swipe/.test(l.text))).toBe(true);
-  expect((await state(page)).focusId).not.toBe(before);
+  // thumbs down undoes
+  await say(page, 'open tasks');
+  const withTasks = (await state(page)).windows.length;
+  await hands(page, [...hold('open', x, y, 4), ...hold('thumbs-down', x, y, 24)]);
+  expect((await state(page)).windows.length).toBe(withTasks - 1);
 
-  // clap: two open hands meet
-  const clap = Array.from({ length: 10 }, (_, i) => [
-    { pose: 'open', x: W(page) * (0.2 + i * 0.03), y },
-    { pose: 'open', x: W(page) * (0.8 - i * 0.03), y },
-  ]);
-  await hands(page, clap);
-  expect((await state(page)).settings.voiceAction).toBe(true);
+  // a flick: a fast open hand sideways changes screen
+  await say(page, 'add new screen');
+  await say(page, 'go to screen 1');
+  const first = (await state(page)).screenId;
+  const sweep = (from, step) => [...hold('open', W(page) * from, y, 5), ...Array.from({ length: 10 }, (_, i) => ({ pose: 'open', x: W(page) * (from + i * step), y }))];
+  await hands(page, sweep(0.25, 0.06));
+  await expect.poll(async () => (await state(page)).screenId).not.toBe(first);
+  // rest where the first flick ended (a jump across the view would itself be a flick)
+  await hands(page, [...hold('open', W(page) * 0.79, y, 20), ...sweep(0.79, -0.06)]);
+  await expect.poll(async () => (await state(page)).screenId).toBe(first);
 });
 
 test('learn: the assistant teaches every feature; the gesture guide; the tour', async ({ page }) => {
@@ -177,7 +227,7 @@ test('learn: the assistant teaches every feature; the gesture guide; the tour', 
   await say(page, 'gesture guide');
   await expect(page.getByTestId('lesson')).toContainText('Hand gestures');
   await page.getByTestId('as-tab-hands').click();
-  await expect(page.getByTestId('gesture-guide')).toContainText('Swipe');
+  await expect(page.getByTestId('gesture-guide')).toContainText('Flick');
   await say(page, 'start the tour');
   await expect(page.getByTestId('tour')).toBeVisible();
   for (let i = 0; i < 6; i++) await page.getByTestId('tour-next').click();
@@ -247,8 +297,8 @@ test('holo companion: summoned by voice, flies to the window it is working on', 
 test('not sure what you meant: the 3 likeliest readings to pick from; after 3 misses, simple phrases with how they sound', async ({ page }) => {
   await open(page);
   // the rules read nothing; the NAHM model is unsure, so it asks instead of guessing
-  // (two sticky readings, 53 % and 44 %: neither sure enough to run; the bar is 55 %)
-  const r = await run(page, 'maybe a sticky thing');
+  // (three close readings: a note, the notepad, a sticky note; none sure enough to run, the bar is 55%)
+  const r = await run(page, 'a note stuff');
   expect(r.refused).toBe(true);
   expect(r.clarify).toHaveLength(3);
   const bar = page.getByTestId('suggest');

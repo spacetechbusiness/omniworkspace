@@ -6,7 +6,8 @@ import { LESSONS } from '../src/learn/content.js';
 test('the agents know every feature: one line per lesson, gestures, and their tools', () => {
   const s = capabilitySummary({ tools: [{ name: 'run_command' }, { name: 'app_guide' }] });
   for (const l of LESSONS) assert.ok(s.includes(`- ${l.id}: ${l.title}`), l.id);
-  assert.match(s, /Snap your fingers = Open or fold the apps menu/);
+  assert.match(s, /Hover the orb = Unfold the apps/);
+  assert.doesNotMatch(s, /snap your fingers/i);
   assert.match(s, /Your tools: run_command, app_guide/);
   assert.ok(s.length < 9000, `short enough for every prompt (${s.length})`);
 });

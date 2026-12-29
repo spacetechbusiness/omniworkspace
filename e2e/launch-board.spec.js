@@ -12,7 +12,7 @@ test('PUNCH IT launches the bridge; voice "punch it" plays the warp too', async 
   expect((await state(page)).settings.launched).toBe(true);
 });
 
-test('orb folds and unfolds the app sidebar by click, voice and a finger snap', async ({ page }) => {
+test('orb folds and unfolds the app sidebar by click and voice', async ({ page }) => {
   await open(page);
   const dock = page.getByTestId('dock');
   await expect(dock).not.toHaveClass(/open/);
@@ -20,7 +20,7 @@ test('orb folds and unfolds the app sidebar by click, voice and a finger snap', 
   await expect(dock).toHaveClass(/open/);
   await say(page, 'hide apps');
   await expect(dock).not.toHaveClass(/open/);
-  await page.evaluate(() => window.__omni.snap());
+  await say(page, 'show apps');
   await expect(dock).toHaveClass(/open/);
   await page.getByTestId('dock-doc').click();
   await expect(page.getByTestId('window-doc')).toBeVisible();
@@ -75,6 +75,8 @@ test('drag a window by its title bar; it snaps to the 24-unit lattice; undo rest
   await page.mouse.down();
   await page.mouse.move(box.x + 260, box.y + 115, { steps: 8 });
   await page.mouse.up();
+  // the drop lands on the lattice once the release is handled (slower phones take a frame or two)
+  await expect.poll(async () => { const w = (await state(page)).windows[0]; return Math.abs(w.x % 24) + Math.abs(w.y % 24); }).toBe(0);
   const w1 = (await state(page)).windows[0];
   expect(Math.abs(w1.x % 24)).toBe(0); // (-0 from the snap of a negative coordinate is fine)
   expect(Math.abs(w1.y % 24)).toBe(0);
@@ -83,20 +85,18 @@ test('drag a window by its title bar; it snaps to the 24-unit lattice; undo rest
   await expect.poll(async () => (await state(page)).windows[0].x).toBe(w0.x);
 });
 
-test('no overlap: voice cannot move space, hands cannot ask; keyboard can do both', async ({ page }) => {
+test('channels: voice and keyboard can say anything (space too); hands move space but never ask', async ({ page }) => {
   await open(page);
   const z0 = (await state(page)).camera.zoom;
   const r = await say(page, 'zoom in');
-  expect(r.refused).toBe(true);
-  expect((await state(page)).camera.zoom).toBe(z0);
-  // the comms toast is short-lived (4.5 s); the result and the command log are the durable record
-  expect(r.result).toContain('space action');
-  expect((await state(page)).log.some((l) => l.refused && l.text === 'zoom in')).toBe(true);
-  const k = await run(page, 'zoom in');
-  expect(k.refused).toBeFalsy();
+  expect(r.refused).toBeFalsy();
   await expect.poll(async () => (await state(page)).camera.zoom).toBeGreaterThan(z0);
+  const k = await run(page, 'zoom out');
+  expect(k.refused).toBeFalsy();
+  // hands cannot create or ask: that needs words
   const h = await run(page, 'new document', 'hands');
   expect(h.refused).toBe(true);
+  expect((await state(page)).log.some((l) => l.refused && l.text === 'new document')).toBe(true);
 });
 
 test('cosmic themes switch the whole bridge', async ({ page }) => {

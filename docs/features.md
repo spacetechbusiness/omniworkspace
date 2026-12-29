@@ -2,7 +2,7 @@
 
 Omni Workspace is an infinite board that holds windows: documents, sheets, slides, a calendar, tasks, notes, a whiteboard, data views, AI tools and more. You move things with your hands (camera), mouse or touch, and you say what you want by voice or by typing. Data is stored as compact "rules" instead of raw rows. The app starts with a small core; everything else comes in packs you switch on. This file lists every feature the app has today, down to small details, as found in the code.
 
-Last updated: 2026-12-27
+Last updated: 2026-12-30
 
 **How to keep this file updated.** Every change that adds, removes or changes behaviour must update the matching row here in the same commit. If a feature is removed, move it to [Removed](#removed) with the date. Write what the user sees and does, not how it is built.
 
@@ -21,26 +21,25 @@ Last updated: 2026-12-27
 9. [Voice command reference](#voice-command-reference)
 10. [NAHM: understanding unusual sentences](#nahm-understanding-unusual-sentences)
 11. [Hands (camera gestures)](#hands-camera-gestures)
-12. [Finger snap](#finger-snap)
-13. [Core pack: notepad, sticky notes, tasks, calendar](#core-pack-notepad-sticky-notes-tasks-calendar)
-14. [Meetings and time zones](#meetings-and-time-zones)
-15. [Time and timers](#time-and-timers)
-16. [Office pack](#office-pack)
-17. [Exports and file formats](#exports-and-file-formats)
-18. [Data engine](#data-engine)
-19. [AI pack: Omnistack, AI chat, Voice mode, Sign talk, Live view, AI Studio, Kaggle](#ai-pack-omnistack-ai-chat-voice-mode-sign-talk-live-view-ai-studio-kaggle)
-20. [AR pack: AR studio and holo companion](#ar-pack-ar-studio-and-holo-companion)
-21. [Assist pack: digital twin and Assistant](#assist-pack-digital-twin-and-assistant)
-22. [Virtual pack: virtual lattice](#virtual-pack-virtual-lattice)
-23. [Learn, tour, gesture guide, mind gym](#learn-tour-gesture-guide-mind-gym)
-24. [Themes](#themes)
-25. [Saving and sharing](#saving-and-sharing)
-26. [REST API](#rest-api)
-27. [Privacy](#privacy)
-28. [Performance features](#performance-features)
-29. [Platforms](#platforms)
-30. [URL options](#url-options)
-31. [Removed](#removed)
+12. [Core pack: notepad, sticky notes, tasks, calendar](#core-pack-notepad-sticky-notes-tasks-calendar)
+13. [Meetings and time zones](#meetings-and-time-zones)
+14. [Time and timers](#time-and-timers)
+15. [Office pack](#office-pack)
+16. [Exports and file formats](#exports-and-file-formats)
+17. [Data engine](#data-engine)
+18. [AI pack: Omnistack, AI chat, Voice mode, Sign talk, Live view, AI Studio, Kaggle](#ai-pack-omnistack-ai-chat-voice-mode-sign-talk-live-view-ai-studio-kaggle)
+19. [AR pack: AR studio and holo companion](#ar-pack-ar-studio-and-holo-companion)
+20. [Assist pack: digital twin and Assistant](#assist-pack-digital-twin-and-assistant)
+21. [Virtual pack: virtual lattice](#virtual-pack-virtual-lattice)
+22. [Learn, tour, gesture guide, mind gym](#learn-tour-gesture-guide-mind-gym)
+23. [Themes](#themes)
+24. [Saving and sharing](#saving-and-sharing)
+25. [REST API](#rest-api)
+26. [Privacy](#privacy)
+27. [Performance features](#performance-features)
+28. [Platforms](#platforms)
+29. [URL options](#url-options)
+30. [Removed](#removed)
 
 ---
 
@@ -71,36 +70,57 @@ The edition is chosen when the app is built (`VITE_EDITION`). All public builds 
 | Feature | How to use it | Details |
 |---|---|---|
 | Launch screen | Shown on every visit | Title "OMNI WORKSPACE", subtitle "Infinite board · hands move space · voice gives meaning · rules, not raw data". |
-| PUNCH IT | Click or tap the button, press it by hand (push, pinch or hold), or say "punch it", "engage", "launch", "warp", "go to warp", "start the engines", "start the app" | Plays a warp animation (stars stretch into streaks, about 1.1 s; 50 ms with reduced motion), then opens the board. |
+| Bridge view (new 2026-12-29) | Around the launch panel | The launch bay is seen from the helm of a starship (an original design in the theme's colours): the forward viewscreen with its frame and struts (the live starfield shows through it), a slowly turning targeting ring, the bulkheads and ceiling ribs, and the helm console below with blinking keys and two gauges. Readouts top left and right: "HELM · IMPULSE · STANDBY" and "HEADING 042 MARK 7". Pure decoration: it takes no clicks and screen readers skip it. |
+| PUNCH IT | Click or tap the button, press it by hand (push, pinch or hold), or say "punch it", "engage", "launch", "warp", "go to warp", "start the engines", "start the app" | Plays a warp animation (about 1.1 s; 50 ms with reduced motion): the stars stretch into streaks, the helm readout turns to "WARP 9 · ENGAGED", the gauges fill, the console keys flash, the hull shakes and the viewscreen flashes white. Then the board opens. |
+| Who is at the helm? (new 2026-12-29) | Asked right after PUNCH IT, on every visit | See [Who is at the helm (crew)](#who-is-at-the-helm-crew). |
 | Breathing ring | Always on the launch screen | The ring grows and shrinks on a slow 4 s in / 6 s out rhythm. |
 | Hand calibration | Turn the camera on before launch | A second ring follows how open your hand is. Hint: "Calibrating: open your hand as the ring grows, close it as it shrinks." After about 90 frames with enough range it says "Hand range set. Push toward the button, pinch it, or say “punch it”." The range is saved. |
 | Hint line | Changes with inputs | No inputs on: "Click, tap, or hold Space and say “punch it”." Voice on: "Listening: say “punch it”, or click or tap." |
 | Input switches | On the launch screen | Camera, Microphone, Hand sensitivity (see [Hands](#hands-camera-gestures)). |
 | Pack chips | "Core ✓" (always on), then "+ Office", "+ AI", "+ AR", "+ Assist", "+ Virtual" | Tap to switch a pack on (✓) or off before launch. Tooltip is the pack description. |
-| Finger snaps | Checkbox "Hear finger snaps too (mic) · the camera always sees them" | Turns on microphone snap detection. |
 | Edition chip | "{Edition} edition" | Lite adds the footer "Lite: the essentials, fast." |
 | First-run tour | Starts after the first launch | See [Learn, tour, gesture guide, mind gym](#learn-tour-gesture-guide-mind-gym). |
+
+### Who is at the helm (crew)
+
+New 2026-12-29. One person uses the app by default; others join only when that person allows it. Browsers have no proximity sensor, so "near" is measured with the camera and the microphone. Details and limits: [crew.md](crew.md).
+
+| Feature | How to use it | Details |
+|---|---|---|
+| The question | Right after PUNCH IT | "Who is at the helm?" with a name field (the last name is filled in), "✋ Teach hand", "🎙 Teach voice", and **Just me** (Enter), **With a crew**, **Skip**. Note: "Hand and voice prints are a few numbers kept on this device only. They tell you from someone across the room; they are not a lock." |
+| Solo (default) | "Just me", "solo mode", "only me", "crew mode off" | Only the person at the helm is obeyed: their hands (by hand print, once taught) and their voice (by voice print, once taught), and only when near the device. A hand or voice not taught yet goes by closeness alone. At most two hands (one person's) act; the nearest win. |
+| Crew mode | "With a crew", "crew mode on", "collaborative mode", "allow collaboration", "let others in", the 👥 Crew switch | Everyone named in the crew is obeyed. "In crew mode, let in people the app does not know" lets guests in too. Only words can switch it (hands never can), so in solo mode only the person at the helm can let others in. |
+| Closeness | Crew panel → "Near enough": Close (about an arm's length), Near (about a metre, default), Anywhere in the room | Hands: the palm must fill at least 8% / 5.5% / any of the camera's width. Voice: at least 18 / 12 / 0 dB over the room's noise. |
+| Hand print | "✋ Teach hand": hold one open hand up near the camera for about a second | The palm's proportions (wrist to knuckles, knuckle to knuckle) in any pose, and each finger's length against the palm when the hand is open. Distance to the camera does not change it. Each hand in view is measured over its first 4 frames, then keeps its verdict while it stays. |
+| Voice print | "🎙 Teach voice": say "Omni, this is {name}, at the helm." (3.5 s) | The median pitch, the spectral centroid and the share of energy in six bands, over the voiced part. Teaching it again in another sentence makes it surer ("🎙 ✓ ×2"). |
+| Match | Crew panel → "Match": strict, medium (default), loose | How far a reading may be from the print. |
+| Names | "add persona Priya", "add crew member Sam", "hand over to Priya", "my name is Kumar", "who is at the helm", "show crew" | Adding a person opens the Crew panel to teach their hand and voice. "Hand over" makes them the person at the helm. |
+| Crew panel | 👤 in the top bar (👥 in crew mode, with the name), ☰ → "Crew", "show crew" | Solo / Crew switch; each person with ⎈ (at the helm), name, ✋ and 🎙 teach buttons, ✕ remove; "+ Add"; Near enough; Match; guests; "Forget everyone on this device". |
+| Not run | Automatic | A phrase from someone else is logged as "not run: it did not sound like {name}" or "…it came from too far away", with a notice (at most one per 8 s). A hand that may not act moves no cursor. |
+| Who did it | The command log | Each entry from voice or hands carries the name of the person it was matched to. |
+| Where the voice check is off | iPhone, iPad and the phone apps | Their recognizer stops when a second microphone stream opens, so every heard phrase runs there; hands are still checked. |
 
 ## Top bar, menu and notices
 
 | Control | Label / icon | What it does |
 |---|---|---|
 | Brand | ◈ OMNI + edition chip | Shows the edition. |
-| Comms line | Centre of the bar | While listening: "● {words heard so far}", or "● always listening…" / "● listening…". Otherwise the last action: source badge (voice, hands, keyboard, typed, snap, timer), what was said or done, "→ result". Empty: "Ctrl+K or hold Space to talk". |
+| Pages and screens (new 2026-12-29) | ◀ "Page 1 › Screen 2 2/3" ▶ + Screen | Where you are. ◀ ▶ the previous / next screen of this page, "+ Screen" a new one. The name opens the list of every page and screen (with how many windows each has), "+ Screen", "+ Page", "Remove screen", "Remove page". On phones only the name shows. See [Pages and screens](#pages-and-screens). |
+| Comms line | Centre of the bar | While listening: "● {words heard so far}", or "● always listening…" / "● listening…". Otherwise the last action: source badge (voice, hands, keyboard, typed, timer), what was said or done, "→ result". Empty: "Ctrl+K or hold Space to talk". |
 | Hold to talk | 🎙 | Press and hold to speak (same as holding Space). Hidden in stack view and when the browser has no speech recognition. |
 | Voice always on | ∞ | Keeps listening without holding a key. Remembered on this device. |
 | Camera | ✋ | Turns camera hand gestures on or off. Remembered. |
-| Voice to action | ⚡ | Whole sentences become several actions. See [Voice to action](#voice-to-action). |
-| Finger snap (mic) | ✧ | Hears finger snaps with the microphone. Hidden in stack view (moves into the menu). |
 | Command palette | ⌘ | Opens the palette (Ctrl+K). Hidden in stack view (moves into the menu). |
+| Crew (new 2026-12-29) | 👤 {name} (solo), 👥 {name} (crew) | Opens the Crew panel. See [Who is at the helm (crew)](#who-is-at-the-helm-crew). |
 | Workspace menu | ☰ | Opens the menu below. |
 
 **Workspace menu (☰)**
 
 - Input switches: Camera, Microphone, Hand sensitivity.
 - View: "▦ Board" or "☰ Stack".
-- In stack view only: "⌘ Commands" and "✧ Finger snap".
+- In stack view only: "⌘ Commands".
 - Theme dropdown (the edition's themes).
+- "👤 Crew: {name}" opens the Crew panel.
 - "Save", "Export .omniws", "Import .omniws".
 - Server edition only: "Share link" and an "API" URL field (placeholder "https://your-api.onrender.com").
 - "Help" (opens the Assistant).
@@ -120,7 +140,7 @@ The edition is chosen when the app is built (`VITE_EDITION`). All public builds 
 
 | Feature | How to use it | Details |
 |---|---|---|
-| Open or fold the apps menu | Click or tap the orb; hold a hand over it; say "show apps", "open the menu", "unfold", "apps", "hide apps", "fold", "toggle the dock"; snap your fingers | The orb shows the number of open windows. |
+| Open or fold the apps menu | Click or tap the orb; hold a hand over it; say "show apps", "open the menu", "unfold", "apps", "hide apps", "fold", "toggle the dock" | The orb shows the number of open windows. |
 | Menu side | ◧ ◨ ⬒ ⬓ buttons in the menu header, or say "apps menu on the left / right / top / bottom", "move the dock to the top" | Remembered. Saying it also opens the menu. |
 | Rest cue | Automatic | After a long stretch of work the orb glows a little warmer, a quiet cue to look away. Checked every 30 s. Five minutes without a click or key counts as a break. |
 
@@ -193,17 +213,31 @@ A pack that is off costs nothing: its code is never downloaded. Opening an app o
 | Default sizes | Automatic | Sheets 760×460, Chart 640×380, Analysis 620×560, Docs 680×620, Slides 760×520, Calendar 820×600, Tasks 440×520, Whiteboard 760×520, Sticky 260×240, Lattice box 340×300, AI 520×620, AI Studio 720×600, Digital twin 640×620, AR studio 720×600, Templates 820×600, Kaggle 860×640, Notepad 480×400, Import 560×520, Assistant 480×560, Virtual lattice 860×620. |
 | Move | Drag the title bar; in hand select mode, pinch anywhere on the window | Snaps to a 24-unit grid on release. |
 | Resize | Drag the bottom-right corner | Minimum 260 × 180. Snaps to the 24-unit grid. |
-| Focus | Click or tap a window; "next window", "previous window"; swipe left/right by hand; rail ⇥ next | The focused window comes to the front and the view centres on it (next/previous). |
-| Minimise | "–" button; "minimize" / "minimize all"; swipe down by hand; "Fold all windows" | Goes to the tray. |
+| Focus | Click or tap a window; "next window", "previous window", "show calendar"; flick an open hand left/right (when the page has one screen); rail ⇥ next | The focused window comes to the front and the view centres on it (next/previous). |
+| Minimise | "–" button; "minimize", "minimize all", "minimize calendar"; "Fold all windows" | Goes to the tray. |
 | Restore | Tray button; "restore", "restore all"; "Restore {n}" in the apps menu | |
 | Maximise | "▢" button or double-click the title bar; "maximize" | Fills the view. Press "❐" (Restore size) or double-click again to go back. |
 | Full screen | "⛶" button; "full screen"; rail ⛶ full | The app fills the screen with a bar: "Esc to return to the board" and "Exit full screen". Also "exit full screen". |
 | Close | "✕" button (needs a longer hold by hand); "close", "close this window" | |
 | Close all | "clear everything", "close all windows", "clear the board", "clear all" | Undoable: "closed {n} windows (say “undo” to bring them back)". Windows locked in a lattice box are kept. |
 | Close others | "close others", "close all but this one" | Keeps the focused window. |
-| Arrange | "arrange in a grid / ring / circle / rack / row / stack / cascade / spiral", "tidy", "organise", "grid layout"; swipe up by hand (grid); rail ▦ arrange (cycles grid → ring → rack → stack → spiral) | Lays out all windows around the view centre, then fits them. |
+| Arrange | "arrange in a grid / ring / circle / rack / row / stack / cascade / spiral", "tidy", "organise", "grid layout"; rail ▦ arrange (cycles grid → ring → rack → stack → spiral) | Lays out all windows around the view centre, then fits them. |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z (not while typing); "undo", "redo"; 👎 thumbs down | Layout history: open, close, move, resize, arrange, minimise, restore, maximise, lock, unlock, close all. Keeps 40 steps. A move or resize is one step. Meetings and tasks are not part of this history (but see voice batch undo). |
 | Reset | Say "reset" (or "start over", "factory reset", "new workspace", "wipe everything"), then "confirm reset" within 30 seconds | Erases every window, dataset, meeting, task and twin job. Keeps settings. |
+
+### Pages and screens
+
+New 2026-12-29. A page holds screens; each screen is its own board, with its own windows and its own view. Every window command works on the screen you see.
+
+| Feature | How to use it | Details |
+|---|---|---|
+| New screen | "add new screen", "new screen called research", the "+ Screen" button | An empty board on this page, and you go there. Named "Screen N" unless you say a name. |
+| New page | "add new page", "new page called planning", "+ Page" in the list | A page with its first screen, and you go there. |
+| Move between them | "next screen", "previous screen", "next page", "previous page", "go to screen 2", "go to screen research", "go to page 2"; ◀ ▶; flick an open hand left / right; tap one in the list | "No next screen on Page 1. Say "add new screen"." at the end. Each switch shows "Page › Screen". |
+| Rename | "rename screen to plans", "rename page to Q1" | |
+| Remove | "delete this screen", "remove this page", the list's buttons | Nothing is lost: the windows move to the screen next to it (a page's windows to the first screen of the page next to it). The last screen and the last page stay. |
+| List | "show screens", "list pages", the name in the top bar | |
+| Saved | Automatic | Pages, screens and every screen's windows are saved, exported in .omniws files and carried by share links. |
 
 ## Stack view
 
@@ -214,7 +248,7 @@ A pack that is off costs nothing: its code is never downloaded. Opening an app o
 | App chips | Icons at the right of the tabs | Tap to jump to an app, or to restore a minimised one. |
 | Window buttons | "–", "⛶", "✕" | No maximise in stack view. |
 | Focus follows | Automatic | The focused app scrolls into view and its category shows. |
-| Fewer controls | Automatic | The top bar hides 🎙, ✧ and ⌘; the hand rail hides the space actions. |
+| Fewer controls | Automatic | The top bar hides 🎙 and ⌘; the hand rail hides the space actions. |
 | Back to the board | Menu "▦ Board"; "board view", "back to board", "unstack", "exit stack view" | |
 
 ## Keyboard and command palette
@@ -243,7 +277,8 @@ The Assistant window also has a command bar ("Type a command… e.g. add task ca
 
 | Feature | How to use it | Details |
 |---|---|---|
-| Push to talk | Hold Space or hold 🎙; hold the 🤙 call sign (listens for 5 s) | Words show live in the comms line. Final phrases run as voice commands. |
+| Push to talk | Hold Space or hold 🎙 | Words show live in the comms line. Final phrases run as voice commands. |
+| Who is heard (new 2026-12-29) | Automatic | Solo: only the person at the helm, near the device; crew mode: everyone in the crew. See [Who is at the helm (crew)](#who-is-at-the-helm-crew). |
 | Always on | ∞ button; "always listen", "keep listening", "voice on", "turn on the microphone" | Remembered across visits. Stop with ∞ again or "stop listening", "voice off", "mic off". |
 | Auto restart | Automatic | Browsers stop recognition on their own. Always-on restarts it at once after a normal end, waits 0.3 s, 0.6 s … up to 8 s after quick failures, and restarts when the tab is shown again. |
 | Needs a click first | Automatic | If the browser wants a click before opening the microphone (Safari, a fresh visit), listening starts on the first click or key. |
@@ -254,26 +289,12 @@ The Assistant window also has a command bar ("Type a command… e.g. add task ca
 
 ### Which input may do what
 
-Hands own space; voice owns meaning. The keyboard (palette, Assistant command bar) may do everything.
+Changed 2026-12-29: voice and the keyboard may now do everything, space included ("zoom in", "arrange in a grid", "minimize calendar"). Hands move space and never ask or create: that needs words.
 
-- **Hands and keyboard only (space actions):** arrange, zoom, pan, next/previous window, maximise, minimise, restore, full screen, close one window, hand mode, lock box, unlock box. Spoken, they are refused with: "“…” is a space action: use your hands (rail, pinch) or Ctrl+K."
-- **Every input:** apps menu (open, fold, side), launch, hand sensitivity, voice to action on/off, approve or reject a meeting, tour, mind gym, companion.
-- **Voice and keyboard:** everything else.
-
-### Voice to action
-
-| Feature | How to use it | Details |
-|---|---|---|
-| Turn on / off | ⚡ button; "action mode on", "voice to action on", "turn on action mode", "do it for me mode on", "action mode off"; clap two open hands | Turning it on also turns always-on voice on. Toast: "Voice to action on: say whole sentences, I will do each part and write it in "Voice actions"." |
-| Whole sentences | Speak naturally, e.g. "tomorrow I have a meeting with Priya at 3 about the budget and I need to send the slides to John before that, also note that the vendor called" | Filler words ("um", "okay so", "could you please", "I want to") are dropped. The sentence is split at sentence breaks, "then", "after that", "also", "plus", "next", and "and" when a new action follows ("Alex and Sam" stays together). |
-| Implicit reading | Automatic | A meeting word (meeting, call, sync, review, standup, 1:1, interview, demo…) with a day, time or "with" becomes a meeting. "need to / have to / must / remember to / don't forget to" becomes a task. Other meaningful clauses of 3+ words become notes. |
-| Day carries forward | Automatic | "tomorrow …" also applies to later parts ("before that", "that day"). |
-| Each part is checked | Automatic | A part that the edition, a pack or the voice channel does not allow is skipped with the reason. |
-| "Voice actions" notepad | Opens automatically | Each sentence is logged with the time and one line per action: "📅 meeting: …", "✓ task: …", "✎ note: …", "✎ sticky: …", "◇ open {app}", "• {action}: {clause}", each with its result. |
-| Summary | Toast | "Did {n} things: …. Say "undo that" to take them back." |
-| Undo the batch | "undo that", "undo", or 👎 within 2 minutes | Removes the meetings, tasks and windows the batch made: "Took back the last batch (…)". |
-
-Spoken meetings in a batch still wait for review, like any spoken meeting.
+- **Hands:** arrange, zoom, pan, next/previous window, maximise, minimise, restore, full screen, close one window, hand mode, lock box, unlock box, and the shared actions below. Anything else from the hands is refused.
+- **Every input:** apps menu (open, fold, side), launch, hand sensitivity, approve or reject a meeting, the twin's approval, undo, one window by name, pages and screens, tour, mind gym, companion, glasses mode.
+- **Voice and keyboard only:** everything else, including who may use the app (crew mode).
+- **Never by voice:** locking and unlocking a lattice box (a box can have a finger key, which a spoken "unlock" would skip). Refused with: "“…” is for your hands or Ctrl+K: a lattice box locks and unlocks only by hand (its finger key), never by voice."
 
 ## Voice command reference
 
@@ -286,8 +307,11 @@ Phrases below are what the rule parser accepts. Words in brackets are optional o
 | Open an app | "new document", "new presentation", "new sheet", "new chart", "new whiteboard", "new sticky note", "new notepad", "open tasks", "open calendar", "open analysis", "open import", "open assistant" | Words per app: doc (doc, docs, document, word, letter, report, writer); slides (slide, slides, presentation, deck, powerpoint); sheet (sheet, spreadsheet, table, grid, excel, workbook); calendar (calendar, schedule, scheduler, agenda, meetings); tasks (task, tasks, todo, to do list, checklist, task list); whiteboard (whiteboard, white board, canvas, sketch, drawing, sketchpad); sticky (sticky, stickies, sticky note, post-it); note (note, notes, notepad, text, txt); chart (chart, graph, plot); analysis (analysis, analytics, insights, dashboard, stats); import (import, upload, dataset, csv); assistant (assistant, guide). |
 | Other apps | "templates", "open kaggle", "open ai studio", "api keys", "mcp servers", "open my twin", "open 3d", "photo to 3d", "hologram", "open virtual lattice", "live lattice" | See each pack. |
 | Help | "help", "what can i say", "commands" | Opens the Assistant (switches the Assist pack on). |
-| Window states | "minimize", "minimize all", "restore", "restore all", "maximize", "full screen", "exit full screen", "close", "next window", "previous window" | Hands or keyboard only. |
-| Board | "zoom in", "closer", "bigger", "zoom out", "smaller", "fit", "show all", "overview", "pan left", "move up", "arrange in a grid" | Hands or keyboard only. |
+| One app by name (new 2026-12-29) | "open calendar", "close notes", "minimize the calendar", "maximize tasks", "full screen docs", "make the calendar full screen", "calendar full screen", "restore notes", "show the whiteboard", "close budget report" (a window by its own title) | "open" brings the one you have forward (it opens one only when none is open; "new …" or "open a note" makes another). Asked to show, maximise or full-screen an app that is not open, it opens it first. "No calendar window is open." otherwise. |
+| Window states | "minimize", "minimize all", "restore", "restore all", "maximize", "full screen", "exit full screen", "close", "close this window", "next window", "previous window" | The focused window. |
+| Board | "zoom in", "closer", "bigger", "zoom out", "smaller", "fit", "show all", "overview", "pan left", "move up", "arrange in a grid" | |
+| Pages and screens (new 2026-12-29) | "add new page", "add new screen", "next screen", "previous page", "go to screen 2", "rename screen to plans", "delete this screen", "show screens" | See [Pages and screens](#pages-and-screens). |
+| Crew (new 2026-12-29) | "crew mode on", "solo mode", "who is at the helm", "add persona Priya", "hand over to Priya", "my name is Kumar", "show crew" | See [Who is at the helm (crew)](#who-is-at-the-helm-crew). |
 | Clean up | "clear everything", "close others", "clear the whiteboard", "clear notifications", "clear the log", "reset" then "confirm reset" | |
 | Modes | "hands on", "camera on", "hands off", "always listen", "stop listening", "hand sensitivity low / medium / high", "low sensitivity", "dark mode", "light mode" | "hand mode select / move / zoom / scroll / draw" (keyboard only). |
 | Undo, redo, cancel | "undo", "redo", "stop", "cancel", "never mind" | |
@@ -415,34 +439,31 @@ Rail space actions (hidden in stack view): ▦ arrange (cycles grid → ring →
 
 ### Poses and what they do
 
-The camera tells 11 hand shapes apart: pinch, fist, point, two fingers, three fingers, open hand, thumbs up, thumbs down, horns (index + little), little finger, call (thumb + little).
+Changed 2026-12-29: one gesture acts (the pinch, set by the hand mode), and only shapes that cannot be mistaken for one another do anything else. The vocabulary follows the spatial interfaces of films such as *Minority Report*: point to aim, pinch to take hold, both hands to stretch the world, a flick to throw it aside, a push to press. The full table and the reasons: [gestures.md](gestures.md). The overlaps that were removed: [overlaps.md](overlaps.md).
 
 | Gesture | What it does |
 |---|---|
 | Point ☝ | Aim the cursor. |
+| Rest the cursor on a control | Air touch: it presses after the hold time (the ring fills), while the hand is still and pointing or open. Moving across controls never presses. A pressed control does not press again until the hand leaves it. |
 | Pinch 🤏 | Act in the current mode. Over a control: press it at once. |
 | Open hand ✋ | Let go. |
-| Two hands pinching | Stretch: zoom and pan around the point between your hands (any mode but draw). Anchored where the grab started, so it does not drift. |
-| Push toward the screen | Press the control under the cursor, like tapping glass (pointing or open hand). Medium and high sensitivity only. |
-| Hold over a control | Air touch: press after the hold time, while the hand is still and in an aiming shape. Moving across controls never presses. A pressed control does not press again until the hand leaves it. |
-| Hold ✌ two fingers | New sticky note. |
-| Hold three fingers | Open Tasks. |
-| Hold 🤘 index + little finger | Open the notepad. |
-| Hold the little finger | Open the calendar. |
-| Hold 🤙 thumb + little finger | Listen once for 5 seconds (like holding Space). |
-| Hold 👍 thumbs up | Approve: a meeting waiting for review, else the first twin action waiting, else close the palette. |
-| Hold 👎 thumbs down | Undo (the whole voice batch, within two minutes). Quick undos after a hand press also teach the app to wait a little longer before pressing. |
-| Swipe an open hand left / right | Focus the previous / next window. |
-| Swipe up | Arrange the windows in a grid. |
-| Swipe down | Minimise the focused window. |
-| Clap two open hands | Voice to action on / off. |
-| Snap your fingers | Open or fold the apps menu. |
+| Pinch with both hands | Stretch: zoom and pan around the point between your hands (any mode but draw). Anchored where the grab started, so it does not drift. |
+| Point, then push toward the screen | Press the control under the cursor, like tapping glass. Medium and high sensitivity only. |
+| Flick an open hand left / right | The previous / next screen of this page; when the page has one screen, the previous / next window. |
+| Hold 👍 thumbs up | Approve: a meeting waiting for review, else the first twin action waiting, else close the palette. Nothing waiting: nothing happens. |
+| Hold 👎 thumbs down | Undo. Quick undos after a hand press also teach the app to wait a little longer before pressing. |
 | Hold a hand over the orb | Unfold the apps. |
+| Any other shape (✌ 🤘 ✊ 3 fingers, little finger, 🤙, a clap, a flick up or down) | Nothing, so a hand on its way from one shape to another never sets anything off. Sign talk and the mind gym still read them. |
 
-- Held signs need about 12 frames (about half a second) with the hand still and not pinching. Each fires once per hold.
-- A swipe is an open hand moving a quarter of the camera frame in 280 ms, mostly in one direction.
-- A clap is two open hands coming together within 500 ms.
-- While the mind gym runs, signs are its answers (thumbs down still undoes).
+Precision rules (new 2026-12-29):
+
+- Each hand is followed by where it is in the frame, not by the camera's left/right label, which flips; a grab is not lost when the label flickers.
+- A fist never pinches: the pinch counts only while the index finger reaches out.
+- A pinch that is not yet accepted reads as pointing, so the pose and the pinch always agree.
+- Held signs (👍 👎) fire only while the hand is still, about half a second, once per hold.
+- No flick while carrying or stretching, or for 0.45 s after letting go of a pinch.
+- Push presses only from a pointing hand.
+- Where controls' margins overlap (a list of tiles), the control under the cursor wins; the margin counts only off every control, and then the nearest one wins.
 
 ### Hand sensitivity
 
@@ -451,8 +472,8 @@ Change it with the "Hand sensitivity" switch, or say "hand sensitivity low / med
 | Level | Label | Hold to press | Pause after a press | Push to press | Shapes that can hold-press |
 |---|---|---|---|---|---|
 | Low | "steadiest: long, still holds; pushing never clicks" | 1.1 s (adapts 0.9 to 1.6 s) | 1.1 s | Off | point, open |
-| Medium (default) | "balanced: still holds and firm pinches" | 0.85 s (adapts 0.65 to 1.3 s) | 0.75 s | On (firm push) | point, open, two fingers |
-| High | "quickest: short holds, light pushes" | 0.6 s (adapts 0.45 to 1.1 s) | 0.4 s | On (light push) | point, open, two fingers, horns, other shapes |
+| Medium (default) | "balanced: still holds and firm pinches" | 0.85 s (adapts 0.65 to 1.3 s) | 0.75 s | On (firm push) | point, open |
+| High | "quickest: short holds, light pushes" | 0.6 s (adapts 0.45 to 1.1 s) | 0.4 s | On (light push) | point, open, other shapes |
 
 Lower levels also need a firmer pinch, more frames to accept a pose, and a smaller target margin.
 
@@ -463,15 +484,7 @@ Lower levels also need a firmer pinch, more frames to accept a pose, and a small
 - **Arm fatigue.** When the hand is held high for long, the active camera area shifts down a little so you can keep your arm lower.
 - **Unsteady hands.** Tremor is measured; the cursor gets smoother and the target margin wider.
 - **Both hands** work the same.
-
-## Finger snap
-
-| Feature | How to use it | Details |
-|---|---|---|
-| Snap seen by the camera | With hands on, snap your fingers | Thumb pressed on the middle fingertip, then the middle finger flicks into the palm within 260 ms. Slowly opening the hand, a fist or a pinch never counts. Toggles the apps menu. |
-| Snap heard by the microphone | ✧ button, "✧ Finger snap" in the stack menu, or the launch checkbox | Toggles the apps menu. Always starts off on a new visit. Audio stays on this device. |
-| How a heard snap is told apart | Automatic | A sudden, bright click (high pitch) right after a quiet moment that dies away within about 140 ms. Speech, a "t" inside a word, thumps, bass, fans and hiss are ignored. Snaps less than 450 ms apart count once. |
-| Microphone fails | Automatic | "Microphone unavailable for snaps: …" and snap turns off. |
+- **Who may act.** Only near hands, and in solo mode only the hands of the person at the helm. See [Who is at the helm (crew)](#who-is-at-the-helm-crew).
 
 ## Core pack: notepad, sticky notes, tasks, calendar
 
@@ -741,7 +754,7 @@ The data engine (`packages/multiomni`) stores columns as short rules (arithmetic
 
 ## AI pack: Omnistack, AI chat, Voice mode, Sign talk, Live view, AI Studio, Kaggle
 
-Every AI answer comes from **Omnistack**, your own model on Kaggle, through the Omni API. There are no other AI providers. Setup: [omnistack.md](omnistack.md). Agents, web search and connectors: [agents-connectors.md](agents-connectors.md). Each device: [devices-and-glasses.md](devices-and-glasses.md). Step by step with pictures: [how-to-use.md](how-to-use.md). AI is not in the Lite edition.
+AI answers come from **Omnistack**, your own model on Kaggle, through the Omni API, or (new 2026-12-29) from **Claude, OpenAI, Google Gemini or Grok** with your own key (see [Your own AI keys](#your-own-ai-keys-byok)). Setup: [omnistack.md](omnistack.md). Agents, web search and connectors: [agents-connectors.md](agents-connectors.md). Each device: [devices-and-glasses.md](devices-and-glasses.md). Step by step with pictures: [how-to-use.md](how-to-use.md). AI is not in the Lite edition.
 
 ### Omnistack connection
 
@@ -752,12 +765,6 @@ Every AI answer comes from **Omnistack**, your own model on Kaggle, through the 
 - The URL and key stay in this browser ("remember on this device", or this tab only), shown masked, and are never in workspaces, .omniws files, cloud saves or share links.
 - Credits per answer: text 1, audio 2, image 5, video 20. A busy model returns a job; the app shows "thinking" and checks again until it is done (up to 10 minutes).
 - Help in the app: say **"omnistack help"** (Assistant → Learn → Omnistack, with numbered steps).
-
-### Voice to action
-
-- With **voice to action** on (top bar), a sentence becomes one or more actions. The rules read it first, on the device.
-- When the rules find nothing (or only dictation), the sentence goes to Omnistack, which answers with command lines. Only safe, known commands run; anything else is listed as "not run: why". The result says "Did N things (read by Omnistack)". Time limit 60 s.
-- "undo that" undoes the whole batch.
 
 ### AI chat (✺)
 
@@ -801,9 +808,25 @@ Every AI answer comes from **Omnistack**, your own model on Kaggle, through the 
 - Say **"glasses mode"** (or open the app with `?hud=1` / `?glasses=1`). Black background (see-through on glasses), large high-contrast text, one window at a time, and a HUD bar: the last thing heard, **🎙 Talk**, **👁 Look**, **✕ Exit**. "exit glasses mode" or "normal mode" goes back.
 - Made for Meta Ray-Ban Display and other glasses with a browser. See [devices-and-glasses.md](devices-and-glasses.md).
 
+### Your own AI keys (BYOK)
+
+New 2026-12-29, in **AI Studio → "AI & keys"**.
+
+| Feature | How to use it | Details |
+|---|---|---|
+| Choose the AI | Radio buttons: Omnistack, Claude (Anthropic), OpenAI, Google Gemini, Grok (xAI) | AI chat, the agents, the planner, AI templates and the twin use the chosen one. An AI component can pick its own. |
+| Add a key | Open a provider, paste the key ("sk-ant-…", "sk-…", "AIza…", "xai-…"), "Save" | Shown masked afterwards. Saving a key while Omnistack is chosen switches to that provider. Each provider has a link to where its keys are made. |
+| Model | "latest" (default for OpenAI, Gemini and Grok), a suggested id, or one from "List models" | "latest" asks the provider for its model list once per key and picks the newest general chat model: highest version first; a stable id beats a preview; the flagship beats mini, lite, nano, flash and haiku; an alias beats a dated snapshot. Claude starts on claude-opus-5-5 (also claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-2). |
+| Claude | Automatic | The official Anthropic SDK, loaded only when Claude is first used. Effort follows the AI setting; refusal fallbacks are on for the models that support them; a refusal stops the turn with its reason. |
+| OpenAI and Grok | Automatic | Chat Completions with function tools. |
+| Gemini | Automatic | generateContent with function declarations (schemas made Gemini-safe). |
+| Relay | "Send through the Omni API" checkbox | For a provider whose browser calls are blocked (CORS): requests go through `/api/ai/relay/{provider}/…`, which stores and logs nothing. |
+| Status | Next to each provider | "key saved", "no key", or the last error in plain words ("Claude rejected the API key (401). Check it in AI Studio → Keys."). |
+| Where keys live | This browser only | Never in workspaces, .omniws files, cloud saves or share links. "Forget all keys" removes them. |
+
 ### AI Studio (⚙)
 
-**"Omnistack"**: the connection above. "Remember keys on this device" (on by default). "Forget all keys" wipes the Omnistack key, Kaggle credentials and connector tokens.
+**"AI & keys"**: choose the AI and add your own keys (above), and the Omnistack connection. "Remember keys on this device" (on by default). "Forget all keys" wipes the Omnistack key, Kaggle credentials and connector tokens.
 
 **"Connectors"** (not in Lite)
 
@@ -947,10 +970,10 @@ The virtual lattice shows the idea of the data engine on live data. Boxes and ke
 Shown once after the first launch (and on "start the tour", "show me around", the Assistant's "Tour", or `?tour`). Each step highlights part of the screen. Buttons "Skip", "Back", "Next" / "Done". On phones the card sits across the bottom.
 
 1. Welcome aboard
-2. The orb: your apps
-3. Talk to it
-4. Voice to action ⚡
-5. Hands ✋
+2. The orb: your apps (tap it, hover it with a hand or say "show apps")
+3. Talk to it ("open calendar", "minimize notes", "full screen docs", …)
+4. Pages and screens
+5. Hands ✋ (point, pinch, stretch, rest to press, 👍 approves, 👎 undoes)
 6. Packs and settings
 7. Learn any time
 
@@ -962,7 +985,7 @@ Shown once after the first launch (and on "start the tour", "show me around", th
 - Notepad and sticky notes
 - Tasks
 - Calendar and meetings
-- Voice to action
+- Pages and screens
 - Hand gestures (with the gesture guide)
 - Time and timers
 - Feature packs
@@ -1026,7 +1049,7 @@ Short hand-sign exercises. It is a training game; it makes no medical or health 
 | Feature | How to use it | Details |
 |---|---|---|
 | Automatic local save | Always | The board (windows and their contents, view, meetings, tasks, twin, AI components, MCP server list, settings, datasets as rules) is saved in this browser 0.4 s after each change. |
-| Remembered settings | Always | Theme, camera on/off, always-on voice, hand mode, hand sensitivity, layout, menu side, packs, voice to action, glasses mode, Omnistack tier, connectors you said no to. Finger snap (mic) always starts off; the launch screen shows on every visit. |
+| Remembered settings | Always | Theme, camera on/off, always-on voice, hand mode, hand sensitivity, layout, menu side, packs, glasses mode, Omnistack tier, connectors you said no to. The launch screen shows on every visit. |
 | Save | "save", menu "Save" | Server edition with an API: saves to the cloud ("Saved to cloud. Say "share" for a link." or "Saved to cloud (version N)."). Without an API URL: "Saved locally …". Client and Lite: "Saved in this browser. Say "export workspace" for a portable .omniws file." |
 | Save conflict | Automatic | If someone saved a newer cloud version: "Someone else saved a newer version; reload it from the share link first." |
 | Lifetime link | "share", "share QR code", "share lifetime link", menu "Share link" (Server) | The board travels inside the link (after `#`, compressed), so it never expires and is not stored on any server. Every edition can make and open one. The link is copied to the clipboard. Up to 100,000 characters; larger boards use the cloud link or a .omniws file. |
@@ -1094,12 +1117,13 @@ The API (`apps/api`, Express 5) runs on Render. It can also serve the built web 
 | Never in exports | API keys and MCP tokens are never written into the saved workspace, .omniws files, cloud saves or share links. Any field named like a key, token, secret, password or authorization is removed from .omniws files and links. MCP servers are exported as name, URL and on/off only. |
 | Share links | Carry only the board (windows, view, meetings, tasks, datasets). Settings, AI components, MCP servers and the twin are never in a link. The board part of a lifetime link is after `#`, which browsers never send to a server. |
 | Camera | Hand tracking runs on this device; no video frames leave it. |
-| Microphone | Snap detection runs on this device. Speech recognition uses the browser's or the phone's recognizer, which may use the vendor's service. Where there is none, a phrase is recorded only after you start voice, and sent once to your Omnistack to be written out. |
+| Microphone | Speech recognition uses the browser's or the phone's recognizer, which may use the vendor's service. Where there is none, a phrase is recorded only after you start voice, and sent once to your Omnistack to be written out. |
 | Live view | A frame is sent to your Omnistack only when you look (or, in Live, when the view changes). Frames are not stored by the app. |
 | Twin avatar | Only the hologram picture is kept, on this device. The original photo is discarded and the avatar is never exported. |
 | Relays | Pass requests through without storing, logging or inspecting keys or bodies, and forward only a fixed list of headers. |
 | Omnistack vault | The Omnistack URL and key are sealed with AES-256-GCM under a key that exists only in your vault token, kept in memory only, never on disk. They expire after 1 hour by default (at most 24 hours), are gone on restart, and are never echoed back. |
 | Live feeds | Requests send no cookies and no referrer. |
+| Crew names and prints | Kept in this browser's storage only (`omni.crew.v1`): names, closeness and the hand and voice prints, which are a few averages, not pictures or recordings. Never in the saved workspace, .omniws files, cloud saves or share links, and never sent anywhere. "Forget everyone on this device" removes them. |
 
 ## Performance features
 
@@ -1139,10 +1163,14 @@ The API (`apps/api`, Express 5) runs on Render. It can also serve the built web 
 | `#w=…` | A lifetime share link. |
 | `?nolive` | Use the simulated feed instead of live feeds in the virtual lattice. |
 | `?fakehands` | Test mode: hand frames come from scripts instead of the camera. |
+| `?crew` | Ask "Who is at the helm?" even in an automated browser (tests skip it otherwise). |
 | `?hud=1`, `?glasses=1` | Start in glasses mode. |
 
 ## Removed
 
 | Feature | Removed | Notes |
 |---|---|---|
-| Security features: LifePass, one-person lock and owner-only input | 2026-12-27 | Removed for now, to be reconsidered later. The code remains in git history (commit e2a9847 and earlier). |
+| Security features: LifePass, one-person lock and owner-only input | 2026-12-27 | Removed for now, to be reconsidered later. The code remains in git history (commit e2a9847 and earlier). "Who is at the helm" (2026-12-29) is a different thing: a filter for who is obeyed, not a lock. |
+| Voice to action (⚡, "action mode on", the clap, the "Voice actions" notepad, the batch undo, Omnistack command lines) | 2026-12-29 | Replaced by plain commands: say one thing at a time, and name the app ("open calendar", "close notes"). Simpler and never surprising. |
+| Sign shortcuts: ✌ sticky, three fingers tasks, 🤘 notepad, little finger calendar, 🤙 listen once; swipe up (arrange), swipe down (minimise), clap | 2026-12-29 | They overlapped with each other and with a hand changing shape. Say the app's name instead. Sign talk and the mind gym still read every shape. See [overlaps.md](overlaps.md). |
+| Finger snap (camera and microphone): the ✧ button, "✧ Finger snap" in the stack menu, the launch checkbox "Hear finger snaps too (mic)" | 2026-12-30 | Removed at the user's request. The orb (click or tap), a hand held over it, and "show apps" / "hide apps" open and close the apps menu. |

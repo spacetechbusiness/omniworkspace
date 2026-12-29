@@ -117,15 +117,15 @@ Traces to: PR-BOARD. Status: Implemented.
 
 ### FR-BOARD-10 App orb and dock
 Traces to: PR-BOARD, PR-INPUT. Status: Implemented.
-- **Inputs:** click/tap or air touch on the orb; `show apps` / `hide apps` / `toggle apps` (and synonyms: unfold, fold, sidebar, dock, launcher, menu); finger snap heard by the microphone (FR-INPUT-07) or seen by the camera (FR-INPUT-09).
+- **Inputs:** click/tap or air touch on the orb; `show apps` / `hide apps` / `toggle apps` (and synonyms: unfold, fold, sidebar, dock, launcher, menu); an open hand held still over the orb.
 - **Processing:** toggles `settings.dock`. The dock lists the apps in groups Office (Docs, Sheets, Slides, Calendar, Tasks, Notepad, Templates), Create (Whiteboard, Sticky, Lattice box, AR studio), Data (Chart, Analysis, Import, Kaggle), AI (AI chat, AI Studio, Digital twin) and Help (Assistant). Apps the edition lacks are shown as locked hexagon tiles with the edition that unlocks them (FR-EDITION-03). "Fold all" minimizes all windows; "Restore N" restores all minimized windows and is disabled when none are minimized. The orb shows the window count.
 - **Business rules:** `dock`, `launch` and `handsens` are shared intents allowed on every channel. On viewports of 720 px or less, opening an app from the dock closes the dock. The dock state is not remembered across visits (it starts folded).
-- **Acceptance:** the dock opens by click, closes by voice `hide apps`, opens by a snap, and a dock tile opens its app; holding an open hand still over the orb opens it.
+- **Acceptance:** the dock opens by click, closes by voice `hide apps`, opens again by voice `show apps`, and a dock tile opens its app; holding an open hand still over the orb opens it.
 
 ### FR-BOARD-11 Launch bay
 Traces to: PR-BOARD. Status: Implemented.
 - **Inputs:** the PUNCH IT button (click, tap, air touch, push), or the phrases `punch it`, `engage`, `launch`, `warp`, `go to warp`, `start the engine(s)`, `start app`.
-- **Processing:** the launch bay shows the brand, a pacer ring, PUNCH IT, a context hint, the camera/microphone/sensitivity switches (FR-INPUT-03, FR-HANDS-11), the finger-snap option (labelled "Hear finger snaps too (mic) · the camera always sees them") and the edition chip. Launching plays a warp animation for 1100 ms (50 ms when the user prefers reduced motion), then sets `launched` and shows the board. A spoken launch while the bay is visible plays the same animation.
+- **Processing:** the launch bay shows the brand, a pacer ring, PUNCH IT, a context hint, the camera/microphone/sensitivity switches (FR-INPUT-03, FR-HANDS-11) and the edition chip. Launching plays a warp animation for 1100 ms (50 ms when the user prefers reduced motion), then sets `launched` and shows the board. A spoken launch while the bay is visible plays the same animation.
 - **Business rules:** `launched` is not remembered: every page load starts at the launch bay. The footer states that the design is an original starship-bridge design.
 - **Acceptance:** voice `punch it` shows the warp and then the board; tapping PUNCH IT on a touch device opens the board.
 
@@ -220,11 +220,7 @@ Traces to: PR-INPUT, PR-MOBILE. Status: Implemented.
 - **Acceptance:** a two-finger spread of about 200 px zooms the board by more than 1.8x; a one-finger drag of 120 px pans by more than 100 px.
 
 ### FR-INPUT-07 Finger snap (microphone)
-Traces to: PR-INPUT. Status: Implemented.
-- **Inputs:** microphone audio while the snap option is on (top-bar toggle or launch-bay checkbox "Hear finger snaps too (mic) · the camera always sees them").
-- **Processing:** audio is captured with echo cancellation, noise suppression and automatic gain off, read from an analyser of 1024 samples (about 21 ms) every 16 ms, and passed to the snap detector at the audio context's sample rate. Per frame it measures the high-frequency level (RMS of the first difference, which mains hum, fans and the low tones of a voice barely reach), the brightness (first-difference energy / energy) and a mid level (RMS after a 300 Hz high-pass). Onset: the high-frequency level is above 0.003 and above 6x its noise floor, the brightness is at least that of a 900 Hz tone at the sample rate (`2(1 - cos(2π·900/fs))`; real snaps peak around 1.5 to 3.5 kHz), and the mid level is more than 2.5x the lowest mid level of the previous 3 frames (quiet before, so a "t" inside a word, which follows a vowel, is rejected). Confirmed when the high-frequency level falls to 25 % of its peak within 140 ms; a burst that lasts longer is dropped and raises the floor. Cool-down 450 ms. A detection toggles the dock and is logged with source `snap`. An audio context that starts suspended (no click yet) is resumed at once and again on the next pointer, key or touch.
-- **Business rules:** the snap option is not remembered (off at every load). If the microphone cannot be opened, an error toast "Microphone unavailable for snaps: …" is shown and the option switches off. Speech (including hard consonants), low thumps, mains hum and sustained hiss shall not count as snaps. Audio stays on the device.
-- **Acceptance:** one synthetic snap is detected within 130 ms; speech, a 70 Hz thump, hiss and a snap at 0.4 % level are not; two snaps 600 ms apart count twice, 200 ms apart once; a real-sounding snap (2.2 kHz ring, quiet microphone, mains hum) polled as the app polls is detected; in Chromium with a fake microphone playing generated audio, each snap toggles the apps sidebar and talking with a hard "t" never counts.
+Removed (2026-12-30) at the user's request. The ID is kept so references stay stable.
 
 ### FR-INPUT-08 Assistant window
 Traces to: PR-INPUT, PR-A11Y. Status: Implemented.
@@ -233,11 +229,7 @@ Traces to: PR-INPUT, PR-A11Y. Status: Implemented.
 - **Acceptance:** `help` opens the Assistant; a command typed there runs.
 
 ### FR-INPUT-09 Finger snap (camera)
-Traces to: PR-INPUT, PR-HANDS. Status: Implemented.
-- **Inputs:** hand landmarks while the Camera switch is on; no microphone is needed.
-- **Processing:** per hand, the engine measures (in hand spans) thumb tip to middle fingertip, thumb tip to index fingertip, and thumb tip to the index finger's middle joint, plus whether the middle finger is curled toward the wrist and whether the index finger is not curled. **Set:** thumb tip on the middle fingertip (below 0.32 spans) while the index is not pinched (thumb to index above the pinch-off ratio and at least 0.15 more than the set distance), held for 2 frames. **Release:** within 260 ms of the last set frame, the middle finger is curled into the palm, the thumb is more than 0.6 spans from the middle fingertip and rests by the index finger's middle joint (below 0.5 spans), and the index is not curled. The hand engine then emits `snap`; the hand controller toggles the dock and logs source `snap` with the text "finger snap (camera)". Cool-down 700 ms.
-- **Business rules:** a slow change from set to release, opening the hand, a fist, a pinch, or going from the set straight to pointing or a thumbs-up shall not count.
-- **Acceptance:** synthetic `snap-set` then `snap-release` frames fire one snap; slow, fist, pinch and open sequences never do; on every device project, with the microphone off, a camera snap opens the apps sidebar and the next one closes it.
+Removed (2026-12-30) at the user's request. The ID is kept so references stay stable.
 
 ---
 
@@ -762,7 +754,7 @@ Traces to: PR-AR, PR-OFFICE. Status: Implemented.
 
 ### FR-SYNC-01 Local autosave and restore
 Traces to: PR-SYNC. Status: Implemented.
-- **Processing:** 400 ms after any change to windows, camera, datasets, settings, cloud link, meetings, tasks, AI components, MCP servers or twin, the workspace document (SRS section 6) plus the full settings and the cloud link is written to localStorage under `omni.workspace.v1`. On load it is restored: datasets are rebuilt from rules; `hands` and `voice` restored only when strictly true; `snap`, `launched` and `dock` always start off; an invalid sensitivity becomes medium; the old theme value `dark` becomes universe; twin jobs that were `working` become `queued`; the next z-order is recomputed.
+- **Processing:** 400 ms after any change to windows, camera, datasets, settings, cloud link, meetings, tasks, AI components, MCP servers or twin, the workspace document (SRS section 6) plus the full settings and the cloud link is written to localStorage under `omni.workspace.v1`. On load it is restored: datasets are rebuilt from rules; `hands` and `voice` restored only when strictly true; `launched` and `dock` always start off; an old saved `snap` field is deleted; an invalid sensitivity becomes medium; the old theme value `dark` becomes universe; twin jobs that were `working` become `queued`; the next z-order is recomputed.
 - **Business rules:** `?fresh` starts with an empty workspace without reading the saved one. A failed write (for example quota) is logged and does not interrupt the user.
 - **Acceptance:** after a reload the windows, meetings, tasks and the remembered camera/microphone choices are back.
 
@@ -927,7 +919,7 @@ Traces to: PR-PERF, PR-DATA. Status: Implemented.
 
 ### FR-PRIV-01 Camera frames stay on the device
 Traces to: PR-PRIV, PR-HANDS. Status: Implemented.
-- **Rule:** camera frames shall be processed only on the device (MediaPipe in the page); only landmarks are used; no frame, image or landmark stream is sent over the network. Only the model and WASM files are downloaded. The camera runs only while the Camera switch is on, or while the twin's or the AR studio's camera view is open. Camera finger snaps (FR-INPUT-09) use the same landmarks and need nothing else.
+- **Rule:** camera frames shall be processed only on the device (MediaPipe in the page); only landmarks are used; no frame, image or landmark stream is sent over the network. Only the model and WASM files are downloaded. The camera runs only while the Camera switch is on, or while the twin's or the AR studio's camera view is open.
 - **Acceptance:** with the camera on, network traffic contains no image data (manual check).
 
 ### FR-PRIV-02 Keys and tokens never leave the browser and are never exported
@@ -952,7 +944,7 @@ Traces to: PR-PRIV, PR-BOARD. Status: Implemented.
 
 ### FR-PRIV-06 Microphone only when switched on
 Traces to: PR-PRIV, PR-VOICE. Status: Implemented.
-- **Rule:** speech recognition shall run only while push-to-talk is held or always-on voice is on; the snap microphone only while the snap option is on; switching off stops them. Speech is turned into commands only; audio is not recorded or stored by the app (recognition itself is the browser's service, or the phone's recognizer in the Android and iPhone apps). Snap audio is analysed in the page and never leaves the device.
+- **Rule:** speech recognition shall run only while push-to-talk is held or always-on voice is on; switching off stops it. Speech is turned into commands only; audio is not recorded or stored by the app (recognition itself is the browser's service, or the phone's recognizer in the Android and iPhone apps).
 - **Acceptance:** `stop listening` stops the recogniser.
 
 ### FR-PRIV-07 Relay privacy

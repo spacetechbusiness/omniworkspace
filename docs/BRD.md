@@ -27,7 +27,7 @@ Three things set the product apart in approach:
 
 The product is built and deployed today on Render (app plus API in one service), GitHub Pages and Netlify. It installs as a web app (PWA) on Android, iPhone, iPad and desktop. All test suites pass in the latest generated results (test-results.md, run of 2026-12-22 21:00 UTC): 100 of 100 unit tests, 130 of 130 functional end-to-end tests and 29 of 29 performance tests (3 skipped by design).
 
-Two items that earlier drafts listed as in progress are now built in the working tree: the AR "photo to 3D element" studio (covered by unit and end-to-end tests), and native Android and iPhone apps (Capacitor), which a GitHub Actions workflow builds. The apps are not yet tested on real devices or submitted to the stores. Also new in the working tree: lifetime share links with QR codes, a camera finger snap, Templates, a Kaggle app, a stack view and voice clean-up commands. Published test results (test-results.md) do not include these yet.
+Two items that earlier drafts listed as in progress are now built in the working tree: the AR "photo to 3D element" studio (covered by unit and end-to-end tests), and native Android and iPhone apps (Capacitor), which a GitHub Actions workflow builds. The apps are not yet tested on real devices or submitted to the stores. Also new in the working tree: lifetime share links with QR codes, Templates, a Kaggle app, a stack view and voice clean-up commands. Published test results (test-results.md) do not include these yet.
 
 This BRD asks sponsors to approve the business objectives, scope, success measures and hosting approach in sections 4 to 13.
 
@@ -74,7 +74,7 @@ Market size has not been researched for this document. See section 9 (assumption
 | Digital twin | A holographic avatar made from a photo (only the hologram is kept). It works through assigned tasks while the person is away, in "approve" or "auto" mode. |
 | Lattice boxes | Lock folds windows away; unlock by passcode or a finger key. |
 | Themes | Four cosmic themes (universe, galaxy, multiverse, omniverse) plus light. Original starship-bridge design. |
-| Input | Camera hands (MediaPipe, on-device, with 3D depth), always-on or hold-to-talk voice, finger snap (seen by the camera, or heard by the microphone), touch, mouse, keyboard, Ctrl/Cmd+K palette. Hand sensitivity Low / Medium / High (new). Camera and microphone switches on the launch screen and in the app. Voice clean-up commands (clear the board, close others, reset after a confirmation) and a stack view (new). |
+| Input | Camera hands (MediaPipe, on-device, with 3D depth), always-on or hold-to-talk voice, touch, mouse, keyboard, Ctrl/Cmd+K palette. Hand sensitivity Low / Medium / High (new). Camera and microphone switches on the launch screen and in the app. Voice clean-up commands (clear the board, close others, reset after a confirmation) and a stack view (new). |
 | Hidden ergonomics | Comfort model, breath-paced launch ring, micro-break cue on the orb. Never shown as a wellness feature. |
 | Editions | Server, Client, Lite (chosen at build time). |
 | Workspace file | Whole workspace as one `.omniws` file; keys never included. |
@@ -106,7 +106,7 @@ SMART where possible. Targets marked "Target (to confirm)" are proposals, not co
 ### 5.1 In scope
 
 - The infinite board and all 19 app kinds listed in section 3, and the stack view.
-- Input by hands, voice, finger snap, touch, mouse and keyboard, with the channel split described in PRD.md.
+- Input by hands, voice, touch, mouse and keyboard, with the channel split described in PRD.md.
 - Real Office and calendar exports (.docx, .xlsx, .pptx, .ics) and the `.omniws` workspace file.
 - The multi-omnidimensional data engine, in the browser and through the REST API.
 - BYOK AI (Claude, OpenAI, Grok, Gemini), the agent, MCP servers, custom AI components.
@@ -231,7 +231,7 @@ No usage data is collected today, and none is reported here. Any analytics must 
 | ID | Constraint |
 |---|---|
 | C1 | **No Python.** The whole stack is JavaScript: React 19 and Vite (web), Express 5 on Node 20+ (API), and JavaScript packages. |
-| C2 | **On-device privacy.** Hand tracking runs in the browser. The camera and microphone are used only while switched on. Camera frames and snap audio stay on the device. The twin's photo is never stored or uploaded; only the hologram is kept, locally. |
+| C2 | **On-device privacy.** Hand tracking runs in the browser. The camera and microphone are used only while switched on. Camera frames stay on the device. The twin's photo is never stored or uploaded; only the hologram is kept, locally. |
 | C3 | **BYOK.** AI runs only with the user's own key. Keys, MCP tokens and the Kaggle token stay in the browser and are never in `.omniws` exports, cloud saves or share links (asserted in tests). |
 | C4 | **HTTPS required** for camera and microphone; all three hosts provide it. |
 | C5 | **Free-tier hosting** limits: Render's free disk is temporary and the service sleeps after 15 idle minutes. |

@@ -99,7 +99,6 @@ export function TwinRunner({ executor }) {
       let summary = '';
       await runAgent({
         settings: s.settings,
-        model: s.settings.ai?.models?.omnistack || 'auto',
         system: componentSystem({ system: `${DEFAULT_SYSTEM}\nYou act as the user's digital twin while they are away.` }, { tools, autonomous: mode === 'auto' }),
         prompt: job.plan.prompt,
         tools,

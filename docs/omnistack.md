@@ -4,12 +4,11 @@ Omnistack is your own multimodal model. It runs in a Kaggle notebook, and Omni W
 
 - **AI chat**: an agent that can work on your board.
 - **Voice mode**: you talk, and it answers with text, speech, a picture or a video.
-- **Voice to action**: a sentence the rules can't read is turned into app commands.
 - **Sign talk**: hand signs are turned into a sentence.
 - **Templates**: AI diagrams.
 - **Digital twin**: the twin's work.
 
-No other AI provider is used.
+You can also bring your own key for Claude, OpenAI, Google Gemini or Grok (AI Studio → AI & keys); see [features.md → Your own AI keys](features.md#your-own-ai-keys-byok).
 
 In the app, you can open this guide's short version three ways: say or type **"omnistack help"**, open **Assistant → Learn → "Omnistack and Voice mode"**, or press **AI Studio → Omnistack**.
 
@@ -138,13 +137,6 @@ The mock answers with plain text and tiny real files (a PNG, a WAV and a few byt
 - Say **"ask omnistack …"**, "ask ai …" or "computer, …", or open **AI chat**.
 - Omnistack plans with tool calls (`CALL name {json}` lines) that work on your board. Anything that changes the board asks first, unless the component says otherwise.
 
-### Voice to action
-- Turn it on with a clap, or say *"voice to action on"*.
-- Many actions in one sentence are split by the rules. A sentence the rules can't read goes to Omnistack, which answers with app commands ("add task …", "take a note …").
-  - Each command is read again by the app's own parser, so Omnistack can only ask for things you could have said.
-  - Commands that **remove or reject** something never run from the model's reading: say them yourself.
-- The Voice actions notepad shows each sentence and what ran, marked *(read by Omnistack)*. "undo that" takes the whole batch back.
-
 ### Sign talk
 Signs turn into words. Omnistack writes the sentence the signs mean (rules are used when it isn't connected). See [sign-talk.md](sign-talk.md).
 
@@ -209,6 +201,5 @@ From the browser code: `ask({ text, outputs, files, tier, settings })` in [apps/
 | Browser client | [apps/web/src/ai/omnistack.js](../apps/web/src/ai/omnistack.js) |
 | Agent adapter (tools as text) | [apps/web/src/ai/providers.js](../apps/web/src/ai/providers.js) |
 | Voice mode | [apps/web/src/packs/omni_ai_pack/VoiceModeApp.jsx](../apps/web/src/packs/omni_ai_pack/VoiceModeApp.jsx), [apps/web/src/ai/voicemode.js](../apps/web/src/ai/voicemode.js) |
-| Voice to action | [apps/web/src/commands/omnicommands.js](../apps/web/src/commands/omnicommands.js), `runActions` in [execute.js](../apps/web/src/commands/execute.js) |
 | Settings UI | [apps/web/src/packs/omni_ai_pack/AIStudioApp.jsx](../apps/web/src/packs/omni_ai_pack/AIStudioApp.jsx) |
 | Tests | `apps/api/test/omnistack.test.js`, `apps/web/test/ai.test.js`, `apps/web/test/signtalk-voicemode.test.js`, `e2e/omnistack.spec.js` |

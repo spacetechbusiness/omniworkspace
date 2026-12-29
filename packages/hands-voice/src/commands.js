@@ -184,11 +184,13 @@ export function parseCommand(text, ctx = {}) {
   const pk = /^(?:(enable|add|turn on|switch on|install|activate|load|use|get|give me)|(disable|remove|turn off|switch off|uninstall|hide|drop))\s+(?:the |my )?(.+?)\s+pack$/.exec(t);
   if (pk) return out('pack', { name: pk[3], on: !!pk[1] });
 
-  // ---- voice to action mode: whole sentences become a batch of actions
-  if (/^(?:voice[ -]?to[ -]?action|action|voice action|auto(?:matic)? action|do it for me)(?: mode)? (on|off|start|stop|enable|disable)$|^(?:turn |switch )?(on|off) (?:voice[ -]?to[ -]?)?action mode$|^(enable|disable|start|stop) (?:the )?(?:voice[ -]?to[ -]?)?action mode$/.test(t)) {
-    const w = /\b(on|start|enable)\b/.test(t) && !/\b(off|stop|disable)\b/.test(t);
-    return out('actionmode', { on: w });
-  }
+  // ---- who is at the helm: solo (one person) or crew (several, named)
+  const cr = parseCrew(t, original);
+  if (cr) return out('crew', cr);
+
+  // ---- screens and pages: a page holds screens, a screen is its own board of windows
+  const sc = parseScreen(t, original);
+  if (sc) return out('screen', sc);
 
   // ---- virtual omni lattice on live data
   if (/^(?:open |show |start )?(?:the )?(?:virtual (?:omni )?(?:lattice|layer)|virtual omni|live lattice|omni lattice live)$/.test(t)) return out('open', { kind: 'vlattice' });
@@ -345,6 +347,11 @@ export function parseCommand(text, ctx = {}) {
   const side = /^(?:(?:put|move|show|place|dock)\s+)?(?:the\s+)?(?:apps?(?: menu)?|menu|dock|sidebar|side bar|launcher)\s+(?:on|to|at)?\s*(?:the\s+)?(left|right|top|bottom)(?: side)?$/.exec(t);
   if (side) return out('dockside', { side: side[1] });
 
+  // ---- one app by name: "open calendar", "close notes", "minimize docs", "maximize sheets",
+  // "full screen slides", "restore tasks", "switch to the whiteboard"
+  const wn = parseWindowCommand(t);
+  if (wn) return out(wn.op === 'open' ? 'open' : 'window', wn.op === 'open' ? { kind: wn.kind, reuse: true } : wn);
+
   // ---- calendar and tasks (meaning: voice)
   // an explicit "add/new ... task X" is a task even when X sounds like a meeting ("review", "call")
   const explicitTask = /^(?:add|new|create)\s+(?:an?\s+)?(?:\w+[\s-]+(?:priority\s+)?)?(?:task|to ?do)\b/.test(t) ? parseTask(t, original) : null;
@@ -451,6 +458,78 @@ export function parseCommand(text, ctx = {}) {
 
   // ---- dictation fallback for notes
   return out('dictate', { content: original }, 0.3);
+}
+
+/** Spoken app names -> window kind. Anchored: the whole name must match. */
+const APP_NAMES = [
+  [/^(?:ai chat|ai|chat|agent|ai agent)$/, 'ai'],
+  [/^(?:ai studio|studio|ai settings|api keys?)$/, 'aistudio'],
+  [/^(?:voice mode|voice chat|talk mode)$/, 'voicemode'],
+  [/^(?:sign talk|sign language)$/, 'signtalk'],
+  [/^(?:live view|camera view|live camera)$/, 'liveview'],
+  [/^(?:(?:digital |ar )?twin|avatar)$/, 'twin'],
+  [/^(?:ar studio|ar|3d|ar 3d|3d studio|hologram)$/, 'ar3d'],
+  [/^(?:lattice box|lattice)$/, 'lattice'],
+  ...KINDS.map(([re, kind]) => [new RegExp(`^${re.source}$`), kind]),
+];
+
+/** "the calendar app" -> 'calendar'; null when it is not an app name. O(apps). */
+export function appKind(name) {
+  const n = String(name || '').toLowerCase().trim().replace(/^(?:the|my|this|that)\s+/, '').replace(/\s+(?:app|application|window|apps|windows)$/, '').trim();
+  if (!n) return null;
+  for (const [re, kind] of APP_NAMES) if (re.test(n)) return kind;
+  return null;
+}
+
+const WIN_VERBS = [
+  [/^(?:open|launch|start|bring up)$/, 'open'],
+  [/^(?:show|go to|switch to|focus|focus on|jump to)$/, 'focus'],
+  [/^(?:close|quit|shut|exit)$/, 'close'],
+  [/^(?:minimi[sz]e|hide)$/, 'minimize'],
+  [/^(?:maximi[sz]e|expand|enlarge)$/, 'maximize'],
+  [/^(?:full ?screen)$/, 'fullscreen'],
+  [/^(?:restore|unminimi[sz]e|unhide)$/, 'restore'],
+];
+const NOT_A_NAME = /^(?:all|everything|it|this|that|this one|that one|window|windows|app|apps|others?|all (?:the )?(?:windows|apps)|full ?screen|(?:this|that|the|current|focused|active) (?:window|app|one))$/;
+
+/**
+ * A window command that names its app: {op, kind} (or {op, name} for a window's own title, for
+ * the verbs that only act on an open window). null when the words are not that. O(apps).
+ */
+export function parseWindowCommand(t) {
+  let m = /^(?:make |put |turn |show )?(?:the |my )?(.+?) (?:in |into |to )?full ?screen$/.exec(t);
+  if (m && !/^(?:exit|leave|close|stop)\b/.test(m[1])) {
+    const kind = appKind(m[1]);
+    if (kind) return { op: 'fullscreen', kind };
+  }
+  m = /^(open|launch|start|bring up|show|go to|switch to|focus on|focus|jump to|close|quit|shut|exit|minimi[sz]e|hide|maximi[sz]e|expand|enlarge|full ?screen|restore|unminimi[sz]e|unhide)\s+(.+)$/.exec(t);
+  if (!m) return null;
+  const op = WIN_VERBS.find(([re]) => re.test(m[1]))[1];
+  const rest = m[2].replace(/\s+(?:please|now)$/, '').trim();
+  if (NOT_A_NAME.test(rest.replace(/^(?:the|my)\s+/, ''))) return null;
+  const kind = appKind(rest);
+  if (kind) return { op, kind };
+  // a window by its own title ("close budget report"): only verbs that need an open window
+  if (['close', 'minimize', 'maximize', 'fullscreen', 'restore'].includes(op) && /^[a-z0-9][a-z0-9 '\-]{1,40}$/.test(rest) && !/\b(?:screen|page|mode|view|theme|listening|voice|camera|hands?)\b/.test(rest)) return { op, name: rest.replace(/^(?:the|my)\s+/, '').replace(/\s+(?:window|app)$/, '') };
+  return null;
+}
+
+/**
+ * Screens and pages: "add new page", "add new screen", "new screen called research", "next screen",
+ * "previous page", "go to screen 2", "page 3", "rename screen to plans", "delete this screen",
+ * "show all screens". -> {op, level, n?, name?} or null.
+ */
+export function parseScreen(t, original = t) {
+  let m;
+  const nameOf = (s) => (s ? original.trim().slice(original.trim().length - s.length).trim() : null);
+  if ((m = /^(?:(?:add|create|make|insert|open)(?: a| an)?(?: new)?|new|another) (screen|page)(?: (?:called|named|for) (.+))?$/.exec(t))) return { op: 'add', level: m[1], name: nameOf(m[2]) };
+  if ((m = /^(?:(?:go to|switch to|show|open) (?:the )?)?(next|previous|prev|last) (screen|page)$/.exec(t))) return { op: m[1] === 'next' ? 'next' : 'prev', level: m[2] };
+  if ((m = /^(?:(?:go to|switch to|show|open|jump to) (?:the )?)?(screen|page) (?:number )?(\d{1,3})$/.exec(t))) return { op: 'go', level: m[1], n: Number(m[2]) };
+  if ((m = /^(?:go to|switch to|jump to) (?:the )?(screen|page) (?:called |named )?(.+)$/.exec(t))) return { op: 'go', level: m[1], name: nameOf(m[2]) };
+  if ((m = /^(?:rename|call) (?:this |the )?(screen|page) (?:to |as )?(.+)$/.exec(t))) return { op: 'rename', level: m[1], name: nameOf(m[2]) };
+  if ((m = /^(?:delete|remove|close) (?:this |the )?(screen|page)$/.exec(t))) return { op: 'remove', level: m[1] };
+  if ((m = /^(?:show|list|see) (?:me )?(?:all |my |the )?(screens|pages)$|^(screens|pages)$/.exec(t))) return { op: 'list', level: (m[1] || m[2]).replace(/s$/, '') };
+  return null;
 }
 
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -636,34 +715,44 @@ function parseTask(t, original) {
 }
 
 /**
- * Input channels never overlap.
- *   hands  own SPACE   : where things are and how you see them (arrange, zoom, pan, focus,
- *                        minimize, maximize, full screen, restore, close, hand mode). Hands also grab, carry, scroll, draw and
- *                        air-touch, which are not text intents at all.
- *   voice  owns MEANING: what to create, ask, compute, write, save and share.
- * The keyboard palette (Ctrl+K) is the accessibility fallback and may run any intent.
+ * Input channels.
+ *   hands  move SPACE only: aim, grab, carry, pan, zoom, scroll, draw, air touch, flick between
+ *          screens, approve and undo. They never create or ask (no hand shape means "open notes").
+ *   voice  may say anything, space included ("minimize calendar", "next screen"): a spoken command
+ *          names exactly what it means, so it cannot be mistaken for another.
+ * The keyboard palette (Ctrl+K) may run any intent.
  */
-export const HAND_INTENTS = new Set(['arrange', 'zoom', 'pan', 'focus', 'maximize', 'minimize', 'restore', 'fullscreen', 'close', 'handmode', 'lock', 'unlock']);
+export const HAND_INTENTS = new Set(['screen', 'arrange', 'zoom', 'pan', 'focus', 'maximize', 'minimize', 'restore', 'fullscreen', 'close', 'handmode', 'lock', 'unlock']);
 
 export function intentChannel(intent) {
   return HAND_INTENTS.has(intent) ? 'hands' : 'voice';
 }
 
 /** May this source run this intent? source: 'voice' | 'hands' | 'keyboard'. */
-/** Shell controls every channel may use (the user asked for hand, voice and finger-snap). */
-export const SHARED_INTENTS = new Set(['dock', 'dockside', 'launch', 'handsens', 'actionmode', 'meetapprove', 'meetreject', 'tour', 'mindgym', 'companion', 'hud']);
+/** Shell controls every channel may use (hands, voice and keyboard). */
+export const SHARED_INTENTS = new Set(['dock', 'dockside', 'launch', 'handsens', 'meetapprove', 'meetreject', 'tour', 'mindgym', 'companion', 'hud', 'screen', 'window', 'undo', 'twinapprove']);
+
+/**
+ * Never by voice: locking and unlocking a lattice box. A box can be locked with a finger key, and
+ * a spoken "unlock" would walk round it (anyone in earshot could say it).
+ */
+export const NOT_BY_VOICE = new Set(['lock', 'unlock']);
 
 export function allowedFor(intent, source) {
-  if (source === 'keyboard' || SHARED_INTENTS.has(intent)) return true;
   if (intent === 'none') return false;
+  if (source === 'voice' && NOT_BY_VOICE.has(intent)) return false;
+  if (source === 'keyboard' || source === 'voice' || SHARED_INTENTS.has(intent)) return true;
   return intentChannel(intent) === source;
 }
 
 export const COMMAND_HELP = [
   ['punch it', 'launch the workspace'],
-  ['show apps / hide apps  ·  or snap your fingers  ·  or hover the orb', 'unfold / fold the app sidebar'],
+  ['crew mode on · solo mode · who is at the helm · add persona Priya · hand over to Priya · show crew', 'one person by default; a named crew when the person at the helm allows it'],
+  ['show apps / hide apps  ·  or hover the orb', 'unfold / fold the app sidebar'],
   ['new document / new presentation / new sheet / new chart / new whiteboard / new sticky note / new notepad', 'open an app'],
-  ['minimize · maximize · full screen · exit full screen · restore all', 'window states (hands rail or keyboard)'],
+  ['open calendar · close notes · minimize docs · maximize sheets · full screen slides · restore tasks · switch to the whiteboard', 'one app by name (open shows the one you have, new makes another)'],
+  ['minimize · maximize · full screen · exit full screen · close · restore all', 'the focused window'],
+  ['add new page · add new screen · next screen · previous page · go to screen 2 · rename screen to plans · delete this screen · show all screens', 'pages hold screens; each screen is its own board of windows'],
   ['export as word / export to excel / export powerpoint / export calendar', 'office files (.docx .xlsx .pptx .ics)'],
   ['schedule a meeting with Alex tomorrow at 3pm for 30 minutes  ·  weekly standup every monday at 9', 'calendar (recurring meetings are stored as AP rules)'],
   ['find a free slot tomorrow for 45 minutes  ·  my agenda today', 'scheduler'],
@@ -695,3 +784,29 @@ export const COMMAND_HELP = [
   ['hand sensitivity low / medium / high', 'how readily hand gestures act (low = steadiest)'],
   ['save  ·  share  ·  export  ·  undo', 'workspace'],
 ];
+
+/** A name as it was said ("priya k" -> "Priya K"). */
+const titleName = (raw) => String(raw || '').trim().replace(/[.!?]+$/, '').split(/\s+/).filter(Boolean).slice(0, 4).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ').slice(0, 40);
+
+/**
+ * Crew commands: {op: 'on'|'off'|'who'|'add'|'handover'|'show'|'name', name?}.
+ * on/off: crew (several people) or solo (only the person at the helm). Null when not one.
+ */
+export function parseCrew(t, original = t) {
+  const nameAfter = (re) => {
+    const m = re.exec(original.replace(/[“”"]/g, '').trim());
+    return m ? titleName(m[1]) : '';
+  };
+  if (/^(?:turn on |switch on |enable |start )?(?:crew|collaborative|collaboration|multi ?person|multiplayer|team) mode(?: on)?$/.test(t) || /^(?:allow|enable|turn on) (?:collaboration|collaborating|others|other people|the crew)$/.test(t) || /^let (?:others|other people|everyone|the crew) (?:in|join|use it|help)$/.test(t)) return { op: 'on' };
+  if (/^(?:turn off |switch off |disable |stop |end )?(?:crew|collaborative|collaboration|multi ?person|team) mode(?: off)?$/.test(t) && /off|disable|stop|end/.test(t)) return { op: 'off' };
+  if (/^(?:solo|single|one person|single person|private) mode(?: on)?$/.test(t) || /^(?:only me|just me|me only|go solo)$/.test(t)) return { op: 'off' };
+  if (/^(?:who is|whos|who s) (?:at the helm|in charge|in control|talking|speaking|using (?:this|the app))$/.test(t) || /^who am i$/.test(t)) return { op: 'who' };
+  if (/^(?:show|open|manage|edit) (?:the )?(?:crew|personas|people)$/.test(t) || /^(?:crew|personas)$/.test(t)) return { op: 'show' };
+  let n = nameAfter(/^(?:add|new|create) (?:a )?(?:persona|crew member|person|member)(?: (?:called|named))? (.+)$/i);
+  if (n) return { op: 'add', name: n };
+  n = nameAfter(/^(?:hand (?:it )?over to|give the helm to|pass (?:the helm|control) to|switch (?:persona|person) to) (.+)$/i);
+  if (n) return { op: 'handover', name: n };
+  n = nameAfter(/^(?:my name is|call me) (.+)$/i);
+  if (n) return { op: 'name', name: n };
+  return null;
+}

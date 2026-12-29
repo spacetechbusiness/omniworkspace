@@ -64,7 +64,9 @@ export class Ring {
  * A sign, swipe or clap -> an intent, given what is on screen. O(1).
  * sign: 'thumbs-up' | 'thumbs-down' | 'peace' | 'three' | 'horns' | 'pinky' | 'call' |
  *       'swipe-left' | 'swipe-right' | 'swipe-up' | 'swipe-down' | 'clap' (or {name} / {type:'swipe', dir})
- * app:  {focusKind, pendingMeetings, twinAwaiting, paletteOpen, gymActive, actionMode}
+ * app:  {focusKind, pendingMeetings, twinAwaiting, paletteOpen, gymActive, screens}
+ * Only thumbs up / down and the sideways flicks act; every other shape means nothing here (Sign
+ * talk reads them), so a hand passing through a shape never triggers anything.
  */
 export function resolveSign(sign, app = {}) {
   const name = typeof sign === 'string' ? sign : sign?.type === 'swipe' ? `swipe-${sign.dir}` : sign?.type === 'clap' ? 'clap' : sign?.name;
@@ -76,29 +78,13 @@ export function resolveSign(sign, app = {}) {
       if (app.pendingMeetings > 0) return { intent: 'meetapprove' };
       if (app.twinAwaiting) return { intent: 'twinapprove' };
       if (app.paletteOpen) return { intent: 'closepalette' };
-      return { intent: 'confirm' };
+      return null;
     case 'thumbs-down':
       return { intent: 'undo' };
-    case 'peace':
-      return { intent: 'open', kind: 'sticky' };
-    case 'three':
-      return { intent: 'open', kind: 'tasks' };
-    case 'horns':
-      return { intent: 'open', kind: 'note' };
-    case 'pinky':
-      return { intent: 'open', kind: 'calendar' };
-    case 'call':
-      return { intent: 'listen' };
     case 'swipe-left':
-      return { intent: 'focus', dir: 'prev' };
+      return app.screens > 1 ? { intent: 'screen', op: 'prev', level: 'screen' } : { intent: 'focus', dir: 'prev' };
     case 'swipe-right':
-      return { intent: 'focus', dir: 'next' };
-    case 'swipe-up':
-      return { intent: 'arrange', mode: 'grid' };
-    case 'swipe-down':
-      return { intent: 'minimize' };
-    case 'clap':
-      return { intent: 'actionmode', on: !app.actionMode };
+      return app.screens > 1 ? { intent: 'screen', op: 'next', level: 'screen' } : { intent: 'focus', dir: 'next' };
     default:
       return null;
   }

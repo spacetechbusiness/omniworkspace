@@ -14,6 +14,7 @@
  * server always asks (Connect · Connect once · Don't connect).
  */
 import { runAgent } from './agent.js';
+import { createAdapter, providerOf } from './providers.js';
 import { ask as askOmnistack } from './omnistack.js';
 
 export const ROLES = {
@@ -57,6 +58,13 @@ const forGroups = (tools, groups) => tools.filter((t) => groups.some((g) => t.gr
  * @param {(text) => Promise<string|null>} [o.fast]  the rules: a result when it ran, else null
  * @param {(ev) => void} [o.onEvent]     events carry agent: 'rules' | 'planner' | 'research 1' | 'board 1' | 'agent'
  */
+/** One plain request to a bring-your-own-key AI (no tools): its answer text. */
+async function planWith(provider, settings, request) {
+  const a = createAdapter(provider, { settings, model: settings?.ai?.models?.[provider], maxTokens: 400 });
+  a.user(request);
+  return a.step();
+}
+
 export async function runTeam({ request, tools = [], fast, settings, model, system, approve, onEvent = () => {}, signal, askImpl = askOmnistack, agentImpl = runAgent, maxSteps = 8 }) {
   const t0 = Date.now();
   const tag = (agent) => (e) => onEvent({ ...e, agent });
@@ -74,7 +82,9 @@ export async function runTeam({ request, tools = [], fast, settings, model, syst
   let tasks = [];
   if (hasWeb) {
     try {
-      const p = await askImpl({ text: planPrompt(request), outputs: ['text'], tier: model || 'auto', settings, signal, extra: { max_tokens: 220 } });
+      // Omnistack plans in one call; a bring-your-own-key AI plans through its adapter
+      const provider = providerOf(settings);
+      const p = provider === 'omnistack' || askImpl !== askOmnistack ? await askImpl({ text: planPrompt(request), outputs: ['text'], tier: model || 'auto', settings, signal, extra: { max_tokens: 220 } }) : await planWith(provider, settings, planPrompt(request));
       tasks = readPlan(p.text);
       // a plan is shown only when it splits the work; one task (or none) is just one agent
       if (tasks.length > 1) onEvent({ type: 'plan', agent: 'planner', tasks });

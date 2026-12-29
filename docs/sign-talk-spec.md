@@ -118,7 +118,7 @@ Rules:
 Every operation is written to the board log (`source: 'signs'`), and its result appears in the window.
 
 - **Undoing.** Remove can always be undone ("restore all"). Delete can be undone with 👎, "undo", or Ctrl+Z.
-- **Nothing else changes the board on its own.** "Run as a command" goes through voice to action, and so keeps its rule: commands that remove or reject something never run from a model's reading.
+- **Nothing else changes the board on its own.** "Run as a command" goes through the command parser, and so keeps its rule: commands that remove or reject something never run from a model's reading.
 
 ## 7. The AI layer (Omnistack)
 
@@ -159,7 +159,7 @@ Signs: hello | wait | call me
   - or use the apps menu (AI pack);
   - "learn about sign talk" opens the lesson.
 - The window keeps its mode and its last 30 messages, so they survive a reload and go into `.omniws` exports. The draft is not kept.
-- Message tools: 🔊 speak, 📌 to a sticky note, ▶ run as a command (voice to action).
+- Message tools: 🔊 speak, 📌 to a sticky note, ▶ run as a command.
 
 ## 9. Non-functional requirements
 

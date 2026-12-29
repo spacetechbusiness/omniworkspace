@@ -7,7 +7,7 @@
 | Readers | Engineers, architects, QA |
 | Companion documents | `PRD.md` (`PR-<AREA>-nn`), `FRD.md` (`FR-<AREA>-nn`, inputs, processing, outputs, rules, acceptance), `quality-performance.md` (measured numbers), `testing.md` (how to run the tests) |
 | Requirement IDs | `SRS-F-nn` (functional), `SRS-NF-nn` (non-functional) |
-| Basis | The code in this repository, including the working tree on 2026-12-23 (AR studio, input switches, rolling motion rules, Templates, Kaggle, stack view, lifetime share links and QR codes, camera and microphone finger snaps, the Android and iPhone/iPad apps). |
+| Basis | The code in this repository, including the working tree on 2026-12-23 (AR studio, input switches, rolling motion rules, Templates, Kaggle, stack view, lifetime share links and QR codes, the Android and iPhone/iPad apps). |
 
 ## 1. Introduction
 
@@ -26,7 +26,7 @@ The software consists of:
 | Web app | `apps/web` | React 19 single-page app built with Vite 7; three editions; installable PWA |
 | API service | `apps/api` | Express 5 REST service; optionally serves the built web app |
 | Rules engine | `packages/multiomni` | Segment families (AP, GP, HP, CYC, POLY, NEST), number/table/stroke codecs, virtual columns, spatial grid, layouts, rolling rules |
-| Hands and voice | `packages/hands-voice` | Gesture engine, comfort model, command parser, snap detector, wellbeing helpers |
+| Hands and voice | `packages/hands-voice` | Gesture engine, comfort model, command parser, wellbeing helpers |
 | Office writers | `packages/office-writers` | Dependency-free .docx, .xlsx, .pptx, .ics writers and a STORED zip |
 | Phone apps | `apps/mobile`, `scripts/mobile-native.mjs`, `scripts/mobile-icons.mjs`, `.github/workflows/mobile.yml` | Capacitor 9.2.1 shell for Android and iOS/iPadOS around the `mobile` web build; native projects generated in CI (SRS-F-40) |
 
@@ -89,7 +89,6 @@ Omni Workspace is a self-contained product. The web app runs entirely in the bro
  | Apps (lazy chunks): docs, sheets, slides, calendar, tasks,... |
  | Input: HandsController (MediaPipe, camera)                    |---> MediaPipe CDN (WASM + model)
  |        VoiceController (Web Speech, or the device recognizer) |---> browser / phone speech service
- |        SnapController (Web Audio)                             |
  | Command pipeline: parse -> edition gate -> channel -> execute |
  | State store (React reducer) -> localStorage                   |
  | AI: providers, agent loop, tools, MCP client                  |---> AI providers / MCP servers
@@ -119,7 +118,6 @@ Deployments (all automated by `scripts/build-web.mjs` and CI):
 - Four input channels with a strict ownership rule: hands move space, voice gives meaning, keyboard can do everything.
 - Camera hand gestures: cursor, poses, pinch, five pinch modes, air touch by dwell/pinch/push, two-hand stretch, signs, three sensitivity levels and hidden ergonomic adaptation.
 - Voice: push-to-talk and always-on recognition with automatic restart; an offline rule-based command language.
-- Finger snaps seen by the camera or heard by the microphone.
 - Office apps with real .docx, .xlsx, .pptx, .ics, .txt and PNG exports built in the browser; a library of business-analysis and product templates and AI-designed flow diagrams on the whiteboard.
 - Calendar with recurring meetings as single rules, free-slot search, conflicts; tasks with priority and due dates.
 - A data engine storing datasets as rules, with closed-form statistics, analysis, virtual trillion-row columns and charts.
@@ -149,8 +147,8 @@ Deployments (all automated by `scripts/build-web.mjs` and CI):
 |---|---|
 | Browsers | Current Chromium-based browsers and Safari/WebKit (desktop, iPhone, iPad), as covered by the Playwright projects `web`, `lite`, `phone` (Pixel 7 profile), `iphone` (iPhone 15, WebKit) and `ipad` (iPad Pro 11, WebKit). Other browsers are not in the automated matrix. |
 | Phone apps | Android (system WebView) and iOS/iPadOS (WKWebView) through Capacitor 9.2.1; the same engines as the `phone`, `iphone` and `ipad` projects. Built in CI only. |
-| Optional browser capabilities | `getUserMedia` (camera hands, twin photo, AR studio camera, snap), Web Speech recognition (voice), speech synthesis (twin summary), Web Workers (CSV encode), WebGL 1 or 2 (AR studio viewer), WebXR `immersive-ar` (AR studio "In my room"), Clipboard and `navigator.share` (share links), `CompressionStream` / `DecompressionStream` (compressed lifetime links), service workers (offline shell). Each feature degrades as stated in SRS-NF-23 when its capability is missing. |
-| Hardware | Front camera for hands (640 x 480 is enough); microphone for voice and snaps; touch screen optional. |
+| Optional browser capabilities | `getUserMedia` (camera hands, twin photo, AR studio camera), Web Speech recognition (voice), speech synthesis (twin summary), Web Workers (CSV encode), WebGL 1 or 2 (AR studio viewer), WebXR `immersive-ar` (AR studio "In my room"), Clipboard and `navigator.share` (share links), `CompressionStream` / `DecompressionStream` (compressed lifetime links), service workers (offline shell). Each feature degrades as stated in SRS-NF-23 when its capability is missing. |
+| Hardware | Front camera for hands (640 x 480 is enough); microphone for voice; touch screen optional. |
 | Server runtime | Node.js 20 or newer (22 in `.nvmrc` and on Render); npm workspaces. |
 | Network | Needed for the first load, the hand model download, speech recognition (browser dependent), AI, MCP, Kaggle, cloud save and cloud share. Opening a lifetime link needs only the app itself. |
 
@@ -187,8 +185,8 @@ Requirements marked **(provisional)** would describe features in development. No
 
 | UI element | Description | FRD |
 |---|---|---|
-| Launch bay | Brand, pacer ring, PUNCH IT, hint, Camera/Microphone switches, sensitivity radiogroup, snap option ("Hear finger snaps too (mic) · the camera always sees them"), edition chip, original-design footer | FR-BOARD-11, FR-INPUT-03, FR-INPUT-07 |
-| Top bar | Edition chip, comms line, hold-to-talk microphone, always-on toggle (infinity), camera toggle (hand), snap toggle, palette, menu (input switches, Board / Stack view, theme, save, export/import .omniws, share, API URL in the server edition, help); in stack view only voice, camera and the menu stay in the bar | FR-INPUT-03, FR-SYNC, FR-BOARD-17 |
+| Launch bay | Brand, pacer ring, PUNCH IT, hint, Camera/Microphone switches, sensitivity radiogroup, edition chip, original-design footer | FR-BOARD-11, FR-INPUT-03 |
+| Top bar | Edition chip, comms line, hold-to-talk microphone, always-on toggle (infinity), camera toggle (hand), palette, menu (input switches, Board / Stack view, theme, save, export/import .omniws, share, API URL in the server edition, help); in stack view only voice, camera and the menu stay in the bar | FR-INPUT-03, FR-SYNC, FR-BOARD-17 |
 | Board | Dot grid, windows, tile canvas below zoom 0.3, zoom controls, minimap (hidden at 720 px or less), tray, board meta line | FR-BOARD-01, -08, -09 |
 | Stack view | One vertical column of full-width apps by category (Office, Create, Data, AI, Help), category tabs, app chips, scroll snapping | FR-BOARD-17 |
 | Share dialog | Lifetime / Cloud tabs, QR code (SVG), link field, Copy link, Share… (where the device has a share sheet), Download QR (1,024 px PNG), validity note | FR-SYNC-05, FR-SYNC-08 |
@@ -205,11 +203,10 @@ Requirements marked **(provisional)** would describe features in development. No
 
 | Device | Use | Constraints | Requirement |
 |---|---|---|---|
-| Front camera | Hand tracking, including camera finger snaps | `facingMode: user`, ideal 640 x 480, video only; only while the Camera switch is on | SRS-F-11, SRS-F-10 |
+| Front camera | Hand tracking | `facingMode: user`, ideal 640 x 480, video only; only while the Camera switch is on | SRS-F-11 |
 | Front camera | Twin photo and twin AR view | only while the twin camera is open | SRS-F-33 |
 | Rear camera | AR studio photo and passthrough AR | `facingMode: environment`, ideal 1280 x 720; only while capture or AR mode is on | SRS-F-35 |
 | Microphone | Speech recognition | through the browser's recogniser, or the device recognizer in the phone apps; only while push-to-talk is held or always-on is on | SRS-F-18, SRS-F-19 |
-| Microphone | Finger snap | raw audio with echo cancellation, noise suppression and AGC off, analysed in the page; only while the snap option is on | SRS-F-10 |
 | Touch screen | Pan, pinch zoom, taps | Pointer Events | SRS-F-09 |
 | GPU | MediaPipe GPU delegate (CPU fallback); WebGL viewer | | SRS-F-11, SRS-F-35 |
 | AR-capable device | WebXR immersive AR with hit test | only where `immersive-ar` is supported | SRS-F-35 |
@@ -220,10 +217,9 @@ Requirements marked **(provisional)** would describe features in development. No
 
 | API | Used for | Absent behaviour |
 |---|---|---|
-| Media Capture (`getUserMedia`) | camera hands, twin, AR studio, snap | camera switch disabled; toasts on failure; mouse/touch/voice/keyboard keep working |
+| Media Capture (`getUserMedia`) | camera hands, twin, AR studio | camera switch disabled; toasts on failure; mouse/touch/voice/keyboard keep working |
 | Web Speech `SpeechRecognition` / `webkitSpeechRecognition` (in the phone apps: `NativeSpeech`, 3.3.8) | voice | microphone switch disabled, "speech not supported in this browser" |
 | `speechSynthesis` | twin welcome-back summary | summary shown as a toast only |
-| Web Audio (`AudioContext`, `AnalyserNode`) | snap detector | snap unavailable toast |
 | Web Workers | CSV encode | encode runs inline |
 | `requestIdleCallback` | deferred window mount | 60 ms timeout instead |
 | Canvas 2D | tiles, charts, whiteboard, hologram, AR image preparation | none (required) |
@@ -278,7 +274,7 @@ Model lists are fetched from each provider's models endpoint on request.
 
 `omni:voice-start`, `omni:voice-stop`, `omni:voice-state`, `omni:voice-interim`, `omni:hand-frame`, `omni:intent`, `omni:warp`, `omni:importws`, `omni:twin-approve`, `omni:twin-run`, `omni:presence`, `omni:undo`, `omni:ar3d`, `omni:share` (opens the share dialog with `{lifetime, cloud, mode, tooLong, getCloud}`).
 
-Test hooks: `window.__omni` (`run`, `say`, `snap`, `state`, `dispatch`, `presence`, `edition`, `executor`) and `window.__omniHands` (synthetic hand frames). URL flags: `?fresh` (ignore saved workspace), `?nosw` (no service worker), `?fakehands` (synthetic hands instead of the camera), `?ws=<id>` (open a shared cloud workspace). URL fragment: `#w=z…` / `#w=j…` (a lifetime link: the board itself, compressed or not; never sent to a server; removed from the address bar once opened).
+Test hooks: `window.__omni` (`run`, `say`, `state`, `dispatch`, `presence`, `edition`, `executor`) and `window.__omniHands` (synthetic hand frames). URL flags: `?fresh` (ignore saved workspace), `?nosw` (no service worker), `?fakehands` (synthetic hands instead of the camera), `?ws=<id>` (open a shared cloud workspace). URL fragment: `#w=z…` / `#w=j…` (a lifetime link: the board itself, compressed or not; never sent to a server; removed from the address bar once opened).
 
 #### 3.3.7 Kaggle API
 
@@ -387,7 +383,7 @@ Each requirement lists the FRD requirements that refine it. The detailed inputs,
 
 **SRS-F-09 Pointer and touch.** One finger shall pan the board and two fingers shall pinch-zoom it around their midpoint; windows and app content shall receive ordinary pointer events. Refined by FR-INPUT-06.
 
-**SRS-F-10 Finger snap.** A finger snap shall toggle the dock when it is (a) heard: while the snap option is on, from raw microphone audio analysed in the page (a high-frequency onset above 0.003 and 6 times the floor, out of a quiet frame on a 300 Hz high-passed level, brightness of at least a 900 Hz tone, decay to 25 % within 140 ms, 450 ms cool-down; a suspended audio context resumed at once and on the next pointer, key or touch), or (b) seen: while the Camera switch is on, from hand landmarks (thumb on the middle fingertip held 2 frames, then within 260 ms the middle finger curled into the palm with the thumb resting by the index finger, 700 ms cool-down), with no microphone. Speech (including a hard "t"), thumps, hum and hiss, and slow hand movements, fists, pinches, pointing and thumbs-up shall not count. Refined by FR-INPUT-07, FR-INPUT-09.
+**SRS-F-10 Finger snap.** Removed (2026-12-30) at the user's request. The ID is kept so references stay stable.
 
 ### 4.3 Camera hands
 
@@ -518,7 +514,7 @@ FR-PERF-03 (on-demand code) is verified through SRS-NF-01 and the lite chunk tes
 
 ### 5.3 Privacy
 
-**SRS-NF-15 Camera on device.** Camera frames shall be processed only in the page; only hand landmarks shall be used for gestures, including camera finger snaps; no frame shall be transmitted (FR-PRIV-01).
+**SRS-NF-15 Camera on device.** Camera frames shall be processed only in the page; only hand landmarks shall be used for gestures; no frame shall be transmitted (FR-PRIV-01).
 
 **SRS-NF-16 Secrets stay in the browser.** AI keys, MCP tokens and the Kaggle token shall be kept only in browser storage, sent only to their own provider, server or the Kaggle API (or through the relay), and never written into the workspace document, local workspace record, cloud document, .omniws file or share link (FR-PRIV-02). A lifetime link's fragment shall never be sent to a server by the app.
 
@@ -528,7 +524,7 @@ FR-PERF-03 (on-demand code) is verified through SRS-NF-01 and the lite chunk tes
 
 **SRS-NF-19 Passcodes.** Lattice passcodes shall be stored only as salted SHA-256 hashes (FR-PRIV-05).
 
-**SRS-NF-20 Microphone use.** The microphone shall be used only while push-to-talk is held, always-on voice is on or the snap option is on; the app shall not record or store audio, and snap audio shall be analysed only in the page (FR-PRIV-06).
+**SRS-NF-20 Microphone use.** The microphone shall be used only while push-to-talk is held or always-on voice is on; the app shall not record or store audio (FR-PRIV-06).
 
 **SRS-NF-21 Permission scope.** The served app shall restrict camera and microphone to its own origin and deny geolocation by Permissions-Policy (FR-PRIV-08).
 
@@ -538,7 +534,7 @@ FR-PERF-03 (on-demand code) is verified through SRS-NF-01 and the lite chunk tes
 
 **SRS-NF-23 Correctness and graceful degradation.** Table encoding shall be verified lossless during encode; exactness shall follow the published guarantees; imported files shall be validated and malformed parts dropped; every missing capability (camera, speech, workers, WebGL, WebXR, clipboard, cloud) and every external failure (model download, AI, MCP, cloud) shall produce a readable message and leave the other features working.
 
-**SRS-NF-24 State consistency.** On load, the stored workspace shall be normalised: camera and microphone restored only when strictly true; snap, launched and dock reset; invalid sensitivity reset to medium; an unknown view or stack category reset to board / all; legacy theme names mapped; twin jobs that were working requeued; z-order recomputed. A failed local write shall not interrupt the user.
+**SRS-NF-24 State consistency.** On load, the stored workspace shall be normalised: camera and microphone restored only when strictly true; launched and dock reset; an old saved snap field deleted; invalid sensitivity reset to medium; an unknown view or stack category reset to board / all; legacy theme names mapped; twin jobs that were working requeued; z-order recomputed. A failed local write shall not interrupt the user.
 
 ### 5.5 Availability
 
@@ -576,7 +572,7 @@ FR-PERF-03 (on-demand code) is verified through SRS-NF-01 and the lite chunk tes
 
 | Entity | Fields | Notes |
 |---|---|---|
-| settings | theme, hands, voice, snap, apiUrl, handMode, handSens, handCal, layout, stackCat, launched, dock, ai {provider, models, effort, relay} | defaults: universe, false, false, false, '', select, medium, -, board, all, false, false, {claude, {claude: claude-opus-5-5}, medium, false} |
+| settings | theme, hands, voice, apiUrl, handMode, handSens, handCal, layout, stackCat, launched, dock, ai {provider, models, effort, relay} | defaults: universe, false, false, '', select, medium, -, board, all, false, false, {claude, {claude: claude-opus-5-5}, medium, false} |
 | camera | x, y, zoom | |
 | window | id, kind, title, x, y, w, h, z, min, boxed, max (saved geometry), props (app content) | props hold app content: text, cells, slides, strokes (as rules), chat transcript (last 60), lattice members and passcode hash and finger key, AR rules and texture, whiteboard diagram, Kaggle notebook cells, template id |
 | dataset | id, name, kind (table or virtual), rules (table or spec), columns, kinds | rebuilt from rules on load |
@@ -647,14 +643,14 @@ FR-PERF-03 (on-demand code) is verified through SRS-NF-01 and the lite chunk tes
 
 ### 7.1 Test catalogue
 
-The matrix refers to tests by the codes below. E2E tests are Playwright specs run on the `web`, `lite`, `phone`, `iphone` and `ipad` projects as configured in `playwright.config.js`; unit tests use the Node test runner. Unit tests now number 127 in total: multiomni 37, hands-voice 31, office-writers 8, api 17, web 34. `e2e/share.spec.js` passed 12 of 12 (3 tests on 4 devices); `e2e/snap.spec.js` passed 8 with 4 skipped (WebKit has no fake audio input, so the two microphone tests run on the Chromium projects only). Full-suite rerun: see docs/test-results.md.
+The matrix refers to tests by the codes below. E2E tests are Playwright specs run on the `web`, `lite`, `phone`, `iphone` and `ipad` projects as configured in `playwright.config.js`; unit tests use the Node test runner. Unit tests now number 244 in total: multiomni 37, hands-voice 68, office-writers 8, api 42, web 89. `e2e/share.spec.js` passed 12 of 12 (3 tests on 4 devices). Full-suite rerun: see docs/test-results.md.
 
 **End-to-end (`e2e/`)**
 
 | Code | File | Test name |
 |---|---|---|
 | E-LB1 | launch-board.spec.js | PUNCH IT launches the bridge; voice "punch it" plays the warp too |
-| E-LB2 | launch-board.spec.js | orb folds and unfolds the app sidebar by click, voice and a finger snap |
+| E-LB2 | launch-board.spec.js | orb folds and unfolds the app sidebar by click and voice |
 | E-LB3 | launch-board.spec.js | windows: minimize to tray, restore, maximize, full screen + Esc, zoom controls |
 | E-LB4 | launch-board.spec.js | drag a window by its title bar; it snaps to the 24-unit lattice; undo restores |
 | E-LB5 | launch-board.spec.js | no overlap: voice cannot move space, hands cannot ask; keyboard can do both |
@@ -692,9 +688,9 @@ The matrix refers to tests by the codes below. E2E tests are Playwright specs ru
 | E-SH1 | share.spec.js | share: lifetime link with a QR code opens the same board in another browser |
 | E-SH2 | share.spec.js | share: opening a link keeps your own board; "restore previous workspace" brings it back |
 | E-SH3 | share.spec.js | share: a damaged link explains itself and leaves the board alone |
-| E-SN1 | snap.spec.js | finger snap seen by the camera opens and closes the apps sidebar, microphone off |
-| E-SN2 | snap.spec.js | finger snap from a real (fake) microphone: a snap opens the apps sidebar, the next one closes it (Chromium projects; skipped on WebKit) |
-| E-SN3 | snap.spec.js | finger snap from a real (fake) microphone: speech with a hard "t" never counts as a snap (Chromium projects; skipped on WebKit) |
+| E-SN1 | (removed) | removed 2026-12-30 with the finger snap |
+| E-SN2 | (removed) | removed 2026-12-30 with the finger snap |
+| E-SN3 | (removed) | removed 2026-12-30 with the finger snap |
 | E-ST1 | studio.spec.js | templates: find the BRD and open it as a Doc; a flowchart opens as a Whiteboard diagram with editable labels |
 | E-ST2 | studio.spec.js | stack view: apps in one vertical, full-width column by category; fewer icons; back to the board |
 | E-ST3 | studio.spec.js | voice clean-up: clear everything (undoable), close others, reset only after confirm |
@@ -791,16 +787,16 @@ The matrix refers to tests by the codes below. E2E tests are Playwright specs ru
 | U-HV19 | same | hands and voice never overlap: every intent belongs to exactly one channel |
 | U-HV20 | same | calendar and task intents (voice owns meaning) |
 | U-HV21 | same | whiteboard, sticky notes, notepad and window states |
-| U-HV22 | same | app orb: show/hide apps by voice, shared with hands and snaps |
-| U-HV23 | same | finger snap: bright click that dies fast; speech, thumps and hiss are ignored |
+| U-HV22 | same | app orb: show/hide apps by voice, shared with hands |
+| U-HV23 | (removed) | removed 2026-12-30 with the finger snap |
 | U-HV24 | same | AI ask, .omniws files, lattice lock/unlock, cosmic themes |
 | U-HV25 | same | wellbeing: hand openness, breathing pacer adherence, opposition sequences, breaks |
 | U-HV26 | same | hidden ergonomics: arm load lowers the input zone, slips lengthen dwell, tremor widens targets |
 | U-HV27 | same | explicit task phrasing wins over meeting words; priority prefixes; weekday due dates |
-| U-HV28 | same | finger snap: a real-sounding snap (2.2 kHz ring, quiet mic, mains hum) the way the app polls |
+| U-HV28 | (removed) | removed 2026-12-30 with the finger snap |
 | U-HV29 | same | commands: clear, reset (with confirm), stack view by category, templates, AI diagrams, Kaggle, AR |
 | U-HV30 | same | commands: share (lifetime by default, cloud on request), QR code, restore previous workspace |
-| U-HV31 | same | finger snap seen by the camera: fast set -> release fires once; slow, fist, pinch and open never do |
+| U-HV31 | (removed) | removed 2026-12-30 with the finger snap |
 | U-MO-FX | packages/multiomni/test/fixtures.test.js | USAGE 1 to USAGE 9 and the book chapter tests (for example "book ch16: segmentation scan finds 3 segments and the stray at position 6") |
 | U-MO-G | packages/multiomni/test/fixtures.test.js | USAGE 10: guarantees |
 | U-PR1 | packages/multiomni/test/property.test.js | random structured data, seed N: lossless, sums, stats, search |
@@ -854,8 +850,7 @@ Status values: **Automated** (the acceptance criteria are covered by the tests l
 | | FR-INPUT-05 | E-LB3, E-LB4 | Partial | redo shortcut and slide presenter keys not tested |
 | | FR-INPUT-08 | none | Not yet automated | |
 | SRS-F-09 | FR-INPUT-06 | E-MO3, E-LB4 | Automated | |
-| SRS-F-10 | FR-INPUT-07 | U-HV23, U-HV28, E-SN2, E-SN3, E-LB2 | Automated | microphone path through Chromium's fake audio capture only (WebKit skips); a real microphone and room still need a device check |
-| | FR-INPUT-09 | U-HV31, E-SN1 | Automated | synthetic landmarks; a real hand on a real camera needs a device check |
+| SRS-F-10 | FR-INPUT-07, FR-INPUT-09 | none | Removed | finger snap removed 2026-12-30 |
 | SRS-F-11 | FR-HANDS-01 | none | Not yet automated | tests use `?fakehands`; the real camera and MediaPipe path is a manual device check |
 | SRS-F-12 | FR-HANDS-02 | U-HV13, U-HV5, U-RO1, U-RO2, E-HA1 | Automated | |
 | | FR-HANDS-03 | U-HV1, U-HV4 | Automated | |
@@ -981,7 +976,7 @@ Status values: **Automated** (the acceptance criteria are covered by the tests l
 | SRS-NF-17 | FR-PRIV-03 | E-TW1, U-TU4 | Automated | |
 | SRS-NF-18 | FR-PRIV-04 | U-OW1, U-API6 | Automated | |
 | SRS-NF-19 | FR-PRIV-05 | E-WS1 | Automated | |
-| SRS-NF-20 | FR-PRIV-06 | E-VO1 | Partial | snap microphone release not tested |
+| SRS-NF-20 | FR-PRIV-06 | E-VO1 | Automated | |
 | SRS-NF-21 | FR-PRIV-08 | U-WB2, S-SMOKE | Automated | |
 | SRS-NF-22 | | U-API6 | Partial | version conflict tested; atomic rename not tested |
 | SRS-NF-23 | | U-PR4, U-OW2, U-MO-G | Partial | degraded paths (no camera, no speech, no WebGL) mostly untested |
@@ -1019,7 +1014,7 @@ An SRS-F requirement counts as Automated only when every FR under it is Automate
 | 4 | The AR studio's window keeps a reduced JPEG copy of the source photo (at most 512 px) as a window property, so the copy goes into local saves, cloud saves, .omniws exports and lifetime share links. This differs from the twin, whose photo is never kept. Product should confirm whether that is intended. If it is not, the texture should be removed from exports and links or made optional. | FR-AR-06, FR-SYNC-08, SRS-NF-16 to SRS-NF-18 |
 | 5 | The AR relief comes from the photo's light and an inflation of the outline. No learnt depth model is used, so true depth is not recovered. | FR-AR-03 |
 | 6 | The Android and iPhone/iPad apps are built only in CI (`mobile.yml`); the development machine has no Java or Android SDK, so only `cap add android` and the manifest patch were run locally. No automated test launches the installed apps, `NativeSpeech` has no unit test, and no on-device run is recorded yet. iPhone and iPad installs need the user's own Apple signing in Xcode; the workflow ships an unsigned simulator build and the Xcode project. | SRS-F-40, FR-MOBILE-04 to FR-MOBILE-07 |
-| 7 | The live camera, MediaPipe and microphone paths are covered only by synthetic frames, a fake recogniser and (for snaps on Chromium) generated audio through the browser's fake microphone. WebKit has no fake audio input, so microphone snaps are not tested there. A device check is needed for each release. | SRS-F-10, SRS-F-11, SRS-F-18, SRS-NF-15 |
+| 7 | The live camera, MediaPipe and microphone paths are covered only by synthetic frames and a fake recogniser. A device check is needed for each release. | SRS-F-11, SRS-F-18, SRS-NF-15 |
 | 8 | The lattice finger key is stored as plain finger names. Unlike the passcode, it is not hashed. | FR-BOARD-14, SRS-NF-19 |
 | 9 | Free-plan hosting loses cloud workspaces when the service restarts or is redeployed (ephemeral disk). The server never expires cloud links, but lasting cloud links need a paid persistent disk. Lifetime links (SRS-F-45) do not depend on the server. | SRS-F-37, SRS-NF-25 |
 | 10 | A lifetime link holds the whole shared board, so anyone who has the link can read it; it cannot be revoked once sent. Boards above 100,000 characters fall back to the cloud link or a file. | SRS-F-45 |

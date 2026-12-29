@@ -24,6 +24,9 @@ test('lattice box: lock folds windows away, passcode unlock unfolds them on a la
   await box.getByTestId('lattice-pass').press('Enter');
   await expect(page.getByTestId('window-sticky')).toBeVisible();
   await expect(page.getByTestId('window-note')).toBeVisible();
+  // on a narrow phone the view frames the unfolded lattice: no window lands off screen
+  await expect(page.getByTestId('window-sticky')).toBeInViewport({ ratio: 0.5 });
+  await expect(page.getByTestId('window-note')).toBeInViewport({ ratio: 0.5 });
 });
 
 test('lattice finger key unlocks by tapping fingers in order; voice unlock is refused (hands only)', async ({ page }) => {

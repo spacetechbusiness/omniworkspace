@@ -138,9 +138,26 @@ export function reducer(s, a) {
       const x0 = box.x + box.w / 2 - (cols * (cw + g) - g) / 2;
       const y0 = box.y + box.h + g;
       const pos = new Map(members.map((m, i) => [m.id, { x: Math.round(x0 + (i % cols) * (cw + g)), y: Math.round(y0 + Math.floor(i / cols) * (ch + g)) }]));
+      // a narrow screen (a phone) cannot show the whole lattice at the current zoom: frame the box
+      // and its unfolded windows so none lands off screen (zoom stays readable, never above now)
+      let camera = s.camera;
+      const vp = s.viewport;
+      if (members.length && vp?.w && vp?.h) {
+        const rects = [box, ...members.map((m) => ({ ...m, ...pos.get(m.id) }))];
+        const bx0 = Math.min(...rects.map((r) => r.x)), by0 = Math.min(...rects.map((r) => r.y));
+        const bx1 = Math.max(...rects.map((r) => r.x + r.w)), by1 = Math.max(...rects.map((r) => r.y + r.h));
+        const z = s.camera.zoom;
+        const sx0 = bx0 * z + s.camera.x, sy0 = by0 * z + s.camera.y, sx1 = bx1 * z + s.camera.x, sy1 = by1 * z + s.camera.y;
+        if (sx0 < 0 || sy0 < 0 || sx1 > vp.w || sy1 > vp.h) {
+          const pad = vp.w < 720 ? 16 : 80;
+          const zoom = Math.max(0.32, Math.min(z, (vp.w - pad * 2) / (bx1 - bx0), (vp.h - pad * 2 - 60) / (by1 - by0)));
+          camera = { zoom, x: vp.w / 2 - ((bx0 + bx1) / 2) * zoom, y: vp.h / 2 + 20 - ((by0 + by1) / 2) * zoom };
+        }
+      }
       return withHistory(s, {
         ...s,
         animating: true,
+        camera,
         windows: s.windows.map((w) => (w.id === a.id ? { ...w, props: { ...w.props, locked: false } } : pos.has(w.id) ? { ...w, ...pos.get(w.id), boxed: null, min: false } : w)),
       });
     }

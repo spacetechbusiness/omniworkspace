@@ -674,7 +674,7 @@ Lower levels also need a firmer pinch, more frames to accept a pose, and a small
   - Passcode field + "Unlock" ("Wrong passcode.").
   - Finger key buttons "index", "middle", "ring", "pinky". With the camera on, touch your thumb to each finger in order; a wrong touch says "Not the key; start again from the first finger."
   - A plain "Unlock" when no key is set.
-- Unlocking unfolds the windows in a neat grid under the box.
+- Unlocking unfolds the windows in a neat grid under the box. If the grid would not fit on the screen (a phone), the view moves and zooms out to show the box and every window.
 - A box with a key cannot be unlocked by voice: "{box} has a key: enter its passcode or play the finger key on the box."
 
 ### Import (⇪)

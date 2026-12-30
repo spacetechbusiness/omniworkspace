@@ -69,6 +69,8 @@ test('drag a window by its title bar; it snaps to the 24-unit lattice; undo rest
   await run(page, 'open notepad');
   await settled(page); // grab the title bar once the window has finished opening
   const title = page.getByTestId('window-note').getByTestId('win-title');
+  // a new window opens on screen, sized for this screen (not for a size the board had not reported yet)
+  await expect(title).toBeInViewport({ ratio: 0.9 });
   const box = await title.boundingBox();
   const w0 = (await state(page)).windows[0];
   await page.mouse.move(box.x + 60, box.y + 15);

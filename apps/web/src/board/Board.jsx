@@ -41,6 +41,11 @@ export function Board({ executor }) {
 
   useLayoutEffect(() => {
     paneRef.current?.scrollTo(ROOM, ROOM);
+    // the real size at once: the resize observer's first report can come frames later (WebKit on
+    // Linux), and a window opened before it would be placed and sized for the 1280 x 800 default
+    const el = ref.current;
+    if (el?.clientWidth) dispatch({ type: 'viewport', viewport: { w: el.clientWidth, h: el.clientHeight } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const onPaneScroll = (e) => {

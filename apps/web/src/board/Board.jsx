@@ -142,8 +142,18 @@ export function Board({ executor }) {
       className={`board${state.animating ? ' animating' : ''}${lod ? ' lod' : ''}`}
       data-testid="board"
       onPointerDown={onPointerDown}
-      /* older browsers without overflow: clip scroll the board to show a focused field; undo it */
-      onScroll={(e) => { if (e.currentTarget.scrollLeft || e.currentTarget.scrollTop) e.currentTarget.scrollTo(0, 0); }}
+      /* the browser scrolls the board to show a focused field or a button out of view: turn that
+         into a camera pan, so the view moves there and the windows stay where the board says */
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        const sx = el.scrollLeft;
+        const sy = el.scrollTop;
+        if (!sx && !sy) return;
+        el.scrollTo(0, 0);
+        // two scrolls can come before the next render: keep the ref current so neither is lost
+    camRef.current = { ...camRef.current, x: camRef.current.x - sx, y: camRef.current.y - sy };
+    dispatch({ type: 'camera', camera: { x: camRef.current.x, y: camRef.current.y } });
+      }}
     >
       <div className="board-grid" aria-hidden style={{ backgroundImage: `url(${dotTile(period, state.settings?.theme)})`, backgroundSize: `${period}px ${period}px`, transform: `translate3d(${gx}px, ${gy}px, 0)` }} />
       {lodMode && <LodCanvas wins={open} cam={cam} viewport={state.viewport} focusId={state.focusId} theme={state.settings?.theme} dispatch={dispatch} />}

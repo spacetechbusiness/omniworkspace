@@ -1057,8 +1057,6 @@ kbd {
   position: absolute;
   inset: calc(52px + env(safe-area-inset-top)) var(--hull, 0px) var(--hull-b, 0px) var(--hull, 0px);
   overflow: hidden;
-  /* clip, not hidden: focusing a field inside a window must not scroll the board sideways */
-  overflow: clip;
   touch-action: none;
   cursor: grab;
 }
@@ -4356,9 +4354,12 @@ ol.kg-list > li {
   --hull: clamp(4px, 0.85vw, 14px);
   --hull-b: clamp(8px, 1.9vh, 20px);
 }
-.orb,
-.hand-rail {
+.orb {
   translate: var(--hull) calc(-1 * var(--hull-b));
+}
+/* the rail stands along the left edge on wider screens: in from the side only */
+.hand-rail {
+  translate: var(--hull) 0;
 }
 .orb.orb-right {
   translate: calc(-1 * var(--hull)) calc(-1 * var(--hull-b));
@@ -4377,9 +4378,35 @@ ol.kg-list > li {
 .suggest {
   translate: 0 calc(-1 * var(--hull-b));
 }
+/* the orb rises by the bottom hull, so whatever ends just above it rises with it: the apps menu
+   (left, right and bottom end above the orb; a margin shrinks or lifts them, the top stays put)
+   and, on wider screens, the hand rail */
+.dock {
+  margin-bottom: var(--hull-b);
+}
+.dock-top,
+.dock-bottom {
+  max-height: min(64vh, calc(100dvh - 52px - env(safe-area-inset-top) - 8px - max(16px, env(safe-area-inset-bottom)) - 76px - var(--hull-b)));
+}
+@media (min-width: 721px) {
+  .hand-rail {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 76px + var(--hull-b));
+    max-height: calc(100dvh - 52px - env(safe-area-inset-top) - 8px - max(16px, env(safe-area-inset-bottom)) - 76px - var(--hull-b));
+  }
+}
 @media (max-width: 720px) {
-  /* on phones the orb sits on the left either way */
-  .orb.orb-right {
+  .dock,
+  .dock-left,
+  .dock-right,
+  .dock-top,
+  .dock-bottom {
+    max-height: calc(100dvh - 52px - env(safe-area-inset-top) - 8px - max(12px, env(safe-area-inset-bottom)) - 74px - var(--hull-b));
+  }
+}
+@media (max-width: 720px) {
+  /* on phones the orb sits on the left either way, and the rail runs along the bottom */
+  .orb.orb-right,
+  .hand-rail {
     translate: var(--hull) calc(-1 * var(--hull-b));
   }
 }

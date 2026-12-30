@@ -9,7 +9,7 @@ export const LESSONS = [
     title: 'Getting started',
     pack: 'core',
     what: 'The workspace is an infinite board. Hands move space (grab, pan, zoom); voice gives meaning (create, schedule, write, ask). Ctrl+K runs any command by keyboard.',
-    say: ['punch it', 'show apps', 'help', 'start the tour', 'show packs'],
+    say: ['punch it', 'show apps', 'help', 'start the tour', 'show packs', 'inside view', 'outside view'],
     hands: ['Pinch a window title to carry it', 'Two pinching hands to zoom the board', 'Hover the orb to open the apps menu'],
   },
   {

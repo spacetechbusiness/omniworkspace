@@ -16,7 +16,9 @@ function load() {
     const raw = globalThis.localStorage?.getItem(KEY);
     if (raw) {
       const c = JSON.parse(raw);
-      if (Array.isArray(c.people) && c.people.length) return { ...defaultCrew(''), ...c };
+      // closeness filters only when the person chose it (an older default of 'near' blocked people
+      // sitting back from the screen)
+      if (Array.isArray(c.people) && c.people.length) return { ...defaultCrew(''), ...c, ...(c.closenessChosen ? {} : { closeness: 'room' }) };
     }
   } catch {}
   return defaultCrew('');

@@ -37,3 +37,15 @@ An overlap is when one action can be read as another, or one input can set off s
 |---|---|---|
 | Two ways to set the AI | The provider and model were set in two places (AI Studio and each component), and only Omnistack was offered. | One "AI & keys" panel picks the AI for everything; a component may override it. |
 | "latest" model names | Fixed model ids go stale. | "latest" asks each provider for its own list and picks the newest general chat model; dated snapshots count by version, not by their date. Test: `"latest" is the newest chat model` (apps/web/test/ai.test.js). |
+
+## Screen edges, voice and the crew filter (2026-12-30)
+
+| Overlap | What went wrong | Fix |
+|---|---|---|
+| Ship hull and edge controls | A hull drawn over the screen edge would cover the orb, the apps menu, the hand rail and the board's edge. | The hull's thickness is two CSS variables on the shell (`--hull`, `--hull-b`). The board is inset by them, and the orb, apps menu, hand rail, camera preview and suggestions are moved in by them. Outside view sets both to 0. Test: `e2e/ship.spec.js` checks every edge control on web, Android phone, iPhone and iPad. |
+| Launch footer and pack chips | The footer line was pinned to the bottom of the screen and sat on the pack chips on short screens. | It sits below the panel, in the flow. |
+| Gauge bars and the global `.bar` class | The bridge gauges used the class `bar`, and a global `.bar { width: 100% }` stretched them across the screen. | Their own class, `gauge-bar`. |
+| Board and a focused field | Focusing a field inside a window scrolled the board sideways (`overflow: hidden` still scrolls for focus), so windows ended up off screen. | `overflow: clip` on the board, and any scroll is reset to 0. |
+| Crew filter and everyday use | Closeness "near" by default turned away voices and hands of people sitting back from the screen, also before PUNCH IT, when nobody is at the helm yet. | Closeness is off by default (anywhere in the room) until the person chooses it. Nothing is filtered before PUNCH IT. |
+| Level meter and speech recognition | The voice filter opened a second microphone stream next to speech recognition. | The meter opens only while a closeness is chosen or a voice print is taught. |
+| Live words and final words | Running short commands from live words could run them twice when the final words arrive. | A command run from live words is remembered by its result; the same command in the final words is skipped. Commands that take content wait for the final words. |

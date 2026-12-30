@@ -7,9 +7,17 @@ import { voicePrint, voiceNear, mayAct, PROXIMITY } from '@omni/hands-voice';
 import { getCrew, owner } from '../lib/crew.js';
 import { recent, meterWorks, floorDb } from './voicemeter.js';
 
+/** Is there anything to filter by voice? Only then does a second microphone stream open. */
+export function voiceFilterOn(crew = getCrew()) {
+  if (crew.closeness && crew.closeness !== 'room') return true;
+  const allowed = crew.mode === 'crew' ? crew.people : [owner(crew)];
+  return allowed.some((p) => p?.voice?.n);
+}
+
 export function voiceGate(ms = 5000) {
   const crew = getCrew();
   const solo = crew.mode === 'solo' ? owner(crew) : null;
+  if (!voiceFilterOn(crew)) return { ok: true, person: solo, why: 'no filter' };
   const floor = floorDb();
   if (!meterWorks() || floor === null) return { ok: true, person: solo, why: 'not measured' };
   const print = voicePrint(recent(ms), { floor, minVoiced: 5 });

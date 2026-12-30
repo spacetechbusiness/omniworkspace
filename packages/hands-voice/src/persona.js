@@ -201,7 +201,7 @@ export const MATCH = { strict: 2.2, medium: 3.2, loose: 4.5 };
  * the owner lets them.
  */
 export function defaultCrew(name = '') {
-  return { mode: 'solo', ownerId: 'p1', people: [{ id: 'p1', name: String(name).slice(0, 40) }], guests: false, closeness: 'near', match: 'medium' };
+  return { mode: 'solo', ownerId: 'p1', people: [{ id: 'p1', name: String(name).slice(0, 40) }], guests: false, closeness: 'room', match: 'medium' };
 }
 
 /** The person a print belongs to: {person, d} for the closest one within tolerance, else null. */

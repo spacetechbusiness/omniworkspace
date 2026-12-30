@@ -142,6 +142,8 @@ export function Board({ executor }) {
       className={`board${state.animating ? ' animating' : ''}${lod ? ' lod' : ''}`}
       data-testid="board"
       onPointerDown={onPointerDown}
+      /* older browsers without overflow: clip scroll the board to show a focused field; undo it */
+      onScroll={(e) => { if (e.currentTarget.scrollLeft || e.currentTarget.scrollTop) e.currentTarget.scrollTo(0, 0); }}
     >
       <div className="board-grid" aria-hidden style={{ backgroundImage: `url(${dotTile(period, state.settings?.theme)})`, backgroundSize: `${period}px ${period}px`, transform: `translate3d(${gx}px, ${gy}px, 0)` }} />
       {lodMode && <LodCanvas wins={open} cam={cam} viewport={state.viewport} focusId={state.focusId} theme={state.settings?.theme} dispatch={dispatch} />}

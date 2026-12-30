@@ -98,6 +98,7 @@ export function TopBar({ executor, onPalette }) {
               {FEATURES.themes.map((t) => <option key={t} value={t}>{THEME_LABEL[t]}</option>)}
             </select>
           </label>
+          <button className={`tool${s.ship !== 'out' ? ' on' : ''}`} onClick={() => executor.run({ intent: 'ship', toggle: true })} aria-pressed={s.ship !== 'out'} data-testid="menu-ship" title="Inside view: a thin hull with computing consoles. Outside view: nothing but space.">{s.ship === 'out' ? '🌌 Outside view' : '🚀 Inside view'}</button>
           <button className="tool" onClick={() => { setMenu(false); showCrew(); }} data-testid="menu-crew">{crew.mode === 'solo' ? '👤' : '👥'} Crew{owner(crew).name ? `: ${owner(crew).name}` : ''}</button>
           <button className="tool" onClick={() => executor.runText('save', 'keyboard')}>Save</button>
           <button className="tool" onClick={() => executor.run({ intent: 'exportws' })} data-testid="export-ws">Export .omniws</button>

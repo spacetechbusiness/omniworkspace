@@ -206,3 +206,29 @@ Numbered in the order they happened. "Test bug" means the code was right and the
 58. CI after pushing entry 57 (2026-12-30): unit and build green, e2e **283 passed, 1 failed**, 2 skipped. `[iphone] workspace.spec.js` lattice box: after the passcode unlock, the notepad was not on screen. The unfolded grid (two 260-unit columns and a 48-unit gap) is wider than an iPhone at zoom 1, and the board does not draw windows outside the view, so the window was missing from the page. Real on phones, not only in tests.
     - Fix: the `unlock` reducer frames the box and its unfolded windows when they would not fit on screen (zoom never above the current one, never below 0.32 so windows stay windows, not tiles). The test now also checks that both windows are in the viewport.
     - Rerun: `workspace.spec.js` + `launch-board.spec.js` on web, Android phone, iPhone and iPad **48/48**; the lattice test 3 times on each device **12/12**.
+59. CI on `2f79579`, voice and PUNCH IT reported broken, the modern bridge and inside / outside view (2026-12-30).
+    - **CI on 2f79579:** e2e **283 passed, 1 failed**. `[iphone]` lattice box: the new in-viewport check found the sticky note fully off screen. The CI trace showed the board element scrolled sideways by 234 to 500 px. Focusing the passcode field scrolled the board to show it, because `overflow: hidden` still scrolls for focus. Fix: `overflow: clip` on the board, plus a scroll handler that resets it on older browsers. Rerun locally: the lattice and launch tests on all 4 devices **8/8**.
+    - **User report:** "punch it" by voice and hand did not work, and voice quality had dropped since the crew round. Causes found:
+      - The crew filter's default closeness was "near" (voice 12 dB over the noise, palm 5.5% of the frame). It turned away people sitting back from the screen, also before PUNCH IT, when nobody is at the helm yet.
+      - The voice filter opened a second microphone stream next to speech recognition.
+      - "punch it now", "okay punch it" and "let's go" parsed as dictation.
+      - A comparison of the old (809a77a) and new parser over 75 everyday phrases showed 15 differences, all of them intended: window, screen and crew commands that used to fall through to dictation.
+    - **Fixes:**
+      - Closeness defaults to "anywhere in the room" until the person chooses one. Nothing is filtered before PUNCH IT.
+      - The level meter opens only while a filter needs it.
+      - "Punch it" accepts natural phrasings and common mishearings.
+      - Fast voice (`quickvoice.js`): short, whole commands run when the live words hold still for 220 ms, and the same final words are skipped.
+    - **New:** inside view (a thin hull with computing consoles, `ShipFrame.jsx`) and outside view (nothing but space), by voice, the ☰ menu and Ctrl+K. The launch bridge is redesigned (panoramic viewscreen, thin canopy, slim pillars, glass console), and the cruise speed of the stars is up (0.00004 → 0.00007 per ms).
+    - **Fail → fix during the work:**
+      - The launch gauges stretched across the screen: a global `.bar { width: 100% }` hit them. They now use `gauge-bar`.
+      - The launch footer sat on the pack chips on short screens; it is now in the flow.
+      - `ship.spec` on Android phone: the full-width phone apps menu went 2 px into the hull, so on phones it narrows by the hull on both sides. The test also measured while the menu was still sliding in, so it now waits for `settled()`. The saved setting is polled, since saves wait 400 ms.
+      - `persona.test` hand gate: it now chooses "near" itself, and checks that the default is "room".
+    - **Unit:** **246/246** (multiomni 37, hands-voice 68, office-writers 8, api 42, web 91, with `quickvoice.test.js` +2). A first full run failed only the NAHM "trains in under 3 s" check (3.4 s, the machine busy with a browser using most of the CPU); it passed on the rerun.
+    - **e2e** (ship, voice, crew, launch-board, workspace, hands, features) on web, Android phone, iPhone and iPad: **164 passed, 4 failed** (17.7 min).
+      - `ship.spec` ×2 on phone: fixed as above. Rerun on all 4 devices: **8/8**.
+      - `workspace.spec` AI component builder on web and phone: click timeouts while the machine was loaded. Alone, 4 runs in a row: **4/4**.
+    - **New e2e:**
+      - `voice.spec` fast voice: "okay punch it" from live words launches once, "open notes" opens one window, and "new document" waits for the final words.
+      - `ship.spec`: the inside view keeps every edge control clear of the hull, and the hull stays under 13% of the screen; the outside view works by voice and the menu and is remembered.
+    - **Build:** main chunk 541.00 kB (gzip 180.65).

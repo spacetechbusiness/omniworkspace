@@ -1,6 +1,6 @@
 # Who is at the helm (crew)
 
-One person uses Omni Workspace by default. Their voice and their hands are obeyed, and only when they're near the device. Others join when that person allows it: in crew mode, everyone named in the crew is obeyed. How to use it is in [features.md → Who is at the helm](features.md#who-is-at-the-helm-crew).
+One person uses Omni Workspace by default. Their voice and their hands are obeyed. Closeness (only when they're near the device) is a choice in the Crew panel, off by default since 2026-12-30: the earlier default of "near" turned away people sitting back from the screen, and before PUNCH IT nothing is filtered at all. Others join when that person allows it: in crew mode, everyone named in the crew is obeyed. How to use it is in [features.md → Who is at the helm](features.md#who-is-at-the-helm-crew).
 
 **This is a filter, not a lock.** It tells the person at the helm apart from someone across the room, a second person reaching past, or a TV. A webcam and a laptop microphone can't stop someone set on imitating you, so don't rely on it to keep anything secret.
 
@@ -8,7 +8,7 @@ One person uses Omni Workspace by default. Their voice and their hands are obeye
 
 Browsers have no proximity sensor (the Proximity Sensor API never shipped in Chrome or Safari), so closeness comes from the camera and the microphone.
 
-| | Measure | Close | Near (default) | Anywhere |
+| | Measure | Close | Near | Anywhere (default) |
 |---|---|---|---|---|
 | Hands | The palm's width (index knuckle to little-finger knuckle) as a share of the camera's width. A 7 cm palm fills about 10% at 60 cm and 4% at 1.5 m. | ≥ 8% (about an arm's length) | ≥ 5.5% (about a metre) | any |
 | Voice | How far the voice stands above the room's noise. The noise floor follows quiet moments down at once and creeps up 0.6 dB a second, so someone talking without a pause never becomes the floor. | ≥ 18 dB | ≥ 12 dB | any |
@@ -31,7 +31,7 @@ Each print keeps a mean and a spread for each number (Welford's method). A readi
 
 Only words can change the mode or the crew; hands never can. In solo mode, that means only the person at the helm can let others in.
 
-When the app can't tell (no second microphone stream, less than a second of listening, too little voiced sound), it lets the words through: this is a comfort filter and must never lock the person out.
+The level meter (a second microphone stream) opens only while a closeness is chosen or a voice print is taught, so speech recognition otherwise keeps the microphone to itself. When the app can't tell (no second microphone stream, less than a second of listening, too little voiced sound), it lets the words through: this is a comfort filter and must never lock the person out.
 
 ## Limits
 

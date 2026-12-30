@@ -175,7 +175,9 @@ export function parseCommand(text, ctx = {}) {
   if (!t) return out('none', {}, 0);
 
   // ---- launch ("punch it", "engage")
-  if (/^(punch it|engage|launch|warp|go to warp|start( the)? (engines?|app))$/.test(t)) return out('launch');
+  // natural ways to say it ("okay punch it", "punch it now", "lets go") and what recognisers often hear
+  // instead ("punchit", "punch at", "bunch it", "launch it")
+  if (/^(?:(?:ok(?:ay)?|alright|all right|right|so|and|now|lets|let us|come on|captain|computer|please|helm)[, ]+)*(?:punch ?it|punch(?:ed)? (?:it|at)|bunch it|engage|launch(?: it)?|warp(?: speed| (?:nine|9|one|1|factor \d+))?|go to warp|maximum warp|lets go|let us go|lift ?off|blast ?off|start(?: the)? (?:engines?|app))(?:[, ]+(?:now|please|captain|then|go|again|mister \w+))*$/.test(t)) return out('launch');
 
   // ---- feature packs ("add office pack", "remove the ai pack", "show packs", "minimal mode")
   if (/^(?:show|list|manage|open|see)(?: me)?(?: the| my| all)? (?:feature )?packs?$|^packs$|^what packs\b/.test(t)) return out('pack', { list: true });
@@ -259,6 +261,10 @@ export function parseCommand(text, ctx = {}) {
   // glasses (HUD) mode: a small, high-contrast, voice-first screen for smart glasses
   if (/^(?:start |enter |turn on |switch to )?(?:glasses|hud|heads[- ]up|smart glasses) (?:mode|view|display)(?: on)?$/.test(t)) return out('hud', { on: true });
   if (/^(?:exit|leave|stop|turn off|close) (?:the )?(?:glasses|hud|heads[- ]up) (?:mode|view)$|^(?:glasses|hud) (?:mode|view) off$|^normal (?:mode|view)$/.test(t)) return out('hud', { on: false });
+  // ---- ship view: inside (a thin hull with computing consoles) or outside (nothing but space)
+  if (/^(?:(?:switch to|go to|show|show me|turn on|enable) )?(?:the )?(?:inside|interior|bridge|cockpit|ship) (?:view|mode)(?: on)?$|^(?:go )?(?:inside|back inside|into) the ship$|^(?:show|turn on|bring back) (?:the )?(?:ship|hull|consoles?|computing consoles?)(?: frame)?$|^ship (?:frame|consoles?) on$/.test(t)) return out('ship', { on: true });
+  if (/^(?:(?:switch to|go to|show|show me|turn on|enable) )?(?:the )?(?:outside|exterior|open space|space|universe) (?:view|mode)(?: on)?$|^(?:go )?(?:outside|out of) the ship$|^(?:hide|clear|clear out|remove|turn off) (?:the )?(?:ship|hull|consoles?|computing consoles?)(?: frame)?$|^ship (?:frame|consoles?|view) off$|^(?:full|pure|only) (?:universe|space)$/.test(t)) return out('ship', { on: false });
+  if (/^(?:toggle|switch) (?:the )?ship(?: view)?$|^toggle (?:inside|outside) view$/.test(t)) return out('ship', { toggle: true });
   // Sign talk: hand signs as messages and actions
   if (/^(?:open |show |start |begin |launch |enter |new )?(?:the )?(?:sign talk|sign language|sign mode|signing|sign chat|hand talk|gesture talk|talk with (?:my )?hands)$/.test(t)) return out('open', { kind: 'signtalk' });
   // Voice mode: a spoken conversation with Omnistack (before "start voice" = always listen)
@@ -730,7 +736,7 @@ export function intentChannel(intent) {
 
 /** May this source run this intent? source: 'voice' | 'hands' | 'keyboard'. */
 /** Shell controls every channel may use (hands, voice and keyboard). */
-export const SHARED_INTENTS = new Set(['dock', 'dockside', 'launch', 'handsens', 'meetapprove', 'meetreject', 'tour', 'mindgym', 'companion', 'hud', 'screen', 'window', 'undo', 'twinapprove']);
+export const SHARED_INTENTS = new Set(['dock', 'dockside', 'launch', 'handsens', 'meetapprove', 'meetreject', 'tour', 'mindgym', 'companion', 'hud', 'ship', 'screen', 'window', 'undo', 'twinapprove']);
 
 /**
  * Never by voice: locking and unlocking a lattice box. A box can be locked with a finger key, and
@@ -749,6 +755,7 @@ export const COMMAND_HELP = [
   ['punch it', 'launch the workspace'],
   ['crew mode on · solo mode · who is at the helm · add persona Priya · hand over to Priya · show crew', 'one person by default; a named crew when the person at the helm allows it'],
   ['show apps / hide apps  ·  or hover the orb', 'unfold / fold the app sidebar'],
+  ['inside view · outside view · toggle ship', 'inside the ship (a thin hull with consoles) or outside (nothing but space)'],
   ['new document / new presentation / new sheet / new chart / new whiteboard / new sticky note / new notepad', 'open an app'],
   ['open calendar · close notes · minimize docs · maximize sheets · full screen slides · restore tasks · switch to the whiteboard', 'one app by name (open shows the one you have, new makes another)'],
   ['minimize · maximize · full screen · exit full screen · close · restore all', 'the focused window'],

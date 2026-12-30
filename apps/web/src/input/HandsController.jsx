@@ -285,7 +285,7 @@ export function HandsController({ executor, palette, closePalette }) {
     const feed = (all, t, aspect) => {
       // teaching the app a hand (the crew dialog) sees every hand, near or not
       window.__omniTeachHand?.(all, aspect);
-      const frames = gate.filter(all, t, aspect);
+      const frames = ref.current.settings.launched ? gate.filter(all, t, aspect) : all;
       noteWho('hands', gate.lastWho);
       // the launch meter, the twin and the lattice see the first hand's landmarks
       if (frames.length) window.dispatchEvent(new CustomEvent('omni:hand-frame', { detail: { landmarks: frames[0].landmarks, t, aspect, count: frames.length } }));

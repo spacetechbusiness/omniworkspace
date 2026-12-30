@@ -517,7 +517,7 @@ kbd {
     opacity: 0.35;
   }
 }
-.bridge .bar {
+.bridge .gauge-bar {
   fill: var(--accent-2);
   opacity: 0.18;
   transition: opacity 0.2s;
@@ -551,7 +551,7 @@ kbd {
   opacity: 0;
 }
 /* punch it: engines up, gauges fill, the hull shakes, the viewscreen flashes */
-.bridge.engaged .bar {
+.bridge.engaged .gauge-bar {
   opacity: 0.95;
 }
 .bridge.engaged .key {
@@ -1055,8 +1055,10 @@ kbd {
 /* ---------------------------------------------------------------- board */
 .board {
   position: absolute;
-  inset: calc(52px + env(safe-area-inset-top)) 0 0 0;
+  inset: calc(52px + env(safe-area-inset-top)) var(--hull, 0px) var(--hull-b, 0px) var(--hull, 0px);
   overflow: hidden;
+  /* clip, not hidden: focusing a field inside a window must not scroll the board sideways */
+  overflow: clip;
   touch-action: none;
   cursor: grab;
 }
@@ -3483,7 +3485,7 @@ label.file {
 }
 .stack-view {
   position: absolute;
-  inset: calc(52px + env(safe-area-inset-top)) 0 0 0;
+  inset: calc(52px + env(safe-area-inset-top)) var(--hull, 0px) var(--hull-b, 0px) var(--hull, 0px);
   display: flex;
   flex-direction: column;
 }
@@ -4342,3 +4344,216 @@ ol.kg-list > li {
 .suggest-chip b { display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; margin-right: 4px; border-radius: 50%; background: var(--accent, #6cf); color: #001; font-size: 0.8em; }
 .suggest-chip .sounds { display: block; margin-top: 2px; letter-spacing: 0.02em; }
 .suggest.simple { border-color: var(--accent, #6cf); }
+
+/* ---- ship view: inside (a thin hull with computing consoles) or outside (nothing but space).
+   --hull / --hull-b are the hull's side and bottom thickness; the board and every control at an
+   edge move in by them, so the hull never covers anything. Outside view sets them to 0. */
+.shell {
+  --hull: 0px;
+  --hull-b: 0px;
+}
+.shell.ship-in {
+  --hull: clamp(4px, 0.85vw, 14px);
+  --hull-b: clamp(8px, 1.9vh, 20px);
+}
+.orb,
+.hand-rail {
+  translate: var(--hull) calc(-1 * var(--hull-b));
+}
+.orb.orb-right {
+  translate: calc(-1 * var(--hull)) calc(-1 * var(--hull-b));
+}
+.dock-left {
+  translate: var(--hull) 0;
+}
+.dock-right,
+.cam-preview {
+  translate: calc(-1 * var(--hull)) 0;
+}
+.dock-top,
+.dock-bottom {
+  margin-inline: var(--hull);
+}
+.suggest {
+  translate: 0 calc(-1 * var(--hull-b));
+}
+@media (max-width: 720px) {
+  /* on phones the orb sits on the left either way */
+  .orb.orb-right {
+    translate: var(--hull) calc(-1 * var(--hull-b));
+  }
+}
+.shipframe {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sf-glass {
+  position: absolute;
+  inset: calc(52px + env(safe-area-inset-top)) var(--hull) var(--hull-b) var(--hull);
+  border-radius: 10px 10px 4px 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent), inset 0 0 70px rgba(0, 0, 0, 0.45), inset 0 40px 60px -50px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.sf-side {
+  position: absolute;
+  top: calc(52px + env(safe-area-inset-top));
+  bottom: 0;
+  width: var(--hull);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--panel-2, var(--panel)) 90%, #000), color-mix(in srgb, var(--panel) 92%, #000));
+}
+.sf-left {
+  left: 0;
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.sf-right {
+  right: 0;
+  transform: scaleX(-1);
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.sf-run {
+  position: absolute;
+  left: 30%;
+  width: 2px;
+  top: 12%;
+  height: 40%;
+  border-radius: 2px;
+  background: linear-gradient(180deg, transparent, var(--accent), transparent);
+  opacity: 0.55;
+  animation: sf-run 6s ease-in-out infinite;
+}
+@keyframes sf-run {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(80%);
+    opacity: 0.7;
+  }
+}
+.sf-sill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--hull-b);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 2.4vw, 36px);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, #000), color-mix(in srgb, var(--panel-2, var(--panel)) 90%, #000));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 45%, transparent), 0 -6px 18px -12px var(--glow, transparent);
+  overflow: hidden;
+}
+.sf-console {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 600 9px/1 ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  letter-spacing: 0.14em;
+  color: color-mix(in srgb, var(--text, #cfe3ff) 70%, transparent);
+  white-space: nowrap;
+}
+.sf-console b {
+  color: var(--accent);
+  font-weight: 700;
+}
+.sf-bars {
+  gap: 2px;
+  height: 60%;
+}
+.sf-bars i {
+  width: 3px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--accent-2, var(--accent));
+  opacity: 0.7;
+  transform-origin: bottom;
+  animation: sf-bar 1.9s ease-in-out infinite;
+}
+@keyframes sf-bar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+/* the sill is too thin for words on short or narrow screens: lights only */
+@media (max-width: 720px), (max-height: 560px) {
+  .sf-console:not(.sf-bars) {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .sf-wide {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-run,
+  .sf-bars i {
+    animation: none;
+  }
+}
+/* the top console: part of the hull inside, plain glass over space outside */
+.shell.ship-in .topbar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2, var(--panel)) 94%, #000), color-mix(in srgb, var(--panel) 90%, #000));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 6px 18px -12px var(--glow, transparent);
+}
+.shell.ship-out .topbar {
+  background: color-mix(in srgb, var(--panel) 34%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--line) 40%, transparent);
+}
+/* the sleek bridge: thin canopy, slim pillars, glass console (BridgeView.jsx) */
+.bridge .window-frame.dim {
+  stroke-opacity: 0.22;
+  stroke-width: 1.5;
+  filter: none;
+}
+.bridge .pillar-light {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+.bridge .panel {
+  fill: color-mix(in srgb, var(--accent) 7%, transparent);
+  stroke: color-mix(in srgb, var(--accent) 35%, transparent);
+  stroke-width: 1;
+}
+.bridge .sheen {
+  pointer-events: none;
+}
+.bridge.engaged .pillar-light {
+  opacity: 1;
+}
+/* the launch footer sits below the panel, never over the pack chips (short screens scroll) */
+.launch {
+  align-content: center;
+}
+.launch-foot {
+  position: relative;
+  bottom: auto;
+  margin: 12px 0 calc(28px + env(safe-area-inset-bottom));
+}
+@media (max-height: 760px) {
+  .launch {
+    align-content: start;
+  }
+}
+@media (max-width: 720px) {
+  /* phones: the apps menu spans the width, so it narrows by the hull on both sides */
+  .dock,
+  .dock-left,
+  .dock-right,
+  .dock-top,
+  .dock-bottom {
+    translate: none;
+    margin-inline: var(--hull);
+  }
+}

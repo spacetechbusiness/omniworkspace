@@ -39,6 +39,8 @@ test('after PUNCH IT the app asks who is at the helm; solo by default; crew mode
 });
 
 test('closeness: a hand far from the camera does nothing; the same hand near acts', async ({ page }) => {
+  // closeness is off by default (anywhere in the room); this person chose "near"
+  await page.addInitScript(() => localStorage.setItem('omni.crew.v1', JSON.stringify({ mode: 'solo', ownerId: 'p1', people: [{ id: 'p1', name: '' }], guests: false, closeness: 'near', closenessChosen: true, match: 'medium' })));
   await open(page);
   await run(page, 'hands on');
   await run(page, 'open tasks');

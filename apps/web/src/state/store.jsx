@@ -53,7 +53,7 @@ export const initialState = {
   focusId: null,
   nextZ: 1,
   datasets: {},
-  settings: { theme: 'universe', hands: false, voice: false, apiUrl: '', handMode: 'select', handSens: 'medium', layout: 'board', stackCat: 'all', launched: false, dock: false, dockSide: 'left', dockGroups: {}, packs: {}, ai: { provider: 'omnistack', models: { omnistack: 'auto', claude: 'claude-opus-5-5', openai: 'latest', gemini: 'latest', grok: 'latest' }, effort: 'medium', relay: false } },
+  settings: { theme: 'universe', hands: false, voice: false, ship: 'in', apiUrl: '', handMode: 'select', handSens: 'medium', layout: 'board', stackCat: 'all', launched: false, dock: false, dockSide: 'left', dockGroups: {}, packs: {}, ai: { provider: 'omnistack', models: { omnistack: 'auto', claude: 'claude-opus-5-5', openai: 'latest', gemini: 'latest', grok: 'latest' }, effort: 'medium', relay: false } },
   aiComponents: [],
   mcpServers: [],
   meetings: [],

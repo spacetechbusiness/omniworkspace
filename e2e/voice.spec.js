@@ -38,6 +38,12 @@ test.beforeEach(async ({ page }) => {
         res.isFinal = true;
         this.onresult?.({ resultIndex: 0, results: [res] });
       }
+      // live (not yet final) words, as the browser sends while someone is still speaking
+      live(text) {
+        const res = [{ transcript: text }];
+        res.isFinal = false;
+        this.onresult?.({ resultIndex: 0, results: [res] });
+      }
       end() {
         this.on = false;
         this.onend?.();
@@ -138,4 +144,31 @@ test('camera and microphone: switched on at the launch bay, on inside the app, r
   await page.getByTestId('menu').click();
   await page.getByTestId('menu-camera').click();
   await expect(page.getByTestId('cam-preview')).toHaveCount(0);
+});
+
+test('fast voice: "punch it" runs from the live words, once; short commands too; content waits for the final words', async ({ page }) => {
+  await open(page, { launch: false });
+  await page.keyboard.down('Space'); // hold to talk
+  await expect.poll(async () => (await sr(page)).on).toBe(true);
+  // the live words settle: launch at once, before the browser marks the phrase final
+  await page.evaluate(() => window.__sr.inst.live('okay punch it'));
+  await expect(page.getByTestId('shell')).toBeVisible();
+  await speak(page, 'okay punch it'); // the final words of the same phrase: not run again
+  const launches = (await state(page)).log.filter((e) => e.intent === 'launch').length;
+  expect(launches).toBe(1);
+  // nobody filters voice by default: no "not run" notes
+  expect((await state(page)).log.some((e) => e.refused)).toBe(false);
+  // a short command from live words, once
+  await page.evaluate(() => window.__sr.inst.live('open notes'));
+  await expect(page.getByTestId('window-note')).toBeVisible();
+  await speak(page, 'open notes');
+  await page.waitForTimeout(300);
+  expect((await state(page)).windows.filter((w) => w.kind === 'note').length).toBe(1);
+  // something that takes content waits for the final words: "new document" may still get a name
+  await page.evaluate(() => window.__sr.inst.live('new document'));
+  await page.waitForTimeout(600);
+  await expect(page.getByTestId('window-doc')).toHaveCount(0);
+  await speak(page, 'new document');
+  await expect(page.getByTestId('window-doc')).toHaveCount(1);
+  await page.keyboard.up('Space');
 });

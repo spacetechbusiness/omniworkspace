@@ -342,6 +342,11 @@ export function createExecutor(getState, dispatch) {
         openOrFocus('liveview', { ask: intent.prompt || 'What am I looking at?', nonce: Date.now() }, undefined);
         return 'looking';
       }
+      case 'ship': {
+        const inside = intent.toggle ? state.settings.ship === 'out' : intent.on !== false;
+        dispatch({ type: 'settings', settings: { ship: inside ? 'in' : 'out' } });
+        return inside ? 'inside view: the ship around you' : 'outside view: nothing but space';
+      }
       case 'hud': {
         const s = state.settings;
         if (intent.on === false) {

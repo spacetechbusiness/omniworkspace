@@ -72,7 +72,9 @@ test('solo: only the owner; crew mode lets the named people in, guests only if a
 test('hand gate: the owner\'s near hands pass; a far hand and another person\'s hand do not', () => {
   let hand = {};
   for (let i = 0; i < 8; i++) hand = learnHand(hand, handPrint(syntheticHand('open', { size: 0.12 + i * 0.01 })));
-  const crew = { ...defaultCrew('Kumar'), people: [{ id: 'p1', name: 'Kumar', hand }] };
+  // closeness is off by default (anywhere in the room): a far hand passes until the person picks near
+  assert.equal(defaultCrew('').closeness, 'room');
+  const crew = { ...defaultCrew('Kumar'), closeness: 'near', people: [{ id: 'p1', name: 'Kumar', hand }] };
   const g = new HandGate({ crew });
   let out;
   for (let t = 0; t < 10; t++) {

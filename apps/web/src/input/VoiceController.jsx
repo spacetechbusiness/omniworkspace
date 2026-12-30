@@ -2,8 +2,13 @@ import { useEffect, useRef } from 'react';
 import { useStore } from '../state/store.jsx';
 import { recognizer, isNativeApp } from './speech.js';
 import { meterStart, meterStop } from './voicemeter.js';
-import { voiceGate } from './crewgate.js';
+import { voiceGate, voiceFilterOn } from './crewgate.js';
 import { noteWho, getCrew, owner, nameOf } from '../lib/crew.js';
+import { quickCommand, sameCommand } from './quickvoice.js';
+
+// how long the words must hold still before a short, complete command runs from the live
+// transcript (the browser's own "final" comes 0.5 to 1 s after the speaker stops)
+const SETTLE_MS = 220;
 
 // iPhone / iPad Safari and the native apps stop recognising when a second microphone stream opens:
 // there the voice gate goes by nothing (every heard phrase runs)
@@ -33,6 +38,8 @@ export function VoiceController({ executor }) {
   const always = state.settings.voice === true;
   const alwaysRef = useRef(always);
   alwaysRef.current = always;
+  const launchedRef = useRef(state.settings.launched);
+  launchedRef.current = state.settings.launched;
 
   useEffect(() => {
     const SR = recognizer();
@@ -57,7 +64,9 @@ export function VoiceController({ executor }) {
     let lastNote = 0;
     const meterOn = () => {
       clearTimeout(meterOff);
-      if (metering || !canMeter()) return;
+      // the level meter is a second microphone stream: open it only when a filter needs it, so
+      // recognition keeps the microphone to itself (best quality, fastest)
+      if (metering || !canMeter() || !voiceFilterOn()) return;
       metering = true;
       meterStart();
     };
@@ -71,7 +80,8 @@ export function VoiceController({ executor }) {
       }, 3000);
     };
     const heard = (text) => {
-      const g = voiceGate();
+      // before PUNCH IT nobody is at the helm yet: every voice may launch
+      const g = launchedRef.current ? voiceGate() : { ok: true, person: null };
       if (!g.ok) {
         const crew = getCrew();
         const why = g.why === 'too far' ? 'it came from too far away' : crew.mode === 'solo' ? `it did not sound like ${nameOf(owner(crew))}` : 'it did not sound like anyone in the crew';
@@ -110,17 +120,39 @@ export function VoiceController({ executor }) {
       }
     };
 
+    // fast path: a short, complete command (punch it, open notes, show apps, undo, next screen …)
+    // runs as soon as the live words settle; its final result is then skipped, so it runs once
+    const fired = new Map(); // result index -> the command already run from its live words
+    let settle = null;
     r.onresult = (ev) => {
       let interim = '';
+      let liveIdx = -1;
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const res = ev.results[i];
         if (res.isFinal) {
           const text = res[0].transcript.trim();
-          if (text) heard(text);
+          const early = fired.get(i);
+          fired.delete(i);
+          if (text && !(early && sameCommand(early, text))) heard(text);
           emit('omni:voice-interim', { text: '' });
-        } else interim += res[0].transcript;
+        } else {
+          interim += res[0].transcript;
+          liveIdx = i;
+        }
       }
-      if (interim) emit('omni:voice-interim', { text: interim });
+      clearTimeout(settle);
+      if (interim) {
+        emit('omni:voice-interim', { text: interim });
+        const words = interim.trim();
+        const idx = liveIdx;
+        settle = setTimeout(() => {
+          if (fired.has(idx)) return;
+          const cmd = quickCommand(words);
+          if (!cmd) return;
+          fired.set(idx, cmd);
+          heard(words);
+        }, SETTLE_MS);
+      }
     };
     r.onstart = () => {
       running = true;
@@ -131,6 +163,8 @@ export function VoiceController({ executor }) {
     };
     r.onend = () => {
       running = false;
+      clearTimeout(settle);
+      fired.clear(); // a new session counts its results from 0 again
       meterLater();
       emit('omni:voice-state', { on: false });
       again();
@@ -208,6 +242,7 @@ export function VoiceController({ executor }) {
       ctl.current = null;
       clearTimeout(retry);
       clearTimeout(meterOff);
+      clearTimeout(settle);
       if (metering) meterStop();
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);

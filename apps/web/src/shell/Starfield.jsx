@@ -248,7 +248,8 @@ export function Starfield({ theme }) {
         }
       }
       warp = Math.max(0, warp - dt / 1100);
-      const speed = reduced ? 0 : (theme === 'deepfield' ? 0.000008 : 0.00004) * dt + warp * 0.03;
+      // cruising: the stars stream past steadily, so it feels like travelling through space
+      const speed = reduced ? 0 : (theme === 'deepfield' ? 0.000012 : 0.00007) * dt + warp * 0.03;
       for (const s of stars) {
         let x;
         let y;

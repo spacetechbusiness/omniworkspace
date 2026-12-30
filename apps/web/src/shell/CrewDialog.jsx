@@ -176,7 +176,7 @@ export function CrewDialog() {
         <div className="crew-opts">
           <label>
             Near enough{' '}
-            <select value={crew.closeness} onChange={(e) => setCrew((c) => ({ ...c, closeness: e.target.value }))} data-testid="crew-closeness">
+            <select value={crew.closeness} onChange={(e) => setCrew((c) => ({ ...c, closeness: e.target.value, closenessChosen: true }))} data-testid="crew-closeness">
               {Object.entries(PROXIMITY).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select>
           </label>

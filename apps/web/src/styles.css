@@ -1080,6 +1080,22 @@ kbd {
 .board.panning {
   cursor: grabbing;
 }
+/* the windows' pane: its scroll rests in the middle of the room (Board.jsx ROOM = 50000 px a side),
+   so the browser can scroll it any way to show something; every scroll becomes a camera pan */
+.board-pane {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.board-room {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(100% + 100000px);
+  height: calc(100% + 100000px);
+  pointer-events: none;
+  visibility: hidden;
+}
 .board-world {
   position: absolute;
   left: 0;

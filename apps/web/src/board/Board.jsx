@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { OmniGrid } from '@omni/multiomni';
 import { twoHandAnchor, twoHandTransform } from '@omni/hands-voice';
 import { useStore, APP_META } from '../state/store.jsx';
@@ -11,19 +12,50 @@ import { markBusy } from '../lib/busy.js';
  * the viewport are rendered: an OmniGrid spatial index (512-unit cells) answers "what is visible"
  * without scanning every window (virtual omni layout).
  */
+/**
+ * The browser scrolls to show a focused field or a button out of view. The windows sit in a pane
+ * whose scroll rests in the middle of a large room (ROOM px on every side), so it can scroll any way;
+ * any scroll becomes a camera pan and the pane goes back to the middle. The view moves there, and
+ * the windows stay where the camera says. (Resting at 0 instead would trap a window above or left of
+ * the view: a scroll cannot go below 0.)
+ */
+const ROOM = 50000;
+
 export function Board({ executor }) {
   const { state, dispatch } = useStore();
   const ref = useRef(null);
+  const paneRef = useRef(null);
   const cam = state.camera;
   const camRef = useRef(cam);
   camRef.current = cam;
 
   useEffect(() => {
     const el = ref.current;
-    const ro = new ResizeObserver(() => dispatch({ type: 'viewport', viewport: { w: el.clientWidth, h: el.clientHeight } }));
+    const ro = new ResizeObserver(() => {
+      dispatch({ type: 'viewport', viewport: { w: el.clientWidth, h: el.clientHeight } });
+      paneRef.current?.scrollTo(ROOM, ROOM); // a board laid out at no size had its scroll held at 0
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [dispatch]);
+
+  useLayoutEffect(() => {
+    paneRef.current?.scrollTo(ROOM, ROOM);
+  }, []);
+
+  const onPaneScroll = (e) => {
+    const el = e.currentTarget;
+    const dx = el.scrollLeft - ROOM;
+    const dy = el.scrollTop - ROOM;
+    if (!dx && !dy) return;
+    // the room is far larger than any real scroll: a jump this big is the layout, not a pan
+    if (Math.abs(dx) > ROOM / 2 || Math.abs(dy) > ROOM / 2) return el.scrollTo(ROOM, ROOM);
+    // two scrolls can come before the next render: keep the ref current so neither is lost
+    camRef.current = { ...camRef.current, x: camRef.current.x - dx, y: camRef.current.y - dy };
+    // the pan and the return to the middle land in the same frame: nothing jumps
+    flushSync(() => dispatch({ type: 'camera', camera: { x: camRef.current.x, y: camRef.current.y } }));
+    el.scrollTo(ROOM, ROOM);
+  };
 
   // the board moving (by any input: mouse, touch, hands, voice) counts as working: decor yields
   useEffect(() => {
@@ -93,7 +125,7 @@ export function Board({ executor }) {
   };
 
   const onPointerDown = (e) => {
-    if (e.target !== ref.current && !e.target.classList.contains('board-world') && !e.target.classList.contains('board-lod')) return;
+    if (e.target !== ref.current && !e.target.classList.contains('board-pane') && !e.target.classList.contains('board-world') && !e.target.classList.contains('board-lod')) return;
     if (e.pointerType === 'touch') return onTouchPointer(e);
     if (e.button !== undefined && e.button !== 0) return;
     const start = { x: e.clientX, y: e.clientY, cx: camRef.current.x, cy: camRef.current.y };
@@ -142,25 +174,21 @@ export function Board({ executor }) {
       className={`board${state.animating ? ' animating' : ''}${lod ? ' lod' : ''}`}
       data-testid="board"
       onPointerDown={onPointerDown}
-      /* the browser scrolls the board to show a focused field or a button out of view: turn that
-         into a camera pan, so the view moves there and the windows stay where the board says */
+      /* the board itself holds only decor; should it ever scroll, it goes back (the pane pans) */
       onScroll={(e) => {
         const el = e.currentTarget;
-        const sx = el.scrollLeft;
-        const sy = el.scrollTop;
-        if (!sx && !sy) return;
-        el.scrollTo(0, 0);
-        // two scrolls can come before the next render: keep the ref current so neither is lost
-    camRef.current = { ...camRef.current, x: camRef.current.x - sx, y: camRef.current.y - sy };
-    dispatch({ type: 'camera', camera: { x: camRef.current.x, y: camRef.current.y } });
+        if (el.scrollLeft || el.scrollTop) el.scrollTo(0, 0);
       }}
     >
       <div className="board-grid" aria-hidden style={{ backgroundImage: `url(${dotTile(period, state.settings?.theme)})`, backgroundSize: `${period}px ${period}px`, transform: `translate3d(${gx}px, ${gy}px, 0)` }} />
       {lodMode && <LodCanvas wins={open} cam={cam} viewport={state.viewport} focusId={state.focusId} theme={state.settings?.theme} dispatch={dispatch} />}
-      <div className="board-world" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.zoom})` }}>
-        {visible.map((w) => (
-          <Window key={w.id} win={w} focused={w.id === state.focusId} executor={executor} zoom={cam.zoom} dispatch={dispatch} />
-        ))}
+      <div className="board-pane" ref={paneRef} data-testid="board-pane" onScroll={onPaneScroll}>
+        <div className="board-room" aria-hidden />
+        <div className="board-world" style={{ transform: `translate(${cam.x + ROOM}px, ${cam.y + ROOM}px) scale(${cam.zoom})` }}>
+          {visible.map((w) => (
+            <Window key={w.id} win={w} focused={w.id === state.focusId} executor={executor} zoom={cam.zoom} dispatch={dispatch} />
+          ))}
+        </div>
       </div>
       {!state.windows.length && <EmptyHint />}
       <BoardHud rendered={visible.length} tiles={lodMode ? open.length : 0} />

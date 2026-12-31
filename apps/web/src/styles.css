@@ -1045,6 +1045,12 @@ kbd {
 .tb-menu > * {
   flex-shrink: 0;
 }
+/* the first row: a completely new page */
+.tb-menu .menu-new {
+  font-weight: 600;
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .tb-menu label {
   display: flex;
   gap: 8px;

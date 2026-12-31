@@ -169,6 +169,21 @@ test('pages and screens: add a screen, add a page, switch, nothing is lost when 
   expect((await state(page)).screens).toHaveLength(before + 1);
 });
 
+test('menu: Create new opens a completely new, empty page; the old page keeps its windows', async ({ page }) => {
+  await open(page);
+  await say(page, 'open tasks');
+  await page.getByTestId('menu').click();
+  await page.getByTestId('menu-new').click();
+  await expect(page.getByTestId('menu-new')).toHaveCount(0); // the menu closes
+  let s = await state(page);
+  expect(s.pages).toHaveLength(2);
+  expect(s.windows).toHaveLength(0); // an empty board, nothing carried over
+  await expect(page.getByTestId('screen-bar')).toContainText('Page 2');
+  await say(page, 'previous page');
+  s = await state(page);
+  expect(s.windows.map((w) => w.kind)).toEqual(['tasks']);
+});
+
 test('notes, sticky notes, timers and the time by voice', async ({ page }) => {
   await open(page);
   await say(page, 'take a note buy milk and eggs');

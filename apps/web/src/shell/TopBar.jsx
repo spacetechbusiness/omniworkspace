@@ -82,6 +82,7 @@ export function TopBar({ executor, onPalette }) {
       </div>
       {menu && (
         <div className="tb-menu" role="menu" onPointerLeave={() => setMenu(false)}>
+          <button className="tool menu-new" onClick={() => { setMenu(false); executor.run({ intent: 'screen', op: 'add', level: 'page' }); }} data-testid="menu-new" title="A completely new page: an empty board, nothing carried over. Your other pages stay as they are.">＋ Create new</button>
           <InputSwitches where="menu" />
           <div className="seg view-seg" role="radiogroup" aria-label="View">
             <button role="radio" aria-checked={!lean} className={!lean ? 'on' : ''} onClick={() => set({ layout: 'board' })} data-testid="menu-view-board" title="The infinite board: windows anywhere, pan and zoom">▦ Board</button>
